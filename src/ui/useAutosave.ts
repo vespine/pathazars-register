@@ -1,26 +1,25 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import type { Character } from '../character/model';
 
 export type SaveStatus = 'saved' | 'saving' | 'failed';
-type SaveFn = (c: Character) => Promise<void>;
+type SaveFn<T> = (record: T) => Promise<void>;
 
 const DELAY_MS = 300;
 
-interface Save {
-  version: Character;
+interface Save<T> {
+  version: T;
   done: Promise<void>;
 }
 
-/** Saves one character. Only the newest save counts, for the status and for what is stored. */
-function createSaver(
-  first: Character,
+/** Saves one record. Only the newest save counts, for the status and for what is stored. */
+function createSaver<T>(
+  first: T,
   alreadyStored: boolean,
-  saveFn: SaveFn,
+  saveFn: SaveFn<T>,
   report: (status: SaveStatus) => void,
 ) {
   let latest = first;
   let stored = alreadyStored ? first : undefined;
-  let newest: Save | undefined;
+  let newest: Save<T> | undefined;
 
   /**
    * Starts saving the latest version now, unless that is already done or under way. An older save
@@ -29,7 +28,7 @@ function createSaver(
   function saveNow(): Promise<void> {
     if (latest === stored) return Promise.resolve();
     if (newest?.version === latest) return newest.done;
-    const save: Save = { version: latest, done: saveFn(latest) };
+    const save: Save<T> = { version: latest, done: saveFn(latest) };
     newest = save;
     const finish = (succeeded: boolean) => {
       if (newest !== save) return; // overtaken
@@ -52,8 +51,8 @@ function createSaver(
     return run;
   }
 
-  /** Waits for a running save. Then the character, if that very version is stored. */
-  async function settled(): Promise<Character | undefined> {
+  /** Waits for a running save. Then the record, if that very version is stored. */
+  async function settled(): Promise<T | undefined> {
     while (newest) await newest.done.catch(() => {});
     return latest === stored ? latest : undefined;
   }
@@ -62,41 +61,41 @@ function createSaver(
     flush,
     saveNow,
     settled,
-    isLatest: (c: Character) => c === latest,
-    update(c: Character) {
-      latest = c;
+    isLatest: (record: T) => record === latest,
+    update(record: T) {
+      latest = record;
     },
-    isStored: (c: Character) => c === stored,
+    isStored: (record: T) => record === stored,
   };
 }
 
 /**
- * Saves the character shortly after each change, and at once when the page is hidden or closed.
+ * Saves the record shortly after each change, and at once when the page is hidden or closed.
  * `saveFn` must store overlapping saves in the order they were started, as IndexedDB does.
- * Follows one character only: give the component a `key` of the character's id.
+ * Follows one record only: give the component a `key` of the record's id.
  * A `start` other than 'saved' means the first version is not stored yet, so it is saved too.
  */
-export function useAutosave(
-  c: Character,
-  saveFn: SaveFn,
+export function useAutosave<T>(
+  record: T,
+  saveFn: SaveFn<T>,
   start: SaveStatus = 'saved',
 ): {
   status: SaveStatus;
   flush(): Promise<void>;
-  settled(): Promise<Character | undefined>;
-  isLatest(c: Character): boolean;
+  settled(): Promise<T | undefined>;
+  isLatest(record: T): boolean;
 } {
   const [status, setStatus] = useState<SaveStatus>(start);
-  const [saver] = useState(() => createSaver(c, start === 'saved', saveFn, setStatus));
-  saver.update(c);
+  const [saver] = useState(() => createSaver(record, start === 'saved', saveFn, setStatus));
+  saver.update(record);
 
   useEffect(() => {
-    if (saver.isStored(c)) return;
+    if (saver.isStored(record)) return;
     // A failure stays on show until a save works.
     setStatus((s) => (s === 'failed' ? s : 'saving'));
     const timer = setTimeout(saver.flush, DELAY_MS);
     return () => clearTimeout(timer);
-  }, [c]);
+  }, [record]);
 
   // Script may stop at any moment once the page is hidden, so these don't wait for a running save.
   // A layout effect cleans up during unmount, so the save starts before the next screen reads the
