@@ -57,6 +57,8 @@ export const barbarian: ClassDef = {
         '• Force an enemy to make a saving throw.',
         '• Take a Bonus Action to extend your Rage.',
         'Each time the Rage is extended, it lasts until the end of your next turn. You can maintain a Rage for up to 10 minutes.',
+        // From the Barbarian Features table, which the sheet does not show.
+        'Rage Damage: +2 (Barbarian levels 1–8).',
       ].join('\n'),
       tracker: { id: 'rage', name: 'Rages', max: { 1: 2, 3: 3 }, shortRest: 1, longRest: 'all' },
     },

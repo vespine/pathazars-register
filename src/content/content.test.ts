@@ -112,6 +112,10 @@ describe('Barbarian', () => {
     });
   });
 
+  test('states the Rage Damage bonus from the features table', () => {
+    expect(feature(barbarian, 'rage').text.split('\n').at(-1)).toBe('Rage Damage: +2 (Barbarian levels 1–8).');
+  });
+
   test('applies Unarmored Defense and Fast Movement', () => {
     expect(feature(barbarian, 'unarmored-defense').effects).toEqual([
       { kind: 'unarmoredAc', abilities: ['dex', 'con'] },
