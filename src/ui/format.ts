@@ -1,3 +1,4 @@
+import type { Character } from '../character/model';
 import type { ActiveChoice } from '../rules/derive';
 import type { Ability, Option } from '../rules/types';
 
@@ -9,6 +10,8 @@ export const ABILITY_NAMES: [Ability, string][] = [
   ['wis', 'Wisdom'],
   ['cha', 'Charisma'],
 ];
+
+export const displayName = (c: Character): string => c.name.trim() || 'Unnamed';
 
 /** A number, or a dash when it can't be worked out yet. */
 export const shown = (n: number | string | null): string => (n === null ? '—' : String(n));

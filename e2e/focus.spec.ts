@@ -1,9 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function signTheRegister(page: Page) {
-  await page.goto('');
-  await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
-}
+import { expect, test } from '@playwright/test';
+import { signTheRegister } from './helpers';
 
 test('filling a hole moves the focus to the next one, then to the heading', async ({ page }) => {
   await signTheRegister(page);

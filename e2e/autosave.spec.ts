@@ -1,9 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function signTheRegister(page: Page) {
-  await page.goto('');
-  await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
-}
+import { expect, test } from '@playwright/test';
+import { signTheRegister } from './helpers';
 
 test('a change made just before the page goes away is still there', async ({ page }) => {
   await signTheRegister(page);

@@ -1,10 +1,14 @@
 import { AboutScreen } from './AboutScreen';
+import { NotSaved } from './Alerts';
 import { RollScreen } from './RollScreen';
 import { SheetRoute } from './SheetRoute';
+import { useAnyFailed } from './unsaved';
 import { useRoute } from './useRoute';
 
 export function App() {
   const route = useRoute();
+  // Whichever screen he is on, while any change is only in memory.
+  const warning = useAnyFailed() && <NotSaved />;
   return (
     <main>
       <header class="banner">
@@ -16,9 +20,11 @@ export function App() {
           <em>Sign clearly. Mind the damp.</em>
         </p>
       </header>
+      {/* The sheet puts it beside its backup button. */}
+      {route.screen !== 'sheet' && warning}
       {route.screen === 'roll' && <RollScreen />}
       {route.screen === 'about' && <AboutScreen />}
-      {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} />}
+      {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
     </main>
   );
 }

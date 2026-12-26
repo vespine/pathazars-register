@@ -8,7 +8,7 @@ import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import * as db from '../storage/db';
 import { App } from './App';
 import * as download from './download';
-import { reset } from './unsaved';
+import { keep, reset, strike, unsaved } from './unsaved';
 
 beforeEach(async () => {
   reset();
@@ -135,6 +135,102 @@ test('a deleted character brought back from a backup saves its changes again', a
   await waitFor(async () => expect(await storedNames()).toEqual(['Thorin']));
 });
 
+/** Puts Thora on the roll, then changes her name to Thorin on a sheet that cannot save. */
+async function failToSaveThorin(thora = named('Thora')) {
+  await openRoll(thora);
+  vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thorin' } });
+  await screen.findByRole('alert');
+}
+const alerts = () => screen.queryAllByRole('alert').map((a) => a.textContent);
+const NOT_SAVED = 'Not saved. Keep the app open and post a copy (backup) now.';
+const toTheRoll = () => fireEvent.click(screen.getByRole('link', { name: 'Back to the roll' }));
+
+test('an unsaved character stays in reach when the roll cannot be loaded either', async () => {
+  const sent = vi.spyOn(download, 'downloadText').mockImplementation(() => {});
+  await failToSaveThorin();
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  await toTheRoll();
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(alerts()).toEqual([
+    NOT_SAVED,
+    "Your characters couldn't be opened. Nothing has been deleted.",
+  ]);
+  await fireEvent.click(entry('Thorin').getByRole('button', { name: 'Post a copy (backup)' }));
+  expect(sent.mock.lastCall![1]).toContain('"name": "Thorin"');
+  await fireEvent.click(entry('Thorin').getByRole('link', { name: 'Open' }));
+  expect((await screen.findByLabelText<HTMLInputElement>('Name')).value).toBe('Thorin');
+});
+
+test('the warning shows once on every screen', async () => {
+  const dain = named('Dain');
+  await db.save(dain);
+  await failToSaveThorin();
+  expect(alerts()).toEqual([NOT_SAVED]);
+  for (const hash of ['#/about', `#/c/${dain.id}`, '#/c/nobody', '#/']) {
+    location.hash = hash;
+    await waitFor(() => {
+      expect(location.hash).toBe(hash);
+      expect(alerts()).toEqual([NOT_SAVED]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(alerts()).toEqual([NOT_SAVED]);
+  }
+});
+
+test('Replace wins over a change that could not be saved', async () => {
+  const thora = named('Thora');
+  await failToSaveThorin(thora);
+  await toTheRoll();
+  await findButton(SIGN);
+  await load(backupOf(thora));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: 'Replace' }));
+  await waitFor(() => expect(entryNames()).toEqual(['Thora']));
+  expect(alerts()).toEqual([]);
+  expect(await storedNames()).toEqual(['Thora']);
+});
+
+/** Starts a delete that stays unfinished until the returned function fails or passes it. */
+async function deleting(thora: Character) {
+  let finish!: (ok: boolean) => void;
+  const real = db.remove;
+  vi.spyOn(db, 'remove').mockImplementation(
+    (id) =>
+      new Promise((resolve, reject) => {
+        finish = (ok) => (ok ? void real(id).then(resolve, reject) : reject(new Error('broken')));
+      }),
+  );
+  await db.save(thora);
+  const done = strike(thora.id);
+  done.catch(() => {});
+  return { done, finish: (ok: boolean) => finish(ok) };
+}
+
+test('a change made during a delete that fails is saved', async () => {
+  const thora = named('Thora');
+  const { done, finish } = await deleting(thora);
+  const late = keep({ ...thora, name: 'Late' });
+  expect(unsaved(thora.id)?.name).toBe('Late');
+  finish(false);
+  await expect(done).rejects.toThrow('broken');
+  await late;
+  expect(await storedNames()).toEqual(['Late']);
+  expect(unsaved(thora.id)).toBeUndefined();
+});
+
+test('a change made during a delete that works is dropped', async () => {
+  const thora = named('Thora');
+  const { done, finish } = await deleting(thora);
+  const late = keep({ ...thora, name: 'Late' });
+  finish(true);
+  await done;
+  await late;
+  expect(await storedNames()).toEqual([]);
+  expect(unsaved(thora.id)).toBeUndefined();
+});
+
 test('entries are newest first and say what each one is', async () => {
   await openRoll(
     named('Old'),
@@ -186,7 +282,6 @@ test('delete asks first; cancel keeps the character, delete removes it', async (
 });
 
 test('a save arriving after the delete does not bring the character back', async () => {
-  const { keep } = await import('./unsaved');
   const thora = named('Thora');
   await openRoll(thora);
   await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
@@ -211,7 +306,11 @@ test('one unreadable record is reported', async () => {
   await db.loadAll();
   await putRaw({ id: 'x', schemaVersion: 1 });
   await openRoll();
-  expect(screen.getByText("1 character couldn't be opened. It has not been deleted.")).toBeDefined();
+  expect(
+    screen.getByText(
+      "1 character couldn't be opened. It has not been deleted. Copies you post won't include it.",
+    ),
+  ).toBeDefined();
   expect(screen.queryByText(/Updating the app/)).toBeNull();
 });
 
@@ -221,7 +320,9 @@ test('two unreadable records, one from a newer app', async () => {
   await putRaw({ id: 'y', schemaVersion: 2 });
   await openRoll();
   expect(
-    screen.getByText("2 characters couldn't be opened. They have not been deleted. Updating the app may help."),
+    screen.getByText(
+      "2 characters couldn't be opened. They have not been deleted. Updating the app may help. Copies you post won't include them.",
+    ),
   ).toBeDefined();
 });
 

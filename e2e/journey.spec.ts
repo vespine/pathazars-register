@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { signTheRegister } from './helpers';
 
 /** Everything the sheet shows: its words and what is in its fields. */
 const snapshot = (page: Page) =>
@@ -21,8 +22,7 @@ const clearDatabase = (page: Page) =>
   );
 
 test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async ({ page }, info) => {
-  await page.goto('');
-  await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+  await signTheRegister(page);
   await page.getByLabel('Name').fill('Thora');
   await page.getByLabel('Level').selectOption('5');
   await page.getByLabel('Species').selectOption('dwarf');

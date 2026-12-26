@@ -4,19 +4,18 @@ import { duplicate, newCharacter, type Character } from '../character/model';
 import { library } from '../content';
 import { derive } from '../rules/derive';
 import { loadAll, requestPersistence, save, type Loaded } from '../storage/db';
-import { LoadFailed, NotSaved } from './Alerts';
+import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
 import { downloadText } from './download';
+import { displayName } from './format';
 import { RestoreButton } from './ImportDialog';
-import { keep, strike, useAnyFailed, withUnsaved } from './unsaved';
+import { keep, strike, withUnsaved } from './unsaved';
 import { ABOUT_HREF, sheetHref } from './useRoute';
 
 export interface Message {
   text: string;
   kind: 'done' | 'problem';
 }
-
-const displayName = (c: Character) => c.name.trim() || 'Unnamed';
 
 function post(characters: Character[], scope: 'all' | 'one') {
   const { filename, text } = makeBackup(characters, new Date(), scope);
@@ -30,7 +29,6 @@ export function RollScreen() {
   const [doomed, setDoomed] = useState<Character | null>(null);
   const [copyId, setCopyId] = useState<string | null>(null);
   const signing = useRef(false);
-  const notSaved = useAnyFailed();
 
   /** Reads the database again. The list stays on screen meanwhile. */
   const reload = () =>
@@ -48,13 +46,32 @@ export function RollScreen() {
 
   if (roll === 'loading') return null;
   if (roll === 'failed') {
+    // What is only in memory can still be opened and backed up.
+    const held = withUnsaved([]);
     return (
-      <LoadFailed
-        onRetry={() => {
-          setRoll('loading');
-          void reload();
-        }}
-      />
+      <div class="roll">
+        <LoadFailed
+          onRetry={() => {
+            setRoll('loading');
+            void reload();
+          }}
+        />
+        <ul class="entries">
+          {held.map((c, i) => (
+            <li key={c.id} class="panel" aria-labelledby={`held-${i}`}>
+              <h3 id={`held-${i}`}>{displayName(c)}</h3>
+              <div class="toolbar">
+                <a class="button primary" href={sheetHref(c.id)}>
+                  Open
+                </a>
+                <button type="button" onClick={() => post([c], 'one')}>
+                  Post a copy (backup)
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
 
@@ -100,7 +117,6 @@ export function RollScreen() {
 
   return (
     <div class="roll">
-      {notSaved && <NotSaved />}
       <h2>The roll</h2>
       <p class="note">
         Characters are kept only on this device. Clearing Chrome's data erases them, so post a copy
@@ -207,6 +223,7 @@ function Unreadable({ records }: { records: Loaded['unreadable'] }) {
         ? "1 character couldn't be opened. It has not been deleted."
         : `${n} characters couldn't be opened. They have not been deleted.`}
       {records.some((r) => r.reason === 'newer') && ' Updating the app may help.'}
+      {` Copies you post won't include ${n === 1 ? 'it' : 'them'}.`}
     </p>
   );
 }

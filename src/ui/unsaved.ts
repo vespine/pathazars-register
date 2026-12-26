@@ -7,6 +7,8 @@ import { remove, save } from '../storage/db';
 
 const pending = new Map<string, Character>();
 const failed = new Set<string>();
+/** Deletes still under way. */
+const striking = new Map<string, Promise<void>>();
 /** Deleted ids, so that a save arriving late cannot bring one back. */
 const struck = new Set<string>();
 const listeners = new Set<() => void>();
@@ -17,7 +19,11 @@ const tell = () => listeners.forEach((listener) => listener());
 export function keep(c: Character): Promise<void> {
   if (struck.has(c.id)) return Promise.resolve();
   pending.set(c.id, c);
-  const done = save(c);
+  const deletion = striking.get(c.id);
+  // While a delete is running the change is only held. It is saved if the delete fails.
+  const done = deletion
+    ? deletion.catch(() => (pending.get(c.id) === c ? save(c) : undefined))
+    : save(c);
   const settle = (ok: boolean) => {
     if (pending.get(c.id) !== c) return; // overtaken, or no longer wanted
     if (ok) forget(c.id);
@@ -56,15 +62,20 @@ export function revive(id: string): void {
 }
 
 /** Deletes a character for good. Rejects, changing nothing, if that fails. */
-export async function strike(id: string): Promise<void> {
-  struck.add(id);
-  try {
-    await remove(id);
-  } catch (error) {
-    struck.delete(id);
-    throw error;
-  }
-  forget(id);
+export function strike(id: string): Promise<void> {
+  const deletion = remove(id).then(
+    () => {
+      striking.delete(id);
+      struck.add(id);
+      forget(id);
+    },
+    (error: unknown) => {
+      striking.delete(id);
+      throw error;
+    },
+  );
+  striking.set(id, deletion);
+  return deletion;
 }
 
 /** Whether any change has failed to save, kept up to date. */
@@ -83,5 +94,6 @@ export function useAnyFailed(): boolean {
 export function reset(): void {
   pending.clear();
   failed.clear();
+  striking.clear();
   struck.clear();
 }

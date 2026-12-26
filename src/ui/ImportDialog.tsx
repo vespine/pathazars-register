@@ -5,6 +5,7 @@ import { mergeImport, readBackup } from '../character/backup';
 import type { Character } from '../character/model';
 import { loadAll, requestPersistence, saveMany } from '../storage/db';
 import { Dialog } from './Dialog';
+import { displayName } from './format';
 import type { Message } from './RollScreen';
 import { forget, withUnsaved } from './unsaved';
 
@@ -63,7 +64,7 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
       const incoming = new Set(read.characters.map((c) => c.id));
       names = (await here()).characters
         .filter((c) => incoming.has(c.id))
-        .map((c) => c.name.trim() || 'Unnamed');
+        .map(displayName);
     } catch {
       return problem(NOT_SAVED);
     }
