@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
-import { openDB } from 'idb';
+import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 
@@ -46,7 +46,7 @@ const names = async () => (await db.loadAll()).characters.map((c) => c.name);
 
 describe('save and loadAll', () => {
   it('starts empty', async () => {
-    expect(await db.loadAll()).toEqual({ characters: [], unreadable: [] });
+    expect(await db.loadAll()).toEqual({ characters: [], unreadable: [], gone: [] });
   });
 
   it('returns an equal character, leaving updatedAt alone', async () => {
@@ -57,7 +57,7 @@ describe('save and loadAll', () => {
       currentHp: 4,
     };
     await db.save(c);
-    expect(await db.loadAll()).toEqual({ characters: [c], unreadable: [] });
+    expect(await db.loadAll()).toEqual({ characters: [c], unreadable: [], gone: [] });
   });
 
   it('replaces the stored copy when saved again', async () => {
@@ -120,6 +120,34 @@ describe('saveMany', () => {
     await db.save(named('already here'));
     await expect(db.saveMany([named('first'), uncloneable(), named('last')])).rejects.toThrow();
     expect(await names()).toEqual(['already here']);
+  });
+});
+
+describe('characters deleted by another window', () => {
+  const removeRaw = async (id: string) => {
+    const raw = await openDB('pathazar');
+    await raw.delete('characters', id);
+    raw.close();
+  };
+
+  it('reports ones it has saved or loaded, but not ones it deleted itself', async () => {
+    const [saved, seen, mine] = [named('Saved'), named('Seen'), named('Mine')];
+    await db.save(saved);
+    await putRaw(seen);
+    await db.loadAll();
+    await db.save(mine);
+    await db.remove(mine.id);
+    await removeRaw(saved.id);
+    await removeRaw(seen.id);
+    expect((await db.loadAll()).gone.sort()).toEqual([saved.id, seen.id].sort());
+    await putRaw(saved);
+    expect((await db.loadAll()).gone).toEqual([seen.id]);
+  });
+
+  it('does not take a wiped database for deletions', async () => {
+    await db.save(named('Thora'));
+    await deleteDB('pathazar');
+    expect(await db.loadAll()).toEqual({ characters: [], unreadable: [], gone: [] });
   });
 });
 

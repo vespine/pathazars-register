@@ -1,4 +1,5 @@
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
+import { ScreenHeading } from './ScreenHeading';
 import { ROLL_HREF } from './useRoute';
 
 /** Splits out the addresses, leaving any full stop or comma after them as text. */
@@ -7,7 +8,7 @@ const URL_PARTS = /(https:\/\/\S+?)(?=[.,]?(?:\s|$))/;
 export function AboutScreen() {
   return (
     <section class="panel about" aria-labelledby="about-title">
-      <h2 id="about-title">About this register</h2>
+      <ScreenHeading id="about-title">About this register</ScreenHeading>
       <p>
         {ATTRIBUTION.split(URL_PARTS).map((part, i) =>
           i % 2 ? (

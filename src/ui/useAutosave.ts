@@ -52,9 +52,17 @@ function createSaver(
     return run;
   }
 
+  /** Waits for a running save. Then the character, if that very version is stored. */
+  async function settled(): Promise<Character | undefined> {
+    while (newest) await newest.done.catch(() => {});
+    return latest === stored ? latest : undefined;
+  }
+
   return {
     flush,
     saveNow,
+    settled,
+    isLatest: (c: Character) => c === latest,
     update(c: Character) {
       latest = c;
     },
@@ -72,7 +80,12 @@ export function useAutosave(
   c: Character,
   saveFn: SaveFn,
   start: SaveStatus = 'saved',
-): { status: SaveStatus; flush(): Promise<void> } {
+): {
+  status: SaveStatus;
+  flush(): Promise<void>;
+  settled(): Promise<Character | undefined>;
+  isLatest(c: Character): boolean;
+} {
   const [status, setStatus] = useState<SaveStatus>(start);
   const [saver] = useState(() => createSaver(c, start === 'saved', saveFn, setStatus));
   saver.update(c);
@@ -102,5 +115,5 @@ export function useAutosave(
     };
   }, []);
 
-  return { status, flush: saver.flush };
+  return { status, flush: saver.flush, settled: saver.settled, isLatest: saver.isLatest };
 }

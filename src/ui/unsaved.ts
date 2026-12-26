@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import type { Character } from '../character/model';
-import { remove, save } from '../storage/db';
+import { loadAll, remove, save, type Loaded } from '../storage/db';
 
 const pending = new Map<string, Character>();
 const failed = new Set<string>();
@@ -55,6 +55,19 @@ export async function saveEverything(): Promise<void> {
 export const unsaved = (id: string): Character | undefined => pending.get(id);
 
 export const hasFailed = (id: string): boolean => failed.has(id);
+
+/**
+ * Reads the database, with the unsaved changes on top. A deletion in another window beats a change
+ * held here, so that change is dropped and never saved back.
+ */
+export async function loadLatest(): Promise<Loaded> {
+  const loaded = await loadAll();
+  for (const id of loaded.gone) {
+    struck.add(id);
+    if (pending.has(id)) forget(id);
+  }
+  return { ...loaded, characters: withUnsaved(loaded.characters) };
+}
 
 /** The stored characters with the unsaved changes on top, newest first. */
 export function withUnsaved(stored: Character[]): Character[] {

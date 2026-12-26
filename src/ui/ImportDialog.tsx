@@ -3,11 +3,11 @@
 import { useRef, useState } from 'preact/hooks';
 import { mergeImport, readBackup } from '../character/backup';
 import type { Character } from '../character/model';
-import { loadAll, requestPersistence, saveMany } from '../storage/db';
+import { saveMany } from '../storage/db';
 import { Dialog } from './Dialog';
 import { displayName } from './format';
 import type { Message } from './RollScreen';
-import { forget, withUnsaved } from './unsaved';
+import { forget, loadLatest } from './unsaved';
 
 type OnClash = 'replace' | 'keepBoth';
 
@@ -26,8 +26,8 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
 
   /** Reads the database now, so nothing is judged by an old list. */
   const here = async () => {
-    const { characters, unreadable } = await loadAll();
-    return { characters: withUnsaved(characters), reserved: unreadable.map((u) => u.id) };
+    const { characters, unreadable } = await loadLatest();
+    return { characters, reserved: unreadable.map((u) => u.id) };
   };
 
   const bringIn = async (incoming: Character[], onClash: OnClash) => {
@@ -37,7 +37,6 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
       await saveMany(records);
       // What was held in memory for a replaced character must not cover the loaded one.
       for (const c of records) forget(c.id);
-      if (characters.length === 0) void requestPersistence();
     } catch {
       return problem(NOT_SAVED);
     }

@@ -6,6 +6,8 @@ import { newCharacter, parseCharacter, type Character } from '../character/model
 export interface Loaded {
   characters: Character[];
   unreadable: { id: string; reason: 'invalid' | 'newer' }[];
+  /** Ids this window has seen stored that no longer are: another window deleted them. */
+  gone: string[];
 }
 
 interface Schema extends DBSchema {
@@ -14,6 +16,9 @@ interface Schema extends DBSchema {
 
 type Store = IDBPObjectStore<Schema, ['characters'], 'characters', 'readwrite'>;
 
+/** Every id this window knows to have been stored, so that a missing one can only have been deleted. */
+const seen = new Set<string>();
+
 let connection: Promise<IDBPDatabase<Schema>> | undefined;
 
 /** The shared connection, opened on first use and again after it is lost. */
@@ -21,6 +26,8 @@ function open(): Promise<IDBPDatabase<Schema>> {
   if (connection) return connection;
   const opening: Promise<IDBPDatabase<Schema>> = openDB<Schema>('pathazar', 1, {
     upgrade(db) {
+      // A new database, so the old one was wiped. Its characters are missing, not deleted.
+      seen.clear();
       const store = db.createObjectStore('characters', { keyPath: 'id' });
       // Chromium often loses the first record ever put in a database if the page closes straight
       // after. So that this is never a character, a throwaway goes first. It is deleted before the
@@ -81,12 +88,15 @@ async function write(steps: ((store: Store) => Promise<unknown>)[]): Promise<voi
 /** Newest first. Rows that cannot be read are reported and left as they are. */
 export async function loadAll(): Promise<Loaded> {
   const transaction = await begin('readonly');
+  const known = [...seen];
   const [rows] = await Promise.all([transaction.store.getAll() as Promise<unknown[]>, transaction.done]);
-  const loaded: Loaded = { characters: [], unreadable: [] };
+  // Every stored row has an id, because it is the store's key.
+  const ids = new Set(rows.map((row) => String((row as { id: unknown }).id)));
+  const loaded: Loaded = { characters: [], unreadable: [], gone: known.filter((id) => !ids.has(id)) };
+  ids.forEach((id) => seen.add(id));
   for (const row of rows) {
     const result = parseCharacter(row);
     if (result.ok) loaded.characters.push(result.value);
-    // Every stored row has an id, because it is the store's key.
     else loaded.unreadable.push({ id: String((row as { id: unknown }).id), reason: result.reason });
   }
   loaded.characters.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -104,10 +114,12 @@ export async function saveMany(cs: Character[]): Promise<void> {
     throw new Error('A character is damaged and cannot be saved.');
   }
   await write(cs.map((c) => (store) => store.put(c)));
+  cs.forEach((c) => seen.add(c.id));
 }
 
-export function remove(id: string): Promise<void> {
-  return write([(store) => store.delete(id)]);
+export async function remove(id: string): Promise<void> {
+  await write([(store) => store.delete(id)]);
+  seen.delete(id);
 }
 
 /** Asks the browser not to clear the characters to free space. */

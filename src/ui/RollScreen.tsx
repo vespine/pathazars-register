@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { makeBackup } from '../character/backup';
 import { duplicate, newCharacter, type Character } from '../character/model';
 import { library } from '../content';
 import { derive } from '../rules/derive';
-import { loadAll, requestPersistence, save, type Loaded } from '../storage/db';
+import { requestPersistence, save, type Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
-import { downloadText } from './download';
 import { contentName, displayName } from './format';
 import { RestoreButton } from './ImportDialog';
-import { keep, strike, withUnsaved } from './unsaved';
+import { postCopy } from './postCopy';
+import { ScreenHeading } from './ScreenHeading';
+import { keep, loadLatest, strike, withUnsaved } from './unsaved';
+import { useOnReturn } from './useOnReturn';
 import { ABOUT_HREF, sheetHref } from './useRoute';
 
 export interface Message {
@@ -17,32 +18,42 @@ export interface Message {
   kind: 'done' | 'problem';
 }
 
-function post(characters: Character[], scope: 'all' | 'one') {
-  const { filename, text } = makeBackup(characters, new Date(), scope);
-  downloadText(filename, text);
-}
-
 /** Every character on this device, and the ways in and out. */
 export function RollScreen() {
   const [roll, setRoll] = useState<Loaded | 'loading' | 'failed'>('loading');
   const [message, setMessage] = useState<Message | null>(null);
   const [doomed, setDoomed] = useState<Character | null>(null);
-  const [copyId, setCopyId] = useState<string | null>(null);
+  /** The entry to move the focus to, or the sign button if it has no id or isn't there. */
+  const [focus, setFocus] = useState<{ id?: string } | null>(null);
+  const signButton = useRef<HTMLButtonElement>(null);
   const signing = useRef(false);
 
-  /** Reads the database again. The list stays on screen meanwhile. */
+  /** Reads the database again and shows it. If that fails, the list stays as it was. */
+  const refresh = async (): Promise<Character[]> => {
+    const loaded = await loadLatest();
+    setRoll(loaded);
+    return loaded.characters;
+  };
   const reload = () =>
-    loadAll().then(
-      (loaded) => setRoll({ ...loaded, characters: withUnsaved(loaded.characters) }),
+    refresh().then(
+      () => {},
       () => setRoll('failed'),
     );
   useEffect(() => void reload(), []);
-  // The copy may be far from the button that made it. Once only, so later changes don't jump back.
+  useOnReturn(() => void refresh().catch(() => {}));
+
+  // Every time, because the browser may refuse at first and agree once the app is used more.
+  const anyHere = typeof roll === 'object' && roll.characters.length > 0;
   useEffect(() => {
-    if (!copyId) return;
-    document.querySelector<HTMLElement>('[data-copy] a')?.focus();
-    setCopyId(null);
-  }, [copyId]);
+    if (anyHere) void requestPersistence();
+  }, [anyHere]);
+
+  // Once only, so later changes don't jump back.
+  useEffect(() => {
+    if (!focus) return;
+    (document.querySelector<HTMLElement>('[data-focus] a') ?? signButton.current)?.focus();
+    setFocus(null);
+  }, [focus]);
 
   if (roll === 'loading') return null;
   if (roll === 'failed') {
@@ -64,7 +75,7 @@ export function RollScreen() {
                 <a class="button primary" href={sheetHref(c.id)}>
                   Open
                 </a>
-                <button type="button" onClick={() => post([c], 'one')}>
+                <button type="button" onClick={() => postCopy([c], 'one')}>
                   Post a copy (backup)
                 </button>
               </div>
@@ -87,23 +98,45 @@ export function RollScreen() {
     location.hash = sheetHref(c.id);
   };
 
-  const copy = async (original: Character) => {
+  const sayGone = (c: Character) =>
+    setMessage({ kind: 'problem', text: `${displayName(c)} isn't here any more. Nothing was changed.` });
+
+  // Another window may have changed things since the list was read. If the database can't be read
+  // now, a copy of what is on screen is far better than none.
+  const postAll = async () => {
     setMessage(null);
-    const c = duplicate(original);
-    // "(copy)" alone is not a name.
-    if (!original.name.trim()) c.name = original.name;
+    const all = await refresh().catch(() => characters);
+    if (all.length > 0) postCopy(all, 'all');
+  };
+  const postOne = async (listed: Character) => {
+    setMessage(null);
+    const c = (await refresh().catch(() => characters)).find(({ id }) => id === listed.id);
+    if (!c) return sayGone(listed);
+    postCopy([c], 'one');
+  };
+
+  const copy = async (listed: Character) => {
+    setMessage(null);
+    let c: Character;
     try {
+      const original = (await refresh()).find(({ id }) => id === listed.id);
+      if (!original) return sayGone(listed);
+      c = duplicate(original);
+      // "(copy)" alone is not a name.
+      if (!original.name.trim()) c.name = original.name;
       // Not `keep`: a copy that fails is simply not made.
       await save(c);
     } catch {
       return setMessage({ kind: 'problem', text: "The copy couldn't be saved. Nothing was changed." });
     }
     await reload();
-    setCopyId(c.id);
+    // It may be far from the button that made it.
+    setFocus({ id: c.id });
   };
 
   const remove = async (c: Character) => {
     setMessage(null);
+    const next = characters[characters.findIndex(({ id }) => id === c.id) + 1];
     try {
       await strike(c.id);
     } catch {
@@ -113,21 +146,22 @@ export function RollScreen() {
       });
     }
     await reload();
+    setFocus({ id: next?.id });
   };
 
   return (
     <div class="roll">
-      <h2>The roll</h2>
+      <ScreenHeading>The roll</ScreenHeading>
       <p class="note">
         Characters are kept only on this device. Clearing Chrome's data erases them, so post a copy
         (backup) regularly.
       </p>
       <div class="toolbar">
-        <button type="button" class="primary" onClick={sign}>
+        <button ref={signButton} type="button" class="primary" onClick={sign}>
           Sign the register (new character)
         </button>
         <RestoreButton onMessage={setMessage} reload={reload} />
-        <button type="button" disabled={characters.length === 0} onClick={() => post(characters, 'all')}>
+        <button type="button" disabled={characters.length === 0} onClick={postAll}>
           Post a copy of everything (backup)
         </button>
       </div>
@@ -143,7 +177,7 @@ export function RollScreen() {
       {characters.length === 0 && unreadable.length === 0 && <p>No names in the register yet.</p>}
       <ul class="entries">
         {characters.map((c, i) => (
-          <li key={c.id} class="panel" aria-labelledby={`entry-${i}`} data-copy={c.id === copyId || undefined}>
+          <li key={c.id} class="panel" aria-labelledby={`entry-${i}`} data-focus={(focus !== null && c.id === focus.id) || undefined}>
             <h3 id={`entry-${i}`}>{displayName(c)}</h3>
             <Summary character={c} />
             <div class="toolbar">
@@ -153,7 +187,7 @@ export function RollScreen() {
               <button type="button" onClick={() => copy(c)}>
                 Duplicate
               </button>
-              <button type="button" onClick={() => post([c], 'one')}>
+              <button type="button" onClick={() => postOne(c)}>
                 Post a copy (backup)
               </button>
               <button type="button" class="danger" onClick={() => setDoomed(c)}>

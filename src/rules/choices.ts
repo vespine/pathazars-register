@@ -34,15 +34,20 @@ const slotsOf = (item: ContentItem, level: number): Slot[] =>
     .map((choice) => slot(item.id, choice, level))
     .filter((s) => s.count > 0);
 
+/** How many times one option may be picked. Only boosts repeat. */
+export const maxEach = ({ choice, count }: Pick<Slot, 'choice' | 'count'>): number =>
+  choice.kind === 'abilityBoost' ? (choice.maxEach ?? count) : 1;
+
 /** The first `count` usable picks. Storage is left as it is, so nothing is lost. */
-function countedPicks(c: Character, { key, choice, count }: Slot, granted?: Set<string>): string[] {
+function countedPicks(c: Character, open: Slot, granted?: Set<string>): string[] {
+  const { key, choice, count } = open;
   const offered = new Set(choice.options.map((o) => o.id));
-  const maxEach = choice.kind === 'abilityBoost' ? (choice.maxEach ?? count) : 1;
+  const limit = maxEach(open);
   const chosen: string[] = [];
   for (const id of c.choices[key] ?? []) {
     if (chosen.length === count) break;
     const repeats = chosen.filter((p) => p === id).length;
-    if (offered.has(id) && !granted?.has(id) && repeats < maxEach) chosen.push(id);
+    if (offered.has(id) && !granted?.has(id) && repeats < limit) chosen.push(id);
   }
   return chosen;
 }
@@ -59,12 +64,12 @@ export function hiddenPicks(stored: string[], { chosen, count }: ActiveChoice): 
  * What to store for a changed choice. Hidden picks follow a full list, so a higher level brings them
  * back. After an unfinished one they would step into the gap, so they are left out.
  */
-export function withHidden(chosen: string[], hidden: string[], { choice, count }: ActiveChoice): string[] {
-  const maxEach = choice.kind === 'abilityBoost' ? (choice.maxEach ?? count) : 1;
+export function withHidden(chosen: string[], hidden: string[], active: ActiveChoice): string[] {
+  const limit = maxEach(active);
   const result = [...chosen];
-  if (chosen.length < count) return result;
+  if (chosen.length < active.count) return result;
   for (const id of hidden) {
-    if (result.filter((r) => r === id).length < maxEach) result.push(id);
+    if (result.filter((r) => r === id).length < limit) result.push(id);
   }
   return result;
 }

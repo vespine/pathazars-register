@@ -81,12 +81,16 @@ test('signing the register saves a blank sheet and opens it', async () => {
   expect(persist).toHaveBeenCalledTimes(1);
 });
 
-test('persistence is only asked for with the first character', async () => {
-  const persist = vi.spyOn(db, 'requestPersistence').mockResolvedValue(true);
-  await openRoll(named('Thora'));
-  await fireEvent.click(button(SIGN));
-  await screen.findByLabelText('Name');
+test('persistence is asked for each time the roll opens with a character on it', async () => {
+  const persist = vi.spyOn(db, 'requestPersistence').mockResolvedValue(false);
+  const { unmount } = await openRoll();
   expect(persist).not.toHaveBeenCalled();
+  unmount();
+  for (const times of [1, 2]) {
+    const view = await openRoll(named('Thora'));
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(times));
+    view.unmount();
+  }
 });
 
 test('a new character that cannot be saved still opens, with the warning', async () => {
@@ -281,6 +285,25 @@ test('delete asks first; cancel keeps the character, delete removes it', async (
   expect(await storedNames()).toEqual(['Dain']);
 });
 
+test('after a delete the focus goes to the next entry, or to signing the register', async () => {
+  await openRoll(
+    named('Third', '2026-01-01T00:00:00.000Z'),
+    named('Second', '2026-01-02T00:00:00.000Z'),
+    named('First', '2026-01-03T00:00:00.000Z'),
+  );
+  const strikeOut = async (name: string) => {
+    await fireEvent.click(entry(name).getByRole('button', { name: 'Strike from the register (delete)' }));
+    await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(entryNames()).not.toContain(name));
+  };
+  await strikeOut('First');
+  await waitFor(() =>
+    expect(document.activeElement).toBe(entry('Second').getByRole('link', { name: 'Open' })),
+  );
+  await strikeOut('Third');
+  await waitFor(() => expect(document.activeElement).toBe(button(SIGN)));
+});
+
 test('a save arriving after the delete does not bring the character back', async () => {
   const thora = named('Thora');
   await openRoll(thora);
@@ -342,15 +365,17 @@ test('a failed load is not an empty roll, and can be tried again', async () => {
 test('posts a copy of one, or of everything', async () => {
   const sent = vi.spyOn(download, 'downloadText').mockImplementation(() => {});
   await openRoll(named('Thora'), named('Dain', '2026-02-01T00:00:00.000Z'));
-  const read = () => {
+  const read = async () => {
+    await waitFor(() => expect(sent).toHaveBeenCalled());
     const [filename, text] = sent.mock.lastCall!;
+    sent.mockClear();
     const result = readBackup(text);
     return { filename, names: result.ok ? result.characters.map((c) => c.name) : result.message };
   };
   await fireEvent.click(entry('Thora').getByRole('button', { name: 'Post a copy (backup)' }));
-  expect(read()).toMatchObject({ names: ['Thora'], filename: expect.stringMatching(/^thora-/) });
+  expect(await read()).toMatchObject({ names: ['Thora'], filename: expect.stringMatching(/^thora-/) });
   await fireEvent.click(button('Post a copy of everything (backup)'));
-  expect(read()).toMatchObject({
+  expect(await read()).toMatchObject({
     names: ['Dain', 'Thora'],
     filename: expect.stringMatching(/^pathazar-backup-/),
   });

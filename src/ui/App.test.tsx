@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter } from '../character/model';
 import * as db from '../storage/db';
@@ -90,4 +90,24 @@ test('says plainly when a sheet cannot be loaded, and tries again', async () => 
   );
   await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await nameField()).toBeDefined();
+});
+
+test('the focus moves to the heading of each new screen, but stays put when the app opens', async () => {
+  await db.save({ ...newCharacter(), name: 'Thora' });
+  // Leaves the test before with no change of address still to be reported.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  render(<App />);
+  await screen.findByRole('heading', { name: 'The roll' });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(document.activeElement).toBe(document.body);
+
+  const arriveAt = async (hash: string, heading: string) => {
+    location.hash = hash;
+    const title = await screen.findByRole('heading', { name: heading });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  };
+  await arriveAt('#/about', 'About this register');
+  await arriveAt(`#/c/${(await db.loadAll()).characters[0]!.id}`, 'Character sheet: Thora');
+  await arriveAt('#/c/nobody', "That character isn't here.");
+  await arriveAt('#/', 'The roll');
 });

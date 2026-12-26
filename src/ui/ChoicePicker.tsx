@@ -1,4 +1,5 @@
 import { useId } from 'preact/hooks';
+import { maxEach } from '../rules/choices';
 import type { ActiveChoice } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
@@ -95,14 +96,14 @@ function SeveralOptions({ active, onChange }: PickProps) {
 
 function BoostOptions({ active, onChange }: PickProps) {
   const { choice, chosen, count } = active;
-  const maxEach = choice.maxEach ?? count;
+  const limit = maxEach(active);
   const takeOne = (id: string) => {
     const last = chosen.lastIndexOf(id);
     onChange(chosen.filter((_, i) => i !== last));
   };
   return (
     <>
-      <p>No more than {maxEach} on any one ability.</p>
+      <p>No more than {limit} on any one ability.</p>
       <div class="options">
         {choice.options.map((o) => {
           const boost = copiesOf(o.id, chosen);
@@ -123,7 +124,7 @@ function BoostOptions({ active, onChange }: PickProps) {
                 type="button"
                 class="step"
                 aria-label={`Add 1 to ${o.name}`}
-                disabled={boost >= maxEach || chosen.length >= count}
+                disabled={boost >= limit || chosen.length >= count}
                 onClick={() => onChange([...chosen, o.id])}
               >
                 +
