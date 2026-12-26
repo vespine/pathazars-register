@@ -94,6 +94,20 @@ test('an older version put back elsewhere from a backup is shown too', async () 
   await waitFor(() => expect(level()).toBe('5'));
 });
 
+test('the very version this window opened with, put back elsewhere after a change here, is shown', async () => {
+  await openSheet();
+  // Twice, because each replacement must be shown, not only the first.
+  for (const name of ['Thorin', 'Dain']) {
+    await fireEvent.change(screen.getByLabelText('Level'), { target: { value: '5' } });
+    await waitFor(async () => expect((await stored())!.level).toBe(5));
+    await elsewhere.save(thora);
+    comeBack();
+    await waitFor(() => expect(level()).toBe('1'));
+    await type(name);
+    await waitFor(async () => expect(await stored()).toMatchObject({ name, level: 1 }));
+  }
+});
+
 test('half-typed entries are forgotten when a newer version is shown, and kept when it is not', async () => {
   await openSheet();
   const hp = () => screen.getByLabelText<HTMLInputElement>('Current hit points');

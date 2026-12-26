@@ -23,6 +23,8 @@ const find = (id: string, { characters, unreadable }: Loaded): Exclude<Found, 'l
 export function SheetRoute({ id, warning }: { id: string; warning: ComponentChildren }) {
   // An unsaved version is newer than anything in the database.
   const [found, setFound] = useState<Found>(() => unsaved(id) ?? 'loading');
+  /** How many times another window's version has replaced the one here. */
+  const [replaced, setReplaced] = useState(0);
 
   const load = () => {
     setFound('loading');
@@ -41,9 +43,14 @@ export function SheetRoute({ id, warning }: { id: string; warning: ComponentChil
 
   if (found === 'loading') return <>{warning}</>;
   if (typeof found !== 'string') {
+    const replace = (newFound: Found) => {
+      setFound(newFound);
+      setReplaced((n) => n + 1);
+    };
     // The key starts the sheet afresh for a version from another window, so nothing half-typed or
-    // half-chosen in the old one is applied to the new one.
-    return <OpenCharacter key={found.updatedAt} opened={found} warning={warning} onChangedElsewhere={setFound} />;
+    // half-chosen in the old one is applied to the new one. It is a count, not a date, because the
+    // version put back may be the very one the sheet was opened with.
+    return <OpenCharacter key={replaced} opened={found} warning={warning} onChangedElsewhere={replace} />;
   }
   return (
     <div class="stranded">
