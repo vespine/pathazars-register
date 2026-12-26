@@ -1,7 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function signTheRegister(page: Page) {
+  await page.goto('');
+  await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+}
 
 test('a change made just before the page goes away is still there', async ({ page }) => {
-  await page.goto('');
+  await signTheRegister(page);
   const name = page.getByLabel('Name');
   // Reloaded at once, well inside the autosave delay.
   for (const next of ['Thora', 'Thorin', 'Thrain', 'Dain']) {
@@ -16,7 +21,7 @@ test('the very first change on a new device survives an immediate reload', async
   for (let i = 0; i < 12; i++) {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await page.goto('');
+    await signTheRegister(page);
     await page.getByLabel('Name').fill('Thora');
     await page.reload();
     await expect(page.getByLabel('Name')).toHaveValue('Thora');

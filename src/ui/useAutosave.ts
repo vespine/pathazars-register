@@ -12,9 +12,14 @@ interface Save {
 }
 
 /** Saves one character. Only the newest save counts, for the status and for what is stored. */
-function createSaver(first: Character, saveFn: SaveFn, report: (status: SaveStatus) => void) {
+function createSaver(
+  first: Character,
+  alreadyStored: boolean,
+  saveFn: SaveFn,
+  report: (status: SaveStatus) => void,
+) {
   let latest = first;
-  let stored = first;
+  let stored = alreadyStored ? first : undefined;
   let newest: Save | undefined;
 
   /**
@@ -61,10 +66,15 @@ function createSaver(first: Character, saveFn: SaveFn, report: (status: SaveStat
  * Saves the character shortly after each change, and at once when the page is hidden or closed.
  * `saveFn` must store overlapping saves in the order they were started, as IndexedDB does.
  * Follows one character only: give the component a `key` of the character's id.
+ * A `start` other than 'saved' means the first version is not stored yet, so it is saved too.
  */
-export function useAutosave(c: Character, saveFn: SaveFn): { status: SaveStatus; flush(): Promise<void> } {
-  const [status, setStatus] = useState<SaveStatus>('saved');
-  const [saver] = useState(() => createSaver(c, saveFn, setStatus));
+export function useAutosave(
+  c: Character,
+  saveFn: SaveFn,
+  start: SaveStatus = 'saved',
+): { status: SaveStatus; flush(): Promise<void> } {
+  const [status, setStatus] = useState<SaveStatus>(start);
+  const [saver] = useState(() => createSaver(c, start === 'saved', saveFn, setStatus));
   saver.update(c);
 
   useEffect(() => {

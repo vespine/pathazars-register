@@ -4,31 +4,36 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter } from '../character/model';
 import * as db from '../storage/db';
 import { App } from './App';
+import { reset } from './unsaved';
 
 beforeEach(async () => {
+  reset();
+  location.hash = '';
   for (const { id } of (await db.loadAll()).characters) await db.remove(id);
 });
 afterEach(() => void vi.restoreAllMocks());
 
 const nameField = () => screen.findByLabelText<HTMLInputElement>('Name');
 
-test('opens on the register, under its full title', async () => {
+/** Puts one character on the device and the app on its sheet. */
+async function onSheet(): Promise<string> {
+  const c = newCharacter();
+  await db.save(c);
+  location.hash = `#/c/${c.id}`;
+  return c.id;
+}
+
+test('opens on the register, under its full title, at the roll', async () => {
   render(<App />);
 
   expect(screen.getByRole('heading', { name: "Pathazar's Register of Adventurers" })).toBeDefined();
   expect(screen.getByText('Kept by Pathazar the Unpostponed, Frog of the Post')).toBeDefined();
   expect(screen.getByText('Sign clearly. Mind the damp.')).toBeDefined();
-  expect((await nameField()).value).toBe('');
-});
-
-test('opens the newest saved character', async () => {
-  const at = (name: string, updatedAt: string) => ({ ...newCharacter(), name, updatedAt });
-  await db.saveMany([at('Old', '2026-01-01T00:00:00.000Z'), at('New', '2026-02-01T00:00:00.000Z')]);
-  render(<App />);
-  expect((await nameField()).value).toBe('New');
+  expect(await screen.findByRole('heading', { name: 'The roll' })).toBeDefined();
 });
 
 test('a change is there after reopening', async () => {
+  await onSheet();
   const { unmount } = render(<App />);
   await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
   unmount();
@@ -36,7 +41,16 @@ test('a change is there after reopening', async () => {
   expect((await nameField()).value).toBe('Thora');
 });
 
+test('the roll shows a change made just before leaving the sheet', async () => {
+  await onSheet();
+  render(<App />);
+  await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
+  location.hash = '#/';
+  expect(await screen.findByRole('heading', { level: 3, name: 'Thora' })).toBeDefined();
+});
+
 test('says plainly when saving fails', async () => {
+  await onSheet();
   vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
   render(<App />);
   await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
@@ -44,10 +58,13 @@ test('says plainly when saving fails', async () => {
   expect(alert.textContent).toBe('Not saved. Keep the app open and post a copy (backup) now.');
 });
 
-test('says plainly when characters cannot be loaded', async () => {
-  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+test('says plainly when a sheet cannot be loaded, and tries again', async () => {
+  await onSheet();
+  vi.spyOn(db, 'loadAll').mockRejectedValueOnce(new Error('broken'));
   render(<App />);
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "Your characters couldn't be opened. Nothing has been deleted. Close the app and open it again.",
+    "Your characters couldn't be opened. Nothing has been deleted.",
   );
+  await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await nameField()).toBeDefined();
 });
