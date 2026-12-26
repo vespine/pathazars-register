@@ -7,7 +7,7 @@ import { createKeeper } from './keeper';
 
 /** As stored, as far as this window knows. */
 let stored: Homebrew[] = [];
-/** None has ever been read, because every try has failed. */
+/** The characters could be read, but no homebrew ever has been. If neither could, the screen says that instead. */
 let unopened = false;
 let everRead = false;
 /** Goes up each time this window stores or deletes some. */
@@ -49,12 +49,6 @@ export function takeIn(loaded: Loaded): void {
   }
   unopened = !everRead;
   homebrewKeeper.deletedElsewhere(loaded.goneHomebrew);
-  tell();
-}
-
-/** The database could not be read at all. */
-export function readFailed(): void {
-  unopened = !everRead;
   tell();
 }
 

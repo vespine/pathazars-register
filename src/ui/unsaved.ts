@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Character } from '../character/model';
 import { loadAll, remove, save, type Loaded } from '../storage/db';
-import { changesStored, heldHomebrew, homebrewKeeper, readFailed, resetHomebrew, takeIn } from './heldHomebrew';
+import { changesStored, heldHomebrew, homebrewKeeper, resetHomebrew, takeIn } from './heldHomebrew';
 import { createKeeper } from './keeper';
 
 const characters = createKeeper<Character>({ save: (c) => save(c), remove: (id) => remove(id) });
@@ -29,16 +29,11 @@ let newestTakenIn = 0;
 export async function loadLatest(): Promise<Loaded> {
   const read = ++reads;
   const before = changesStored();
-  let loaded: Loaded;
-  try {
-    loaded = await loadAll();
-  } catch (error) {
-    readFailed();
-    throw error;
-  }
+  const loaded = await loadAll();
+  // Before anything is read again, or a save meanwhile could put a deleted character back.
+  characters.deletedElsewhere(loaded.gone);
   // Homebrew stored here meanwhile may not be in what was read.
   if (changesStored() !== before) return loadLatest();
-  characters.deletedElsewhere(loaded.gone);
   // Reads can finish out of order.
   if (read > newestTakenIn) {
     newestTakenIn = read;

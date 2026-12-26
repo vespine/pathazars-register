@@ -1,5 +1,5 @@
-import type { Homebrew } from '../homebrew/model';
-import type { ContentItem, Library } from '../rules/types';
+import type { Homebrew, HomebrewKind } from '../homebrew/model';
+import type { Library } from '../rules/types';
 import { armor } from './srd52/armor';
 import { barbarian } from './srd52/barbarian';
 import { berserker } from './srd52/berserker';
@@ -22,14 +22,22 @@ export const builtIn: Library = {
   grantedLanguages,
 };
 
+type ItemOf<K extends HomebrewKind> = Extract<Homebrew, { kind: K }>['item'];
+
+/** The homebrew of one kind, by name. */
+const ofKind = <K extends HomebrewKind>(homebrew: Homebrew[], kind: K): ItemOf<K>[] =>
+  homebrew
+    .filter((h) => h.kind === kind)
+    .map((h) => h.item as ItemOf<K>)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
 /** The built-in items first, then homebrew by name. */
 export function buildLibrary(homebrew: Homebrew[]): Library {
-  const byName = (a: ContentItem, b: ContentItem) => a.name.localeCompare(b.name);
   return {
     ...builtIn,
-    species: [...builtIn.species, ...homebrew.flatMap((h) => (h.kind === 'species' ? [h.item] : [])).sort(byName)],
-    classes: [...builtIn.classes, ...homebrew.flatMap((h) => (h.kind === 'class' ? [h.item] : [])).sort(byName)],
-    subclasses: [...builtIn.subclasses, ...homebrew.flatMap((h) => (h.kind === 'subclass' ? [h.item] : [])).sort(byName)],
-    backgrounds: [...builtIn.backgrounds, ...homebrew.flatMap((h) => (h.kind === 'background' ? [h.item] : [])).sort(byName)],
+    species: [...builtIn.species, ...ofKind(homebrew, 'species')],
+    classes: [...builtIn.classes, ...ofKind(homebrew, 'class')],
+    subclasses: [...builtIn.subclasses, ...ofKind(homebrew, 'subclass')],
+    backgrounds: [...builtIn.backgrounds, ...ofKind(homebrew, 'background')],
   };
 }

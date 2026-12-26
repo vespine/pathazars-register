@@ -155,7 +155,10 @@ class Reader {
     return this.check(known.includes(raw as T), raw, known[0]!);
   }
 
-  /** As `oneOf`, but for a list that later versions will add to. */
+  /**
+   * As `oneOf`, but for a list that later versions will add to. Amounts and tracker modes are not read
+   * this way: adding one must raise `schemaVersion`, or older copies of the app will call good files damaged.
+   */
   private oneOfGrowing<T extends string>(raw: unknown, known: T[]): T {
     if (typeof raw === 'string' && !known.includes(raw as T)) {
       this.newer = true;

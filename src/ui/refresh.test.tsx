@@ -541,3 +541,32 @@ test('homebrew from a newer version is reported on the roll and left alone', asy
   await raw.clear('homebrew');
   raw.close();
 });
+
+test('a deletion elsewhere, once seen, is not undone by a save while the database is read again', async () => {
+  await openSheet();
+  const save = vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
+  await type('Thorin');
+  await screen.findByRole('alert');
+  save.mockRestore();
+  await elsewhere.remove(thora.id);
+  const real = db.loadAll;
+  const release = holdNextRead();
+  const read = loadLatest();
+  await pause();
+  // Makes the first read out of date, so there is a second. The held change is tried again before it.
+  await homebrewKeeper.keep(newHomebrew('species'));
+  vi.mocked(db.loadAll).mockImplementationOnce(async () => {
+    await saveEverything();
+    return real();
+  });
+  release();
+  expect((await read).characters).toEqual([]);
+  expect(await stored()).toBeUndefined();
+});
+
+test('when nothing at all can be loaded, only that is said', async () => {
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  render(<App />);
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+});
