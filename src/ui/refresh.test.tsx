@@ -420,7 +420,7 @@ test('homebrew deleted elsewhere becomes a hole, and the character keeps what it
   await openTurnip();
   await elsewhere.remove(blankSpecies.id, 'homebrew');
   comeBack();
-  await waitFor(() => expect(speciesShown()).toBe('Not in this version'));
+  await waitFor(() => expect(speciesShown()).toBe('Not in the register any more'));
   await type('Thorin');
   await waitFor(async () => expect((await stored())!.name).toBe('Thorin'));
   expect((await stored())!.speciesId).toBe(blankSpecies.id);
@@ -439,7 +439,7 @@ test('a deletion elsewhere beats a homebrew change held here, which is never sav
   save.mockRestore();
   await elsewhere.remove(blankSpecies.id, 'homebrew');
   comeBack();
-  await waitFor(() => expect(speciesShown()).toBe('Not in this version'));
+  await waitFor(() => expect(speciesShown()).toBe('Not in the register any more'));
   expect(screen.queryByRole('alert')).toBeNull();
   await homebrewKeeper.keep(turnipfolk({ speed: 45 }, 3));
   expect((await db.loadAll()).homebrew).toEqual([]);
@@ -508,7 +508,7 @@ test('if homebrew cannot be loaded, the characters still open, and it says so un
   const broken = breakHomebrew();
   await openTurnip();
   expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
-  expect(speciesShown()).toBe('Not in this version');
+  expect(speciesShown()).toBe("Couldn't be opened");
   expect(level()).toBe('1');
   expect(within(screen.getByRole('region', { name: 'Features' })).getByText('Rage')).toBeDefined();
   location.hash = '#/';
@@ -532,10 +532,13 @@ test('homebrew that cannot be read again on return stays as it was', async () =>
 test('homebrew from a newer version is reported on the roll and left alone', async () => {
   const newer = { ...turnipfolk({}), schemaVersion: 2 };
   await elsewhere.save(newer, 'homebrew');
+  await db.save({ ...thora, speciesId: blankSpecies.id });
   render(<App />);
   expect((await screen.findByText(/^1 homebrew item/)).textContent).toBe(
     "1 homebrew item couldn't be opened. It has not been deleted. Updating the app may help. Copies you post won't include it.",
   );
+  // Not "Not in the register any more", which would sound as if it had been deleted.
+  expect(screen.getByText("Level 1, Couldn't be opened, Barbarian")).toBeDefined();
   const raw = await openDB('pathazar');
   expect(await raw.getAll('homebrew')).toEqual([newer]);
   await raw.clear('homebrew');

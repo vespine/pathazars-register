@@ -8,15 +8,15 @@ import { loadAll, remove, save, type Loaded } from '../storage/db';
 import { changesStored, heldHomebrew, homebrewKeeper, readFailed, resetHomebrew, takeIn } from './heldHomebrew';
 import { createKeeper } from './keeper';
 
-const characters = createKeeper<Character>({ save: (c) => save(c), remove: (id) => remove(id) });
+export const characterKeeper = createKeeper<Character>({ save: (c) => save(c), remove: (id) => remove(id) });
 
 export const {
   keep, onSaveEverything, unsaved, hasFailed, withUnsaved, forget, revive, strike,
-} = characters;
+} = characterKeeper;
 
 /** Saves every change of either kind on every screen. Rejects if any cannot be saved. */
 export async function saveEverything(): Promise<void> {
-  await Promise.all([characters.saveEverything(), homebrewKeeper.saveEverything()]);
+  await Promise.all([characterKeeper.saveEverything(), homebrewKeeper.saveEverything()]);
 }
 
 let reads = 0;
@@ -37,7 +37,7 @@ export async function loadLatest(): Promise<Loaded> {
     throw error;
   }
   // Before anything is read again, or a save meanwhile could put a deleted character back.
-  characters.deletedElsewhere(loaded.gone);
+  characterKeeper.deletedElsewhere(loaded.gone);
   // Homebrew stored here meanwhile may not be in what was read.
   if (changesStored() !== before) return loadLatest();
   // Reads can finish out of order.
@@ -48,14 +48,14 @@ export async function loadLatest(): Promise<Loaded> {
   return { ...loaded, characters: withUnsaved(loaded.characters), homebrew: heldHomebrew().items };
 }
 
-const anyFailed = () => characters.anyFailed() || homebrewKeeper.anyFailed();
+const anyFailed = () => characterKeeper.anyFailed() || homebrewKeeper.anyFailed();
 
 /** Whether any change of either kind has failed to save, kept up to date. */
 export function useAnyFailed(): boolean {
   const [any, setAny] = useState(anyFailed);
   useEffect(() => {
     const listener = () => setAny(anyFailed());
-    const stops = [characters.listen(listener), homebrewKeeper.listen(listener)];
+    const stops = [characterKeeper.listen(listener), homebrewKeeper.listen(listener)];
     listener();
     return () => stops.forEach((stop) => stop());
   }, []);
@@ -64,6 +64,6 @@ export function useAnyFailed(): boolean {
 
 /** For tests, which share this module. */
 export function reset(): void {
-  characters.reset();
+  characterKeeper.reset();
   resetHomebrew();
 }

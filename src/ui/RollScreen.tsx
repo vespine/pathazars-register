@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
 import { derive } from '../rules/derive';
-import { requestPersistence, save, type Loaded, type Unreadable } from '../storage/db';
-import { LoadFailed } from './Alerts';
+import { requestPersistence, save, type Loaded } from '../storage/db';
+import { CouldNotOpen, LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
 import { contentName, displayName, lastChanged } from './format';
 import { heldHomebrew } from './heldHomebrew';
@@ -12,7 +12,7 @@ import { postCharacter, postEverything } from './postCopy';
 import { ScreenHeading } from './ScreenHeading';
 import { keep, loadLatest, strike, withUnsaved } from './unsaved';
 import { useOnReturn } from './useOnReturn';
-import { ABOUT_HREF, sheetHref } from './useRoute';
+import { ABOUT_HREF, HOMEBREW_HREF, sheetHref } from './useRoute';
 
 export interface Message {
   text: string;
@@ -172,6 +172,9 @@ export function RollScreen() {
         <button ref={signButton} type="button" class="primary" onClick={sign}>
           Sign the register (new character)
         </button>
+        <a class="button" href={HOMEBREW_HREF}>
+          Homebrew
+        </a>
         <RestoreButton onMessage={setMessage} reload={reload} />
         <button type="button" disabled={!anyHere} onClick={postAll}>
           Post a copy of everything (backup)
@@ -257,18 +260,5 @@ function Summary({ character: c }: { character: Character }) {
         {holes === 0 ? 'No holes' : holes === 1 ? '1 hole' : `${holes} holes`} in the record
       </p>
     </>
-  );
-}
-
-function CouldNotOpen({ records, one, many }: { records: Unreadable[]; one: string; many: string }) {
-  const n = records.length;
-  return (
-    <p class="notice">
-      {n === 1
-        ? `1 ${one} couldn't be opened. It has not been deleted.`
-        : `${n} ${many} couldn't be opened. They have not been deleted.`}
-      {records.some((r) => r.reason === 'newer') && ' Updating the app may help.'}
-      {` Copies you post won't include ${n === 1 ? 'it' : 'them'}.`}
-    </p>
   );
 }
