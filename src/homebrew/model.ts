@@ -94,6 +94,16 @@ export function newHomebrew(kind: HomebrewKind): Homebrew {
   return wrap(kind, id, { ...blank, ...rest });
 }
 
+function withoutRepeatedNames(f: Feature): Feature {
+  const own = (name: string) => (name === f.name ? '' : name);
+  return {
+    ...f,
+    ...(f.tracker && { tracker: { ...f.tracker, name: own(f.tracker.name) } }),
+    ...(f.choices && { choices: f.choices.map((c) => ({ ...c, label: own(c.label) })) }),
+    ...(f.column && { column: { ...f.column, name: own(f.column.name) } }),
+  };
+}
+
 /** Inner ids are kept, so that a character moved to the copy could keep its picks. */
 export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
   const id = newHomebrewId();
@@ -107,6 +117,8 @@ export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
   };
   // Left blank, a label follows the copy's own name.
   for (const c of copy.choices) if (c.label === usualLabel(item.name, c.kind)) c.label = '';
+  // The same for parts named after their feature. In homebrew he may have typed the same name himself.
+  if (item.source === 'srd') copy.features = copy.features.map(withoutRepeatedNames);
   if (kind === 'class') copy.subclassesFrom ??= item.id;
   return wrap(kind, id, copy);
 }

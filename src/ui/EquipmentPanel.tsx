@@ -1,8 +1,10 @@
 import type { Character } from '../character/model';
+import { pickedOptions } from '../rules/choices';
 import type { Sheet } from '../rules/derive';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
-import { STEALTH_NOTE } from './format';
+import { PickTexts } from './FeatureText';
+import { LONGEST_EQUIPMENT, STEALTH_NOTE } from './format';
 import { useLibrary } from './LibraryContext';
 
 export function EquipmentPanel(p: {
@@ -19,6 +21,9 @@ export function EquipmentPanel(p: {
     .map((a) => ({ ...a, trained: trained.armor.includes(a.category) }))
     .filter((a) => a.trained || a.id === c.armorId)
     .map((a) => ({ id: a.id, name: a.trained ? a.name : `${a.name} (not trained)` }));
+
+  const packages = p.sheet.choices.filter((a) => a.choice.kind === 'equipment');
+  const longPackages = packages.flatMap(pickedOptions).filter((o) => (o.text ?? '').length > LONGEST_EQUIPMENT);
 
   return (
     <section class="panel" aria-labelledby="equipment-title">
@@ -40,7 +45,8 @@ export function EquipmentPanel(p: {
           </label>
         )}
       </div>
-      <ChoiceRows choices={p.sheet.choices.filter((a) => a.choice.kind === 'equipment')} onOpen={p.onOpenChoice} />
+      <ChoiceRows choices={packages} onOpen={p.onOpenChoice} />
+      <PickTexts picks={longPackages} />
       <dl class="training">
         <Training label="Weapons" items={proficiencies.weapons} />
         <Training label="Armour" items={proficiencies.armor} />

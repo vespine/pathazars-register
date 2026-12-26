@@ -8,8 +8,9 @@ const picked = (kind: Choice['kind'], text: string) =>
     choice: { id: 'c', label: 'C', count: { 1: 1 }, kind, options: [{ id: 'a', name: 'A', text }] },
   });
 
-test('the text of a pick is given only if it is short, except for equipment', () => {
+test('the text of a pick is given only if it is short, though equipment may be longer', () => {
   expect(picked('plain', 'x'.repeat(40))).toBe(`A (${'x'.repeat(40)})`);
   expect(picked('plain', 'x'.repeat(41))).toBe('A');
-  expect(picked('equipment', 'x'.repeat(41))).toBe('x'.repeat(41));
+  expect(picked('equipment', 'x'.repeat(300))).toBe('x'.repeat(300));
+  expect(picked('equipment', 'x'.repeat(301))).toBe('A');
 });

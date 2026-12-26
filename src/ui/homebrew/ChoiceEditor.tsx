@@ -11,7 +11,14 @@ const OWN_OPTIONS: Choice['kind'][] = ['plain', 'tool', 'language'];
 /** Whether there is anything in it to lose. */
 const written = (o: Option): boolean => Boolean(o.name.trim() || o.text?.trim() || o.effects || o.choices);
 
-export function ChoiceEditor(p: { id: string; choice: Choice; onChange(c: Choice): void; onRemove(): void }) {
+export function ChoiceEditor(p: {
+  id: string;
+  choice: Choice;
+  /** What it is called while it has no label. */
+  placeholder: string;
+  onChange(c: Choice): void;
+  onRemove(): void;
+}) {
   const { choice } = p;
   const { count, options } = choice;
   const focusNext = useFocusNext();
@@ -24,7 +31,12 @@ export function ChoiceEditor(p: { id: string; choice: Choice; onChange(c: Choice
 
   return (
     <Block id={p.id} title="A pick from a list" ask={!own || options.some(written)} onRemove={p.onRemove}>
-      <TextField label="What is being picked" value={choice.label} onChange={(label) => p.onChange({ ...choice, label })} />
+      <TextField
+        label="What is being picked"
+        placeholder={p.placeholder}
+        value={choice.label}
+        onChange={(label) => p.onChange({ ...choice, label })}
+      />
       <AmountField
         label="How many to pick"
         ways={['number', 'byLevel']}
@@ -42,22 +54,24 @@ export function ChoiceEditor(p: { id: string; choice: Choice; onChange(c: Choice
               const change = (patch: Partial<Option>) =>
                 setOptions(options.map((other) => (other === o ? { ...o, ...patch } : other)));
               return (
-                <li key={o.id} id={optionId(o)} role="group" aria-labelledby={`${optionId(o)}-title`}>
-                  <div class="block-head">
-                    <h5 id={`${optionId(o)}-title`}>Option {i + 1}</h5>
-                    <RemoveButton
-                      what={o.name.trim() || `Option ${i + 1}`}
-                      ask={written(o)}
-                      onRemove={() => {
-                        setOptions(options.filter((other) => other !== o));
-                        focusNext(addId);
-                      }}
-                    />
+                <li key={o.id}>
+                  <div class="option-edited" id={optionId(o)} role="group" aria-labelledby={`${optionId(o)}-title`}>
+                    <div class="block-head">
+                      <h5 id={`${optionId(o)}-title`}>Option {i + 1}</h5>
+                      <RemoveButton
+                        what={o.name.trim() || `Option ${i + 1}`}
+                        ask={written(o)}
+                        onRemove={() => {
+                          setOptions(options.filter((other) => other !== o));
+                          focusNext(addId);
+                        }}
+                      />
+                    </div>
+                    <TextField label="Name" value={o.name} onChange={(name) => change({ name })} />
+                    {choice.kind === 'plain' && (
+                      <TextField label="What it does" long value={o.text ?? ''} onChange={(text) => change({ text })} />
+                    )}
                   </div>
-                  <TextField label="Name" value={o.name} onChange={(name) => change({ name })} />
-                  {choice.kind === 'plain' && (
-                    <TextField label="What it does" long value={o.text ?? ''} onChange={(text) => change({ text })} />
-                  )}
                 </li>
               );
             })}

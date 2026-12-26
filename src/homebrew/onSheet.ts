@@ -1,7 +1,8 @@
 // Homebrew as the sheet and the pickers show it. The forms never see this: what he has typed so far is
 // kept as it is, while on a sheet a missing name gets a stand-in and an unfinished part is left out.
 
-import type { Choice, ContentItem, Feature, Option, Tracker } from '../rules/types';
+import { maxAmount } from '../rules/amounts';
+import type { Amount, Choice, ContentItem, Feature, Option, Tracker } from '../rules/types';
 import { usualLabel, type Homebrew, type HomebrewKind } from './model';
 
 /** What each kind calls its features. */
@@ -41,9 +42,16 @@ function optionForSheet(o: Option): Option {
   return { ...o, name, ...(o.choices && { choices: o.choices.map((c) => choiceForSheet(c, name)) }) };
 }
 
+/** No number filled in yet, whichever way it is to be worked out. */
+function isBlank(a: Amount | null): boolean {
+  if (typeof a !== 'object' || a === null) return a === 0;
+  if ('byLevel' in a) return Object.keys(a.byLevel).length === 0;
+  return 'perLevel' in a && a.perLevel === 0;
+}
+
 function trackerForSheet(t: Tracker, featureName: string): Tracker {
   // A counter whose limit is still blank must not be stuck at 0.
-  const max = t.mode === 'counter' && t.max === 0 ? null : t.max;
+  const max = t.mode === 'counter' && isBlank(maxAmount(t.max)) ? null : t.max;
   return { ...t, max, name: named(t.name, featureName) };
 }
 

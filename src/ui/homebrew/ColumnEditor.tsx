@@ -5,7 +5,13 @@ import { Block, TextField } from './fields';
 type Column = NonNullable<Feature['column']>;
 
 /** A value that is shown beside the name of the feature, and changes with level. */
-export function ColumnEditor(p: { id: string; column: Column; onChange(c: Column): void; onRemove(): void }) {
+export function ColumnEditor(p: {
+  id: string;
+  column: Column;
+  placeholder: string;
+  onChange(c: Column): void;
+  onRemove(): void;
+}) {
   const { name, values } = p.column;
   return (
     <Block
@@ -17,6 +23,7 @@ export function ColumnEditor(p: { id: string; column: Column; onChange(c: Column
       <TextField
         label="What is it?"
         note="Such as “Extra damage”."
+        placeholder={p.placeholder}
         value={name}
         onChange={(next) => p.onChange({ ...p.column, name: next })}
       />

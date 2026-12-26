@@ -109,6 +109,10 @@
     line-height: 1.2;
   }
 
+  .print-long .print-value {
+    font-size: 8pt;
+  }
+
   .print-long:first-child .print-value {
     font-size: 12pt;
   }
@@ -303,10 +307,46 @@
     break-inside: avoid;
   }
 
-  /* Following pages: features only */
+  .print-pointer {
+    font-style: italic;
+  }
+
+  /* Following pages: what page 1 had no room for, then the features */
+
+  .print-more {
+    break-before: page;
+  }
+
+  .print-more section + section {
+    margin-top: 3mm;
+  }
+
+  .print-more h2 {
+    margin-bottom: 1mm;
+    border-bottom: 1.5px solid #000;
+  }
+
+  .print-more p {
+    white-space: pre-line;
+  }
+
+  .print-uses,
+  .print-more .print-unmade {
+    break-inside: avoid;
+  }
+
+  .print-more .print-unmade {
+    display: flex;
+    gap: 2mm;
+  }
 
   .print-features {
     break-before: page;
+  }
+
+  .print-more + .print-features {
+    margin-top: 5mm;
+    break-before: auto;
   }
 
   .print-features > h2 {

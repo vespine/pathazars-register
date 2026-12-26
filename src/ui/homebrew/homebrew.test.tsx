@@ -33,12 +33,12 @@ const TURNIPFOLK: Homebrew = {
     features: [
       {
         id: 'rooted', name: 'Rooted', level: 1, text: 'You stay put.',
-        tracker: { id: 'uses', name: 'Rooted', mode: 'uses', max: 2, shortRest: 0, longRest: 'all' },
+        tracker: { id: 'uses', name: '', mode: 'uses', max: 2, shortRest: 0, longRest: 'all' },
       },
       {
         id: 'kind', name: 'Kind of turnip', level: 1, text: '',
         choices: [{
-          id: 'kind', label: 'Kind of turnip', count: { 1: 1 }, kind: 'plain',
+          id: 'kind', label: '', count: { 1: 1 }, kind: 'plain',
           options: [{ id: 'swede', name: 'Swede', text: '' }, { id: 'white', name: 'White', text: '' }],
         }],
       },

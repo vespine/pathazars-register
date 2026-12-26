@@ -28,19 +28,6 @@ function withParts(feature: Feature, parts: Parts): Feature {
   return result;
 }
 
-/** A part that still has the feature's name goes on having it. */
-function renamed(feature: Feature, name: string): Feature {
-  const { tracker, choices, column } = feature;
-  const follow = (own: string) => (own === feature.name ? name : own);
-  return {
-    ...feature,
-    name,
-    ...(tracker && { tracker: { ...tracker, name: follow(tracker.name) } }),
-    ...(choices && { choices: choices.map((c) => ({ ...c, label: follow(c.label) })) }),
-    ...(column && { column: { ...column, name: follow(column.name) } }),
-  };
-}
-
 const hasContent = ({ name, text, tracker, effects, choices, column }: Feature): boolean =>
   Boolean(name.trim() || text.trim() || tracker || effects || choices || column);
 
@@ -59,6 +46,8 @@ export function FeatureEditor(p: {
   const focusNext = useFocusNext();
   const setParts = (parts: Parts) => p.onChange(withParts(f, parts));
 
+  // A part with no name of its own goes by the feature's, on the sheet and as the placeholder here.
+
   // Effects have no ids of their own, so what is half typed in one is kept with it by a number here.
   const effectKeys = useRef<number[]>([]);
   const nextKey = useRef(0);
@@ -73,7 +62,7 @@ export function FeatureEditor(p: {
   const addTracker = (mode: 'uses' | 'counter') => {
     const kept: Pick<Tracker, 'max' | 'longRest'> =
       mode === 'uses' ? { max: 1, longRest: 'all' } : { max: null, longRest: 0 };
-    setParts({ tracker: { id: newInnerId(), name: f.name, mode, shortRest: 0, ...kept } });
+    setParts({ tracker: { id: newInnerId(), name: '', mode, shortRest: 0, ...kept } });
     focusNext(`${prefix}-tracker`);
   };
   const addEffect = (effect: Effect) => {
@@ -82,12 +71,12 @@ export function FeatureEditor(p: {
     focusNext(effectId(effects.length));
   };
   const addChoice = () => {
-    const choice: Choice = { id: newInnerId(), label: f.name, count: { 1: 1 }, kind: 'plain', options: [newOption()] };
+    const choice: Choice = { id: newInnerId(), label: '', count: { 1: 1 }, kind: 'plain', options: [newOption()] };
     setParts({ choices: [...choices, choice] });
     focusNext(`${prefix}-choice-${choice.id}`);
   };
   const addColumn = () => {
-    setParts({ column: { name: f.name, values: {} } });
+    setParts({ column: { name: '', values: {} } });
     focusNext(`${prefix}-column`);
   };
 
@@ -104,7 +93,7 @@ export function FeatureEditor(p: {
   return (
     <div class="panel feature-editor" role="group" aria-label={f.name.trim() || 'Not named yet'}>
       <div class="block-head">
-        <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange(renamed(f, name))} />
+        <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange({ ...f, name })} />
         {p.withLevel && (
           <SelectField
             label="Level"
@@ -119,6 +108,7 @@ export function FeatureEditor(p: {
         <TrackerEditor
           id={`${prefix}-tracker`}
           tracker={tracker}
+          placeholder={f.name}
           onChange={(next) => setParts({ tracker: next })}
           onRemove={() => takeOut({ tracker: undefined })}
         />
@@ -140,6 +130,7 @@ export function FeatureEditor(p: {
           key={choice.id}
           id={`${prefix}-choice-${choice.id}`}
           choice={choice}
+          placeholder={f.name}
           onChange={(next) => setParts({ choices: choices.map((c) => (c === choice ? next : c)) })}
           onRemove={() => takeOut({ choices: choices.filter((c) => c !== choice) })}
         />
@@ -148,6 +139,7 @@ export function FeatureEditor(p: {
         <ColumnEditor
           id={`${prefix}-column`}
           column={column}
+          placeholder={f.name}
           onChange={(next) => setParts({ column: next })}
           onRemove={() => takeOut({ column: undefined })}
         />

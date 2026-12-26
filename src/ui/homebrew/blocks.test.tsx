@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter } from '../../character/model';
 import { buildLibrary, builtIn } from '../../content';
 import { newHomebrew, parseHomebrew, type Homebrew } from '../../homebrew/model';
+import { forSheet } from '../../homebrew/onSheet';
 import { derive } from '../../rules/derive';
 import type { Feature, Species } from '../../rules/types';
 import { FeatureEditor } from './FeatureEditor';
@@ -103,7 +104,7 @@ describe('limited uses', () => {
     const uses = block('Limited uses');
     await type(uses.getByLabelText('Number'), '2');
     expect(last()).toEqual({
-      tracker: { id: RANDOM, name: 'Rooted', mode: 'uses', max: 2, shortRest: 0, longRest: 'all' },
+      tracker: { id: RANDOM, name: '', mode: 'uses', max: 2, shortRest: 0, longRest: 'all' },
     });
     await pick(uses.getByLabelText('A Short Rest gives back'), 'Some of them');
     await type(uses.getByLabelText('How many a Short Rest gives back'), '1');
@@ -142,16 +143,28 @@ describe('limited uses', () => {
     expect(max()).toEqual({ ability: 'cha', min: 2 });
   });
 
-  test('a new trait name is followed by the uses until they have their own', async () => {
+  test('go by the name of the trait until they have their own', async () => {
     const { saved } = edit();
     await add('Limited uses');
-    const [traitName] = screen.getAllByLabelText('Name');
+    const own = screen.getByLabelText<HTMLInputElement>('Name on the sheet');
     const { id } = saved().tracker!;
-    await type(traitName!, 'Bog Roots');
-    expect(saved().tracker).toMatchObject({ id, name: 'Bog Roots' });
-    await type(screen.getByLabelText('Name on the sheet'), 'Mud');
-    await type(traitName!, 'Roots');
-    expect(saved().tracker).toMatchObject({ id, name: 'Mud' });
+    await type(screen.getAllByLabelText('Name')[0]!, 'Bog Roots');
+    expect([own.value, own.placeholder]).toEqual(['', 'Bog Roots']);
+    expect(saved().tracker).toMatchObject({ id, name: '' });
+    expect(forSheet(asHomebrew(saved())).features[0]!.tracker!.name).toBe('Bog Roots');
+  });
+
+  test('a number given back is kept while another answer is tried', async () => {
+    const { last } = edit();
+    await add('Limited uses');
+    const rest = screen.getByLabelText('A Short Rest gives back');
+    await pick(rest, 'Some of them');
+    await type(screen.getByLabelText('How many a Short Rest gives back'), '4');
+    await pick(rest, 'All of them');
+    await pick(rest, 'None');
+    expect(last()).toMatchObject({ tracker: { shortRest: 0 } });
+    await pick(rest, 'Some of them');
+    expect(last()).toMatchObject({ tracker: { shortRest: 4 } });
   });
 
   test('stage 1 ways of writing the maximum are shown for what they are', () => {
@@ -164,7 +177,7 @@ test('a counter, with no limit until he gives it one', async () => {
   const { last } = edit();
   await add('A counter');
   const counter = block('A counter');
-  const tracker = { id: RANDOM, name: 'Rooted', mode: 'counter', max: null, shortRest: 0, longRest: 0 };
+  const tracker = { id: RANDOM, name: '', mode: 'counter', max: null, shortRest: 0, longRest: 0 };
   expect(last()).toEqual({ tracker });
   await pick(counter.getByLabelText('The most it can reach'), 'A number');
   await type(counter.getByLabelText('Number'), '20');
@@ -309,7 +322,7 @@ test('something that grows with level', async () => {
   const { last } = edit();
   await add('Something that grows with level');
   const column = block('Something that grows with level');
-  expect(last()).toEqual({ column: { name: 'Rooted', values: {} } });
+  expect(last()).toEqual({ column: { name: '', values: {} } });
   await type(column.getByLabelText('What is it?'), 'Thorns');
   await type(column.getByLabelText('Level 1'), '1d4');
   await type(column.getByLabelText('Level 5'), '2d4');
@@ -354,6 +367,27 @@ describe('a mistyped number', () => {
     await type(screen.getByLabelText('Number'), '999');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add 1 to Number' }).disabled).toBe(true);
   });
+});
+
+test('names he gave the blocks survive any change to the name of the trait', async () => {
+  const { saved } = edit({ name: 'Root power' });
+  for (const [block, label] of [
+    ['Limited uses', 'Name on the sheet'], ['A pick from a list', 'What is being picked'], ['Something that grows with level', 'What is it?'],
+  ] as const) {
+    await add(block);
+    await type(screen.getByLabelText(label), 'Root');
+  }
+  const [name] = screen.getAllByLabelText('Name');
+  for (const typed of ['Root powe', 'Root pow', 'Root po', 'Root p', 'Root ', 'Root', 'Roo', 'Ro', 'Rog', 'Rogged']) await type(name!, typed);
+  expect(saved()).toMatchObject({
+    name: 'Rogged', tracker: { name: 'Root' }, choices: [{ label: 'Root' }], column: { name: 'Root' },
+  });
+});
+
+test('each option is a list item with a named group in it', async () => {
+  edit();
+  await add('A pick from a list');
+  expect(block('A pick from a list').getByRole('listitem').contains(screen.getByRole('group', { name: 'Option 1' }))).toBe(true);
 });
 
 test('taking out a block that has something in it asks first', async () => {

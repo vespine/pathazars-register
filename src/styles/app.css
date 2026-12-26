@@ -175,6 +175,12 @@ input[type='radio'] {
   accent-color: var(--accent);
 }
 
+::placeholder {
+  color: var(--ink-soft);
+  font-style: italic;
+  opacity: 1;
+}
+
 input[aria-invalid='true'] {
   border: 2px solid var(--danger);
   background: var(--danger-pale);
@@ -917,7 +923,7 @@ fieldset.field {
   gap: var(--gap);
 }
 
-.options-edited > li,
+.option-edited,
 .with-remove {
   display: grid;
   gap: 8px;

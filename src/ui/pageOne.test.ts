@@ -1,0 +1,24 @@
+import { expect, test } from 'vitest';
+import { fitOnPageOne, linesOf } from './pageOne';
+
+test('everything stays on page 1 when it fits', () => {
+  expect(fitOnPageOne([[5, 5], [], [5, 40]], 0)).toEqual([2, 0, 2]);
+});
+
+test('only what does not fit moves to the next page', () => {
+  expect(fitOnPageOne([[5, 5], [5], [5, 300]], 0)).toEqual([2, 1, 1]);
+  expect(fitOnPageOne([[300], [5], [5]], 0)).toEqual([0, 1, 1]);
+  // Sections that fit whole need no line to say there is more.
+  expect(fitOnPageOne([[30], [30], [30, 300]], 0)).toEqual([1, 1, 1]);
+});
+
+test('long names at the top leave less room', () => {
+  expect(fitOnPageOne([[50, 50]], 0)).toEqual([2]);
+  expect(fitOnPageOne([[50, 50]], 40)).toEqual([1]);
+});
+
+test('text takes more lines when it is longer, even without spaces', () => {
+  expect(linesOf('Rope')).toBe(1);
+  expect(linesOf('rope '.repeat(100))).toBeGreaterThan(4);
+  expect(linesOf('W'.repeat(200))).toBeGreaterThan(5);
+});

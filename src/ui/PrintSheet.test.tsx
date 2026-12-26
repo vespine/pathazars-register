@@ -5,6 +5,8 @@ import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { derive } from '../rules/derive';
 import type { Library, Tracker } from '../rules/types';
+import { EquipmentPanel } from './EquipmentPanel';
+import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
 import { PrintSheet } from './PrintSheet';
 
@@ -98,6 +100,35 @@ test('a column’s value and the text of chosen options print with their feature
   expect(section('Rage').querySelector('h3')!.textContent).toBe('Rage Rage Damage: +2 Barbarian');
   expect(section('Weapon Mastery').textContent).toContain('Handaxe. Mastery: Vex');
   expect(section('Weapon Mastery').textContent).not.toContain('Club');
+});
+
+test('equipment too long for page 1 is given in full below it, and on the sheet', () => {
+  const long = 'Turnip lantern, '.repeat(60).trim();
+  const soldier = library.backgrounds.find((b) => b.id === 'soldier')!;
+  const withLong: Library = {
+    ...library,
+    backgrounds: [{
+      ...soldier,
+      choices: soldier.choices.map((c) =>
+        c.kind === 'equipment' ? { ...c, options: c.options!.map((o) => ({ ...o, text: long })) } : c),
+    }],
+  };
+  const { container } = print(THORA, withLong);
+  const front = container.querySelector('.print-front')!.textContent;
+  expect(front).not.toContain(long);
+  expect(front).toContain('Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP');
+  expect(front!.split('More on the next page.')).toHaveLength(2);
+  expect(container.querySelector('.print-more')!.textContent).toBe(`Equipment (continued)${long}`);
+  cleanup();
+
+  const character = { ...newCharacter(), ...THORA };
+  const nothing = () => {};
+  const panel = render(
+    <LibraryContext.Provider value={withLong}>
+      <EquipmentPanel character={character} sheet={derive(character, withLong)} onChange={nothing} onOpenChoice={nothing} />
+    </LibraryContext.Provider>,
+  );
+  expect(panel.container.textContent!.split(long)).toHaveLength(2);
 });
 
 test('counters and long trackers print a line to write on, with the maximum', () => {

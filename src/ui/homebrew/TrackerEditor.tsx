@@ -1,3 +1,4 @@
+import { useRef } from 'preact/hooks';
 import { maxAmount } from '../../rules/amounts';
 import type { Tracker } from '../../rules/types';
 import { AmountField } from './AmountField';
@@ -7,7 +8,13 @@ import { NumberField } from './NumberField';
 type Restored = Tracker['shortRest'];
 
 /** Uses to tick off, or a counter that moves freely. */
-export function TrackerEditor(p: { id: string; tracker: Tracker; onChange(t: Tracker): void; onRemove(): void }) {
+export function TrackerEditor(p: {
+  id: string;
+  tracker: Tracker;
+  placeholder: string;
+  onChange(t: Tracker): void;
+  onRemove(): void;
+}) {
   const { tracker: t } = p;
   const change = (patch: Partial<Tracker>) => p.onChange({ ...t, ...patch });
   const counter = t.mode === 'counter';
@@ -29,7 +36,7 @@ export function TrackerEditor(p: { id: string; tracker: Tracker; onChange(t: Tra
         <RestField rest="Short Rest" counter={counter} value={t.shortRest} onChange={(shortRest) => change({ shortRest })} />
         <RestField rest="Long Rest" counter={counter} value={t.longRest} onChange={(longRest) => change({ longRest })} />
       </div>
-      <TextField label="Name on the sheet" value={t.name} onChange={(name) => change({ name })} />
+      <TextField label="Name on the sheet" placeholder={p.placeholder} value={t.name} onChange={(name) => change({ name })} />
     </Block>
   );
 }
@@ -49,14 +56,16 @@ const COUNTER: [Way, string][] = [
 
 function RestField(p: { rest: string; counter: boolean; value: Restored; onChange(value: Restored): void }) {
   const way = p.value === 'all' ? 'all' : p.value === 0 ? 'none' : 'some';
-  const restored: Record<Way, Restored> = { none: 0, some: 1, all: 'all' };
+  /** The last number, in case he goes back to it. */
+  const some = useRef(1);
+  if (way === 'some') some.current = p.value as number;
   return (
     <div class="rest-field">
       <SelectField
         label={p.counter ? `A ${p.rest}` : `A ${p.rest} gives back`}
         value={way}
         options={p.counter ? COUNTER : USES}
-        onChange={(next) => p.onChange(restored[next])}
+        onChange={(next) => p.onChange(next === 'all' ? 'all' : next === 'none' ? 0 : some.current)}
       />
       {typeof p.value === 'number' && p.value !== 0 && (
         <NumberField

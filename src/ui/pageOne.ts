@@ -1,0 +1,119 @@
+// What fits on page 1 of the paper copy. It is worked out from the text before printing, because a
+// stylesheet can't move what is too long to another page. Heights and widths are in millimetres, and
+// err on the large side: a browser's own font may be wider than the one this was tried with.
+
+import type { Tracker } from '../rules/types';
+import { restNotes } from './format';
+
+const LINE = 4.8;
+const MM_PER_POINT = 25.4 / 72;
+/** The right-hand column, which has everything that can vary in length. */
+const COLUMN = 117;
+/** A heading, and the gap above it, which the first one doesn't have. */
+const HEADING = 8.6;
+const SECTION_GAP = 2;
+/** The line that says there is more on the next page. */
+const POINTER = 5.2;
+/**
+ * The height of the column when each name at the top of the page takes one line. Of the 273 on a page,
+ * 89 are above the column, 43 below it, 5 are for the armour worn and at least 10 are kept spare.
+ */
+const ROOM = 125;
+
+/** Roughly how wide a character is, for a font size of 1. */
+function widthOf(char: string): number {
+  if (/[ ilj.,;:'’|!()[\]]/.test(char)) return 0.34;
+  if (/[WMmw@%]/.test(char)) return 1;
+  if (/[a-z0-9]/.test(char)) return 0.58;
+  return /[\u0020-\u024f−–—]/.test(char) ? 0.76 : 1.1;
+}
+
+/** The width of some text on one line. */
+export const textWidth = (text: string, points = 10): number =>
+  [...text].reduce((sum, char) => sum + widthOf(char), 0) * points * MM_PER_POINT;
+
+/** How many lines some text takes, with its words kept whole where they fit. */
+export function linesOf(text: string, width = COLUMN, points = 10): number {
+  const space = textWidth(' ', points);
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(/\s+/)) {
+    const needed = textWidth(word, points);
+    if (used > 0 && used + space + needed > width) {
+      lines++;
+      used = 0;
+    }
+    used += (used > 0 ? space : 0) + needed;
+    if (used > width) {
+      const more = Math.ceil(used / width) - 1;
+      lines += more;
+      used -= more * width;
+    }
+  }
+  return lines;
+}
+
+export const textHeight = (text: string): number => linesOf(text) * LINE + 0.4;
+
+const BOX = 5.5;
+const BOX_GAP = 2;
+const COUNT_LINE = 28;
+const PART_GAP = 3;
+const SMALL = 9;
+
+/** A name, its boxes or a line to write on, and the notes, which go below each other if they must. */
+export function trackerHeight(t: Tracker, boxes: number | null): number {
+  const notes = restNotes(t);
+  const parts = [
+    { width: textWidth(t.name) * 1.1, height: linesOf(t.name) * LINE },
+    boxes === null
+      ? { width: COUNT_LINE, height: LINE }
+      : { width: boxes * (BOX + BOX_GAP) - BOX_GAP, height: BOX },
+    { width: textWidth(notes, SMALL), height: linesOf(notes, COLUMN, SMALL) * LINE },
+  ];
+  const rows: number[] = [];
+  let used = Infinity;
+  for (const { width, height } of parts) {
+    if (used + PART_GAP + width > COLUMN) {
+      rows.push(height);
+      used = width;
+    } else {
+      rows.push(Math.max(rows.pop()!, height));
+      used += PART_GAP + width;
+    }
+  }
+  return 1.6 + rows.reduce((a, b) => a + b) + rows.length - 1;
+}
+
+/** Longer names than this at the top of the page are printed in smaller letters. */
+export const LONG_NAME = 30;
+
+/** What long names at the top of the page take from the column. */
+export function lostToNames(name: string, others: string[]): number {
+  const isLong = (text: string) => text.length > LONG_NAME;
+  const nameHeight = isLong(name) ? linesOf(name, 184, 12) * 5.1 : linesOf(name, 184, 24) * 10.2;
+  const otherHeights = others.map((other) => (isLong(other) ? linesOf(other, 48, 8) * 3.9 : linesOf(other, 48, 14) * 6.3));
+  return Math.max(0, nameHeight - 11.4) + Math.max(0, ...otherHeights.map((height) => height - 6.5));
+}
+
+/**
+ * How many items of each section fit, taking them in order. The rest of a section goes on the next page,
+ * with a line here to say so.
+ */
+export function fitOnPageOne(sections: number[][], lost: number): number[] {
+  const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
+  const headings = sections.filter((items) => items.length > 0).length * HEADING - SECTION_GAP;
+  let left = ROOM - lost - headings;
+  if (sum(sections.map(sum)) <= left) return sections.map((items) => items.length);
+  // Room for a line in every section, which one that fits whole gives back.
+  left -= sections.filter((items) => items.length > 0).length * POINTER;
+  return sections.map((items) => {
+    if (items.length > 0 && sum(items) <= left + POINTER) {
+      left += POINTER - sum(items);
+      return items.length;
+    }
+    let fitted = 0;
+    while (fitted < items.length && items[fitted]! <= left) left -= items[fitted++]!;
+    return fitted;
+  });
+}

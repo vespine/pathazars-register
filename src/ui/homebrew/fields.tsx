@@ -12,6 +12,8 @@ export function TextField(p: {
   value: string;
   long?: boolean;
   note?: string;
+  /** What is used while it is blank. */
+  placeholder?: string;
   onChange(value: string): void;
 }) {
   const ownId = useId();
@@ -21,6 +23,7 @@ export function TextField(p: {
     id,
     maxLength,
     value: p.value,
+    placeholder: p.placeholder,
     'aria-describedby': p.note && `${id}-note`,
     // Some on-screen keyboards can go past maxLength.
     onInput: (e: { currentTarget: { value: string } }) => p.onChange(e.currentTarget.value.slice(0, maxLength)),

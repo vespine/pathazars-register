@@ -43,14 +43,15 @@ export const copiesOf = (id: string, picks: string[]): number => picks.filter((p
 
 /** Longer text is only under the feature, so that page 1 of the paper copy never runs over. */
 const LONGEST_PICK_TEXT = 40;
+export const LONGEST_EQUIPMENT = 300;
 
 /** The picks of a choice in words, such as "Strength +2, Constitution +1". */
 export function pickedText(active: ActiveChoice): string {
   const { choice, chosen } = active;
   const inWords = (o: Option) => {
     if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
-    // An equipment package is only called "A" or "B".
-    if (choice.kind === 'equipment') return o.text ?? o.name;
+    // An equipment package is only called "A" or "B". One too long for a line is written out below.
+    if (choice.kind === 'equipment') return o.text && o.text.length <= LONGEST_EQUIPMENT ? o.text : o.name;
     // Needed in play, such as a weapon's mastery.
     return choice.kind === 'plain' && o.text && o.text.length <= LONGEST_PICK_TEXT ? `${o.name} (${o.text})` : o.name;
   };

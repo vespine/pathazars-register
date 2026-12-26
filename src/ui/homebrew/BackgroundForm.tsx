@@ -1,4 +1,5 @@
-import { newInnerId } from '../../homebrew/model';
+import { newInnerId, usualLabel } from '../../homebrew/model';
+import { itemName } from '../../homebrew/onSheet';
 import type { Ability, Background, Choice, Option } from '../../rules/types';
 import { ABILITY_NAMES } from '../format';
 import { useLibrary } from '../LibraryContext';
@@ -76,6 +77,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
             key={c.id}
             id={`choice-${c.id}`}
             choice={c}
+            placeholder={usualLabel(itemName('background', background.name), c.kind)}
             onChange={(next) => replace(c, next)}
             onRemove={() => change({ choices: choices.filter((other) => other !== c) })}
           />
