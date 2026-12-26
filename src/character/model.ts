@@ -31,7 +31,7 @@ export interface Character {
 const HIGHEST_STORED_LEVEL = 20;
 
 /** A record with no prototype, so keys like `__proto__` and `constructor` are just keys. */
-function record<T>(entries: [string, T][] = []): Record<string, T> {
+export function record<T>(entries: [string, T][] = []): Record<string, T> {
   const result: Record<string, T> = Object.create(null);
   for (const [key, value] of entries) result[key] = value;
   return result;
@@ -89,7 +89,7 @@ export function parseScore(input: string): number | null {
   return isScore(score) ? score : null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string | null => v === null || isString(v);
@@ -124,7 +124,11 @@ function parseScores(raw: unknown): Character['baseScores'] | null {
 
 type Parsed = { ok: true; value: Character } | { ok: false; reason: 'invalid' | 'newer' };
 
-/** Checks untrusted data and builds a fresh character from the fields it knows. */
+/**
+ * Checks untrusted data and builds a fresh character from the fields it knows. It drops the rest, so any
+ * new saved field must raise `schemaVersion`, or an older copy of the app would save the character back
+ * without it.
+ */
 export function parseCharacter(raw: unknown): Parsed {
   const invalid: Parsed = { ok: false, reason: 'invalid' };
   if (!isObject(raw)) return invalid;

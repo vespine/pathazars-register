@@ -1,0 +1,43 @@
+import { expect, test } from 'vitest';
+import { newCharacter } from '../character/model';
+import { newHomebrew } from '../homebrew/model';
+import type { Loaded } from '../storage/db';
+import { changedSince } from './backupReminder';
+
+const LAST = '2026-03-01T00:00:00.000Z';
+const BEFORE = '2026-02-01T00:00:00.000Z';
+const AFTER = '2026-04-01T00:00:00.000Z';
+
+const loaded = (characters: string[], homebrew: string[]): Loaded => ({
+  characters: characters.map((updatedAt) => ({ ...newCharacter(), updatedAt })),
+  homebrew: homebrew.map((updatedAt) => ({ ...newHomebrew('species'), updatedAt })),
+  unreadable: [],
+  gone: [],
+  unreadableHomebrew: [],
+  goneHomebrew: [],
+  homebrewFailed: false,
+});
+
+test('nothing changed since the last full backup', () => {
+  expect(changedSince(LAST, loaded([BEFORE], [LAST]))).toBe(0);
+});
+
+test('some characters and homebrew changed since then', () => {
+  expect(changedSince(LAST, loaded([AFTER, BEFORE], [BEFORE, AFTER]))).toBe(2);
+});
+
+test('all of them changed since then', () => {
+  expect(changedSince(LAST, loaded([AFTER], [AFTER, AFTER]))).toBe(3);
+});
+
+test('with no full backup yet, everything counts', () => {
+  expect(changedSince(null, loaded([BEFORE, AFTER], [BEFORE]))).toBe(3);
+  expect(changedSince(null, loaded([], []))).toBe(0);
+});
+
+test('what was loaded from a file counts however old, once each, and only if still stored', () => {
+  const all = loaded([BEFORE, AFTER], [BEFORE]);
+  const ids = [...all.characters, ...all.homebrew].map((record) => record.id);
+  expect(changedSince(LAST, all, [...ids, 'deleted since'])).toBe(3);
+  expect(changedSince(LAST, loaded([], []), ['deleted since'])).toBe(0);
+});

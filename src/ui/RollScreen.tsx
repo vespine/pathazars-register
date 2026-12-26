@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
-import { library } from '../content';
 import { derive } from '../rules/derive';
-import { requestPersistence, save, type Loaded } from '../storage/db';
-import { LoadFailed } from './Alerts';
+import { readMeta, requestPersistence, save, writeMeta, type Loaded, type Meta } from '../storage/db';
+import { CouldNotOpen, LoadFailed } from './Alerts';
+import { reminder } from './backupReminder';
 import { Dialog } from './Dialog';
 import { contentName, displayName, lastChanged } from './format';
+import { heldHomebrew } from './heldHomebrew';
 import { RestoreButton } from './ImportDialog';
-import { postCopy } from './postCopy';
+import { useLibrary } from './LibraryContext';
+import { postCharacter, postEverything } from './postCopy';
 import { ScreenHeading } from './ScreenHeading';
 import { keep, loadLatest, strike, withUnsaved } from './unsaved';
 import { useOnReturn } from './useOnReturn';
-import { ABOUT_HREF, sheetHref } from './useRoute';
+import { ABOUT_HREF, HOMEBREW_HREF, sheetHref } from './useRoute';
 
 export interface Message {
   text: string;
@@ -23,14 +25,19 @@ export function RollScreen() {
   const [roll, setRoll] = useState<Loaded | 'loading' | 'failed'>('loading');
   const [message, setMessage] = useState<Message | null>(null);
   const [doomed, setDoomed] = useState<Character | null>(null);
+  /** What is known of the last full backup, once it has been read. */
+  const [meta, setMeta] = useState<Meta>();
   /** The entry to move the focus to, or the sign button if it has no id or isn't there. */
   const [focus, setFocus] = useState<{ id?: string } | null>(null);
   const signButton = useRef<HTMLButtonElement>(null);
   const signing = useRef(false);
 
+  /** If it can't be read, what was last known stands, and the rest of the roll carries on. */
+  const readBackupMeta = () => readMeta().then(setMeta, () => {});
+
   /** Reads the database again and shows it. If that fails, the list stays as it was. */
   const refresh = async (): Promise<Character[]> => {
-    const loaded = await loadLatest();
+    const [loaded] = await Promise.all([loadLatest(), readBackupMeta()]);
     setRoll(loaded);
     return loaded.characters;
   };
@@ -43,7 +50,7 @@ export function RollScreen() {
   useOnReturn(() => void refresh().catch(() => {}));
 
   // Every time, because the browser may refuse at first and agree once the app is used more.
-  const anyHere = typeof roll === 'object' && roll.characters.length > 0;
+  const anyHere = typeof roll === 'object' && roll.characters.length + roll.homebrew.length > 0;
   useEffect(() => {
     if (anyHere) void requestPersistence();
   }, [anyHere]);
@@ -54,6 +61,14 @@ export function RollScreen() {
     (document.querySelector<HTMLElement>('[data-focus] a') ?? signButton.current)?.focus();
     setFocus(null);
   }, [focus]);
+
+  const problem = message?.kind === 'problem' && (
+    <p class="alert" role="alert">
+      {message.text}
+    </p>
+  );
+  /** Says what is wrong with the file, if anything. */
+  const say = (warning: string | null) => setMessage(warning === null ? null : { kind: 'problem', text: warning });
 
   if (roll === 'loading') return null;
   if (roll === 'failed') {
@@ -67,6 +82,7 @@ export function RollScreen() {
             void reload();
           }}
         />
+        {problem}
         <ul class="entries">
           {held.map((c, i) => (
             <li key={c.id} class="panel" aria-labelledby={`held-${i}`}>
@@ -75,7 +91,7 @@ export function RollScreen() {
                 <a class="button primary" href={sheetHref(c.id)}>
                   Open
                 </a>
-                <button type="button" onClick={() => postCopy([c], 'one')}>
+                <button type="button" onClick={() => say(postCharacter(c))}>
                   Post a copy (backup)
                 </button>
               </div>
@@ -86,7 +102,8 @@ export function RollScreen() {
     );
   }
 
-  const { characters, unreadable } = roll;
+  const { characters, unreadable, unreadableHomebrew } = roll;
+  const overdue = meta === undefined ? null : reminder(meta, roll);
 
   const sign = async () => {
     if (signing.current) return;
@@ -105,14 +122,30 @@ export function RollScreen() {
   // now, a copy of what is on screen is far better than none.
   const postAll = async () => {
     setMessage(null);
-    const all = await refresh().catch(() => characters);
-    if (all.length > 0) postCopy(all, 'all');
+    // Taken before the read, so that a change made from now on still counts.
+    const readAt = new Date().toISOString();
+    const latest = await refresh().catch(() => null);
+    const all = latest ?? characters;
+    // Just what `postEverything` puts in the file.
+    const inFile = [...all, ...heldHomebrew().items].map(({ id }) => id);
+    if (inFile.length === 0) return;
+    let posted: ReturnType<typeof postEverything>;
+    try {
+      posted = postEverything(all, latest !== null);
+    } catch {
+      return setMessage({ kind: 'problem', text: "The backup couldn't be posted. Nothing was changed." });
+    }
+    if (!posted.complete) return say(posted.warning);
+    setMessage({ kind: 'done', text: 'Check that the file is in your Downloads.' });
+    // If this fails, the reminder stays.
+    await writeMeta({ lastFullBackup: readAt, inFile }).then(readBackupMeta, () => {});
   };
   const postOne = async (listed: Character) => {
     setMessage(null);
-    const c = (await refresh().catch(() => characters)).find(({ id }) => id === listed.id);
+    const latest = await refresh().catch(() => null);
+    const c = (latest ?? characters).find(({ id }) => id === listed.id);
     if (!c) return sayGone(listed);
-    postCopy([c], 'one');
+    say(postCharacter(c, latest !== null));
   };
 
   const copy = async (listed: Character) => {
@@ -153,27 +186,30 @@ export function RollScreen() {
     <div class="roll">
       <ScreenHeading>The roll</ScreenHeading>
       <p class="note">
-        Characters are kept only on this device. Clearing Chrome's data erases them, so post a copy
-        (backup) regularly.
+        Characters and homebrew are kept only on this device. Clearing Chrome's data erases them, so
+        post a copy (backup) regularly.
       </p>
       <div class="toolbar">
         <button ref={signButton} type="button" class="primary" onClick={sign}>
           Sign the register (new character)
         </button>
+        <a class="button" href={HOMEBREW_HREF}>
+          Homebrew
+        </a>
         <RestoreButton onMessage={setMessage} reload={reload} />
-        <button type="button" disabled={characters.length === 0} onClick={postAll}>
+        <button type="button" disabled={!anyHere} onClick={postAll}>
           Post a copy of everything (backup)
         </button>
+        {overdue && <p class="note backup-note">{overdue}</p>}
       </div>
-      {message?.kind === 'problem' && (
-        <p class="alert" role="alert">
-          {message.text}
-        </p>
-      )}
+      {problem}
       <p class="done" role="status">
         {message?.kind === 'done' && message.text}
       </p>
-      {unreadable.length > 0 && <Unreadable records={unreadable} />}
+      {unreadable.length > 0 && <CouldNotOpen records={unreadable} one="character" many="characters" />}
+      {unreadableHomebrew.length > 0 && (
+        <CouldNotOpen records={unreadableHomebrew} one="homebrew item" many="homebrew items" />
+      )}
       {characters.length === 0 && unreadable.length === 0 && <p>No names in the register yet.</p>}
       <ul class="entries">
         {characters.map((c, i) => (
@@ -230,6 +266,7 @@ export function RollScreen() {
 }
 
 function Summary({ character: c }: { character: Character }) {
+  const library = useLibrary();
   const facts = [
     `Level ${c.level}`,
     contentName(library.species, c.speciesId),
@@ -245,18 +282,5 @@ function Summary({ character: c }: { character: Character }) {
         {holes === 0 ? 'No holes' : holes === 1 ? '1 hole' : `${holes} holes`} in the record
       </p>
     </>
-  );
-}
-
-function Unreadable({ records }: { records: Loaded['unreadable'] }) {
-  const n = records.length;
-  return (
-    <p class="notice">
-      {n === 1
-        ? "1 character couldn't be opened. It has not been deleted."
-        : `${n} characters couldn't be opened. They have not been deleted.`}
-      {records.some((r) => r.reason === 'newer') && ' Updating the app may help.'}
-      {` Copies you post won't include ${n === 1 ? 'it' : 'them'}.`}
-    </p>
   );
 }

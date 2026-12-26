@@ -1,7 +1,7 @@
 // Which choices are active, and which of the stored picks count.
 
 import type { Character } from '../character/model';
-import { valueAt, type Choice, type ContentItem, type Feature, type Library } from './types';
+import { valueAt, type Choice, type ContentItem, type Effect, type Feature, type Library, type Option } from './types';
 
 export interface ActiveChoice {
   key: string;
@@ -9,8 +9,10 @@ export interface ActiveChoice {
   count: number;
   /** The stored picks that count. */
   chosen: string[];
-  /** Skill options already granted elsewhere. */
+  /** Options already granted or taken elsewhere. */
   unavailable: string[];
+  /** The key of the feature that offers it, unless it comes with the content item itself. */
+  featureKey?: string;
 }
 
 /** In level order; features of one level keep the order they are listed in. */
@@ -21,25 +23,57 @@ interface Slot {
   key: string;
   choice: Choice;
   count: number;
+  featureKey?: string;
+  /** Belongs to an option of another choice. */
+  nested?: true;
+  /** Set once its picks are worked out. */
+  chosen?: string[];
 }
 
-const slot = (sourceId: string, choice: Choice, level: number): Slot => ({
-  key: `${sourceId}:${choice.id}`,
-  choice,
-  count: valueAt(choice.count, level),
-});
-
-const slotsOf = (item: ContentItem, level: number): Slot[] =>
-  [...item.choices, ...activeFeatures(item, level).flatMap((f) => f.choices ?? [])]
-    .map((choice) => slot(item.id, choice, level))
+function slotsFrom(prefix: string, choices: Choice[], level: number, rest: Partial<Slot> = {}): Slot[] {
+  return choices
+    .map((choice) => ({ ...rest, key: `${prefix}${choice.id}`, choice, count: valueAt(choice.count, level) }))
     .filter((s) => s.count > 0);
+}
+
+const slotsOf = (item: ContentItem, level: number): Slot[] => [
+  ...slotsFrom(`${item.id}:`, item.choices, level),
+  ...activeFeatures(item, level).flatMap((f) =>
+    slotsFrom(`${item.id}:`, f.choices ?? [], level, { featureKey: `${item.id}:${f.id}` }),
+  ),
+];
+
+/** The chosen options, in the order they are offered; a boost picked twice is there once. */
+export const pickedOptions = ({ choice, chosen }: Pick<ActiveChoice, 'choice' | 'chosen'>): Option[] =>
+  choice.options.filter((o) => chosen.includes(o.id));
+
+/** The choices of a slot's chosen options. Those of a nested slot are ignored: one level deep only. */
+const nestedSlots = (s: Slot, picked: Option[], level: number): Slot[] =>
+  s.nested
+    ? []
+    : picked.flatMap((o) =>
+        slotsFrom(`${s.key}/${o.id}/`, o.choices ?? [], level, {
+          nested: true,
+          ...(s.featureKey === undefined ? {} : { featureKey: s.featureKey }),
+        }),
+      );
+
+/** The group of choices that never share an option, if it is in one. */
+function groupOf({ kind, distinct }: Choice): string | undefined {
+  if (kind === 'skill' || kind === 'language' || kind === 'expertise') return kind;
+  // Prefixed, so that no name can join the groups above.
+  return distinct === undefined ? undefined : `distinct:${distinct}`;
+}
+
+/** How a group remembers an option. Languages go by name, as those granted have no id. */
+const tagOf = (choice: Choice, option: Option): string => (choice.kind === 'language' ? option.name : option.id);
 
 /** How many times one option may be picked. Only boosts repeat. */
 export const maxEach = ({ choice, count }: Pick<Slot, 'choice' | 'count'>): number =>
   choice.kind === 'abilityBoost' ? (choice.maxEach ?? count) : 1;
 
 /** The first `count` usable picks. Storage is left as it is, so nothing is lost. */
-function countedPicks(c: Character, open: Slot, granted?: Set<string>): string[] {
+function countedPicks(c: Character, open: Slot, taken: string[] = []): string[] {
   const { key, choice, count } = open;
   const offered = new Set(choice.options.map((o) => o.id));
   const limit = maxEach(open);
@@ -47,7 +81,7 @@ function countedPicks(c: Character, open: Slot, granted?: Set<string>): string[]
   for (const id of c.choices[key] ?? []) {
     if (chosen.length === count) break;
     const repeats = chosen.filter((p) => p === id).length;
-    if (offered.has(id) && !granted?.has(id) && repeats < limit) chosen.push(id);
+    if (offered.has(id) && !taken.includes(id) && repeats < limit) chosen.push(id);
   }
   return chosen;
 }
@@ -84,7 +118,9 @@ export function resolve(c: Character, lib: Library) {
   let subclass: Library['subclasses'][number] | undefined;
   const classSlots = (cls ? slotsOf(cls, c.level) : []).map((s) => {
     if (s.choice.kind !== 'subclass') return s;
-    const offered = lib.subclasses.filter((sub) => sub.classId === cls?.id);
+    const offered = lib.subclasses.filter(
+      ({ classId }) => classId === cls?.id || classId === cls?.subclassesFrom,
+    );
     const options = offered.map(({ id, name }) => ({ id, name }));
     const filled = { ...s, choice: { ...s.choice, options } };
     const [picked] = countedPicks(c, filled);
@@ -92,32 +128,77 @@ export function resolve(c: Character, lib: Library) {
     return filled;
   });
 
-  const slots = [
+  const slots: Slot[] = [
     ...(species ? slotsOf(species, c.level) : []),
     ...classSlots,
     ...(subclass ? slotsOf(subclass, c.level) : []),
     ...(background ? slotsOf(background, c.level) : []),
-    ...lib.common.map((choice) => slot('common', choice, c.level)).filter((s) => s.count > 0),
+    ...slotsFrom('common:', lib.common, c.level),
   ];
 
-  // Fixed skills are granted before any pick, then picks in order.
-  const skills = new Set(background?.skills);
-  const picked = slots.map((s) => {
-    const isSkill = s.choice.kind === 'skill';
-    const chosen = countedPicks(c, s, isSkill ? skills : undefined);
-    if (isSkill) chosen.forEach((id) => skills.add(id));
-    return { ...s, chosen };
+  const sources = [species, cls, subclass, background].filter((item) => item !== undefined);
+  const effects = sources.flatMap((item) => activeFeatures(item, c.level).flatMap((f) => f.effects ?? []));
+
+  // What each group of choices has taken so far. Anything granted comes before any pick.
+  const taken = new Map<string, Set<string>>();
+  const take = (group: string, tags: string[] = []) => {
+    const all = taken.get(group) ?? new Set();
+    tags.forEach((tag) => all.add(tag));
+    taken.set(group, all);
+    return all;
+  };
+  const grant = (granted: Effect[]) => {
+    for (const e of granted) {
+      if (e.kind !== 'training') continue;
+      take('skill', e.training.skills);
+      take('language', e.training.languages);
+    }
+  };
+  take('skill', background?.skills);
+  take('language', lib.grantedLanguages);
+  grant(effects);
+
+  /** Works out the picks of the slots still open, in order, with the choices those picks open up. */
+  const pickFrom = (kinds: (kind: Choice['kind']) => boolean) => {
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]!;
+      if (s.chosen || !kinds(s.choice.kind)) continue;
+      const group = groupOf(s.choice);
+      const already = group === undefined ? undefined : take(group);
+      const blocked = s.choice.options.filter((o) => already?.has(tagOf(s.choice, o))).map((o) => o.id);
+      s.chosen = countedPicks(c, s, blocked);
+      const picked = pickedOptions({ choice: s.choice, chosen: s.chosen });
+      if (group !== undefined) take(group, picked.map((o) => tagOf(s.choice, o)));
+      const gained = picked.flatMap((o) => o.effects ?? []);
+      effects.push(...gained);
+      grant(gained);
+      slots.splice(i + 1, 0, ...nestedSlots(s, picked, c.level));
+    }
+  };
+
+  // An option may grant a skill or a language, and expertise needs every skill.
+  pickFrom((kind) => kind !== 'skill' && kind !== 'language' && kind !== 'expertise');
+  pickFrom((kind) => kind !== 'expertise');
+  const skills = take('skill');
+  const proficient = lib.skills.filter((s) => skills.has(s.id)).map(({ id, name }) => ({ id, name }));
+  for (const s of slots) {
+    if (s.choice.kind === 'expertise') s.choice = { ...s.choice, options: proficient };
+  }
+  pickFrom(() => true);
+
+  const choices: ActiveChoice[] = slots.map(({ key, choice, count, featureKey, chosen = [] }) => {
+    const group = groupOf(choice);
+    const all = group === undefined ? undefined : take(group);
+    const elsewhere = (o: Option) => all?.has(tagOf(choice, o)) && !chosen.includes(o.id);
+    return {
+      key,
+      choice,
+      count,
+      chosen,
+      unavailable: choice.options.filter(elsewhere).map((o) => o.id),
+      ...(featureKey === undefined ? {} : { featureKey }),
+    };
   });
 
-  const choices: ActiveChoice[] = picked.map((a) => ({
-    ...a,
-    unavailable:
-      a.choice.kind === 'skill'
-        ? a.choice.options.map((o) => o.id).filter((id) => skills.has(id) && !a.chosen.includes(id))
-        : [],
-  }));
-
-  const sources = [species, cls, subclass, background].filter((item) => item !== undefined);
-
-  return { species, cls, background, sources, choices, skills };
+  return { species, cls, background, sources, choices, skills, effects };
 }

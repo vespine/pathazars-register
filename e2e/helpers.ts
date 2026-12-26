@@ -1,9 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Opens the app and starts a new character. */
+/** Opens the app and starts a new character, whose sheet opens once it has been saved. */
 export async function signTheRegister(page: Page) {
   await page.goto('');
   await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+  await expect(page.getByRole('heading', { name: /^Character sheet:/ })).toBeAttached();
 }
 
 /** Fills in a Dwarf Soldier Barbarian called Thora and every choice, on a new sheet. */

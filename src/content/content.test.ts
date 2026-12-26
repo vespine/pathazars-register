@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { newCharacter } from '../character/model';
+import { copyOf, newHomebrew, type Homebrew } from '../homebrew/model';
+import { derive } from '../rules/derive';
 import { valueAt, type Choice, type ContentItem } from '../rules/types';
 import { ATTRIBUTION, DISCLAIMER } from './attribution';
-import { library, MAX_LEVEL } from './index';
+import { buildLibrary, builtIn as library, MAX_LEVEL } from './index';
 
 const items: ContentItem[] = [
   ...library.species,
@@ -78,7 +81,7 @@ describe('Barbarian', () => {
   test('core traits', () => {
     expect(barbarian).toMatchObject({
       id: 'barbarian', hitDie: 12, fixedHp: 7, saves: ['str', 'con'],
-      weapons: ['Simple weapons', 'Martial weapons'], armor: ['light', 'medium'], shields: true,
+      weapons: ['Simple weapons', 'Martial weapons'], armor: ['light', 'medium'], shields: true, tools: [],
       suggestedScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
     });
   });
@@ -112,8 +115,9 @@ describe('Barbarian', () => {
     });
   });
 
-  test('states the Rage Damage bonus from the features table', () => {
-    expect(feature(barbarian, 'rage').text.split('\n').at(-1)).toBe('Rage Damage: +2 (Barbarian levels 1–8).');
+  test('has the Rage Damage column of the features table', () => {
+    expect(feature(barbarian, 'rage').column).toEqual({ name: 'Rage Damage', values: { 1: '+2', 9: '+3', 16: '+4' } });
+    expect(feature(barbarian, 'rage').text).not.toContain('+2');
   });
 
   test('applies Unarmored Defense and Fast Movement', () => {
@@ -121,7 +125,7 @@ describe('Barbarian', () => {
       { kind: 'unarmoredAc', abilities: ['dex', 'con'] },
     ]);
     expect(feature(barbarian, 'fast-movement').effects).toEqual([
-      { kind: 'bonus', target: 'speed', value: 10 },
+      { kind: 'bonus', target: 'speed', value: 10, when: 'notHeavy' },
     ]);
   });
 
@@ -144,13 +148,33 @@ describe('Barbarian', () => {
   });
 
   test('has level 3 and 4 choices', () => {
-    expect(choice(barbarian, 'subclass')).toMatchObject({ kind: 'subclass', count: { 3: 1 }, options: [] });
+    expect(choice(barbarian, 'subclass')).toMatchObject({ kind: 'subclass', count: { 1: 1 }, options: [] });
     const primal = choice(barbarian, 'primal-knowledge');
-    expect(primal).toMatchObject({ kind: 'skill', count: { 3: 1 } });
+    expect(primal).toMatchObject({ kind: 'skill', count: { 1: 1 } });
     expect(primal.options.map((o) => o.id)).toEqual(BARBARIAN_SKILLS);
     const asi = choice(barbarian, 'ability-score-improvement');
-    expect(asi).toMatchObject({ kind: 'abilityBoost', count: { 4: 2 }, maxEach: 2 });
+    expect(asi).toMatchObject({ kind: 'abilityBoost', count: { 1: 2 }, maxEach: 2 });
     expect(asi.options.map((o) => o.id)).toEqual(['str', 'dex', 'con', 'int', 'wis', 'cha']);
+  });
+
+  test('offers each choice from the right level', () => {
+    const offered = (level: number) =>
+      derive({ ...newCharacter(), classId: 'barbarian', level }, library).choices
+        .filter((a) => a.key.startsWith('barbarian:'))
+        .map((a) => [a.key.slice('barbarian:'.length), a.count]);
+    const first = [['skills', 2], ['equipment', 1], ['weapon-mastery', 2]];
+    const third = [...first, ['subclass', 1], ['primal-knowledge', 1]];
+    const fourth = [['skills', 2], ['equipment', 1], ['weapon-mastery', 3], ...third.slice(3), ['ability-score-improvement', 2]];
+    expect([1, 2, 3, 4, 5].map(offered)).toEqual([first, first, third, fourth, fourth]);
+  });
+
+  test('a copy with the subclass feature moved to level 1 offers it at level 1', () => {
+    const copy = copyOf('class', barbarian);
+    copy.item.features.find((f) => f.id === 'barbarian-subclass')!.level = 1;
+    const sheet = derive({ ...newCharacter(), classId: copy.id }, buildLibrary([copy]));
+    expect(sheet.choices.find((a) => a.choice.kind === 'subclass')).toMatchObject({
+      count: 1, choice: { options: [{ id: 'berserker' }] },
+    });
   });
 
   test('Berserker gains Frenzy at level 3', () => {
@@ -161,7 +185,7 @@ describe('Barbarian', () => {
 
 describe('Dwarf', () => {
   test('traits', () => {
-    expect(dwarf).toMatchObject({ id: 'dwarf', size: 'Medium', speed: 30 });
+    expect(dwarf).toMatchObject({ id: 'dwarf', creatureType: 'Humanoid', size: 'Medium', speed: 30 });
     expect(dwarf.features.map((f) => f.name)).toEqual([
       'Darkvision', 'Dwarven Resilience', 'Dwarven Toughness', 'Stonecunning',
     ]);
@@ -220,5 +244,46 @@ describe('armour', () => {
       ['breastplate', 'medium', 14, 2, false],
       ['half-plate', 'medium', 15, 2, true],
     ]);
+  });
+});
+
+describe('buildLibrary', () => {
+  const named = <H extends Homebrew>(h: H, name: string): H => ({ ...h, item: { ...h.item, name } });
+
+  test('without homebrew is the built-in content', () => {
+    expect(buildLibrary([])).toEqual(library);
+  });
+
+  test('puts homebrew after the built-in items, by name, and leaves those alone', () => {
+    const species = ['turnipfolk', 'Bogfolk', 'Émberfolk'].map((name) => named(newHomebrew('species'), name));
+    const lib = buildLibrary([
+      ...species, named(newHomebrew('class'), 'Lamplighter'), named(newHomebrew('background'), 'Toll Keeper'),
+    ]);
+    expect(lib.species.map((s) => s.name)).toEqual(['Dwarf', 'Bogfolk', 'Émberfolk', 'turnipfolk']);
+    expect(lib.classes.map((c) => c.name)).toEqual(['Barbarian', 'Lamplighter']);
+    expect(lib.backgrounds.map((b) => b.name)).toEqual(['Soldier', 'Toll Keeper']);
+    expect(library.species).toEqual([dwarf]);
+  });
+
+  test('a homebrew species counts on the sheet', () => {
+    const h = copyOf('species', { ...dwarf, name: 'Turnipfolk' });
+    const sheet = derive({ ...newCharacter(), speciesId: h.id }, buildLibrary([h]));
+    expect(sheet.speed).toBe(30);
+    expect(sheet.features.map((f) => f.key)).toContain(`${h.id}:darkvision`);
+    expect(sheet.holes.map((x) => x.id)).not.toContain('species');
+  });
+
+  test('a copied Barbarian can be a Berserker, and so can a copy of the copy', () => {
+    const first = copyOf('class', barbarian);
+    const second = copyOf('class', first.item);
+    for (const h of [first, second]) {
+      const c = {
+        ...newCharacter(), level: 3, classId: h.id, choices: { [`${h.id}:subclass`]: ['berserker'] },
+        trackersUsed: { [`${h.id}:rage`]: 1 },
+      };
+      const { features } = derive(c, buildLibrary([first, second]));
+      expect(features.map((f) => f.feature.name)).toContain('Frenzy');
+      expect(features.find((f) => f.feature.id === 'rage')!.tracker).toMatchObject({ max: 3, used: 1 });
+    }
   });
 });

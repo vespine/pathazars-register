@@ -1,5 +1,8 @@
 import { AboutScreen } from './AboutScreen';
 import { NotSaved } from './Alerts';
+import { HomebrewRoute } from './homebrew/HomebrewRoute';
+import { HomebrewScreen } from './homebrew/HomebrewScreen';
+import { HomebrewNotice, LibraryProvider } from './LibraryContext';
 import { RollScreen } from './RollScreen';
 import { SheetRoute } from './SheetRoute';
 import { useAnyFailed } from './unsaved';
@@ -22,11 +25,17 @@ export function App() {
         </p>
       </header>
       <UpdatePrompt />
-      {/* The sheet puts it beside its backup button. */}
-      {route.screen !== 'sheet' && warning}
-      {route.screen === 'roll' && <RollScreen />}
-      {route.screen === 'about' && <AboutScreen />}
-      {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
+      {/* A sheet or a form puts it beside its backup button. */}
+      {!('id' in route) && warning}
+      {/* A form that can't be opened says so itself. */}
+      {route.screen !== 'about' && route.screen !== 'edit' && <HomebrewNotice />}
+      <LibraryProvider>
+        {route.screen === 'roll' && <RollScreen />}
+        {route.screen === 'about' && <AboutScreen />}
+        {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
+        {route.screen === 'homebrew' && <HomebrewScreen />}
+        {route.screen === 'edit' && <HomebrewRoute key={route.id} id={route.id} warning={warning} />}
+      </LibraryProvider>
     </main>
   );
 }

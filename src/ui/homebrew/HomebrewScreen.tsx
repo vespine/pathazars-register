@@ -1,0 +1,247 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Character } from '../../character/model';
+import { builtIn } from '../../content';
+import { copyOf, newHomebrew, type Homebrew } from '../../homebrew/model';
+import { usersOf } from '../../homebrew/uses';
+import type { ContentItem } from '../../rules/types';
+import { requestPersistence, type Loaded } from '../../storage/db';
+import { CouldNotOpen, LoadFailed } from '../Alerts';
+import { SOURCES } from '../ContentSelect';
+import { Dialog } from '../Dialog';
+import { displayName, homebrewName, KIND_NAMES, lastChanged } from '../format';
+import { heldHomebrew, homebrewKeeper } from '../heldHomebrew';
+import { postHomebrew } from '../postCopy';
+import { ScreenHeading } from '../ScreenHeading';
+import { loadLatest } from '../unsaved';
+import { useOnReturn } from '../useOnReturn';
+import { editHref, ROLL_HREF } from '../useRoute';
+
+/** The kinds that have a form, with what is built in. */
+const KINDS = [
+  { kind: 'species', title: 'Species', included: builtIn.species },
+  { kind: 'background', title: 'Backgrounds', included: builtIn.backgrounds },
+] satisfies { kind: Homebrew['kind']; title: string; included: ContentItem[] }[];
+type Kind = (typeof KINDS)[number];
+
+/** All of his homebrew, and the ways to make more. */
+export function HomebrewScreen() {
+  const [loaded, setLoaded] = useState<Loaded | 'loading' | 'failed'>('loading');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [copying, setCopying] = useState<Kind | null>(null);
+  const [doomed, setDoomed] = useState<{ item: Homebrew; users: Character[] } | null>(null);
+  /** The item to move the focus to, or the kind if there is none. */
+  const [focus, setFocus] = useState<string | null>(null);
+  const leaving = useRef(false);
+
+  const refresh = async (): Promise<Loaded> => {
+    const latest = await loadLatest();
+    setLoaded(latest);
+    return latest;
+  };
+  const reload = () =>
+    refresh().then(
+      () => {},
+      () => setLoaded('failed'),
+    );
+  useEffect(() => void reload(), []);
+  useOnReturn(() => void refresh().catch(() => {}));
+
+  useEffect(() => {
+    if (!focus) return;
+    document.getElementById(focus)?.focus();
+    setFocus(null);
+  }, [focus]);
+
+  if (loaded === 'loading') return null;
+  if (loaded === 'failed') {
+    return (
+      <div class="roll">
+        <LoadFailed
+          what="homebrew"
+          onRetry={() => {
+            setLoaded('loading');
+            void reload();
+          }}
+        />
+        <BackToRoll />
+      </div>
+    );
+  }
+
+  /** Saves new homebrew and opens it. */
+  const open = async (make: () => Homebrew) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    void requestPersistence();
+    const h = make();
+    // If this fails, the form says so.
+    await homebrewKeeper.keep(h).catch(() => {});
+    location.hash = editHref(h.id);
+  };
+  /** As it is now, or as it was last read if the database can't be read. */
+  const latestOf = async (listed: Homebrew) => {
+    setProblem(null);
+    const latest = await refresh().catch(() => null);
+    const item = (latest?.homebrew ?? heldHomebrew().items).find((h) => h.id === listed.id);
+    if (!item) setProblem(`${homebrewName(listed)} isn't here any more. Nothing was changed.`);
+    return { item, characters: (latest ?? loaded).characters };
+  };
+  const post = async (listed: Homebrew) => {
+    const { item } = await latestOf(listed);
+    if (item) setProblem(postHomebrew(item));
+  };
+  const askToDelete = async (listed: Homebrew) => {
+    const { item, characters } = await latestOf(listed);
+    if (item) setDoomed({ item, users: usersOf(item.id, characters) });
+  };
+  const remove = async (h: Homebrew) => {
+    const same = loaded.homebrew.filter(({ kind }) => kind === h.kind);
+    const next = same[same.findIndex(({ id }) => id === h.id) + 1];
+    try {
+      await homebrewKeeper.strike(h.id);
+    } catch {
+      return setProblem(`${homebrewName(h)} couldn't be deleted. Nothing was changed.`);
+    }
+    await reload();
+    setFocus(next ? openId(next.id) : makeId(h.kind));
+  };
+
+  return (
+    <div class="roll">
+      <ScreenHeading>Homebrew</ScreenHeading>
+      <p class="note">
+        Things you have made up yourself. They work on a sheet just like the ones that are included.
+      </p>
+      <BackToRoll />
+      {problem && (
+        <p class="alert" role="alert">
+          {problem}
+        </p>
+      )}
+      {loaded.unreadableHomebrew.length > 0 && (
+        <CouldNotOpen records={loaded.unreadableHomebrew} one="homebrew item" many="homebrew items" />
+      )}
+      {KINDS.map((k) => (
+        <section class="homebrew-kind" key={k.kind} aria-labelledby={`kind-${k.kind}`}>
+          <h2 id={`kind-${k.kind}`}>{k.title}</h2>
+          <div class="toolbar">
+            <button id={makeId(k.kind)} type="button" class="primary" onClick={() => open(() => newHomebrew(k.kind))}>
+              Make a new {k.kind}
+            </button>
+            <button type="button" onClick={() => setCopying(k)}>
+              Copy one to change <span class="visually-hidden">({k.kind})</span>
+            </button>
+          </div>
+          <ul class="entries">
+            {loaded.homebrew
+              .filter((h) => h.kind === k.kind)
+              .map((h) => (
+                <li key={h.id} class="panel" aria-labelledby={`name-${h.id}`}>
+                  <h3 id={`name-${h.id}`}>{homebrewName(h)}</h3>
+                  <p class="note">Last changed {lastChanged(h)}</p>
+                  <div class="toolbar">
+                    <a id={openId(h.id)} class="button primary" href={editHref(h.id)}>
+                      Open
+                    </a>
+                    <button type="button" onClick={() => post(h)}>
+                      Post a copy (backup)
+                    </button>
+                    <button type="button" class="danger" onClick={() => askToDelete(h)}>
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+      {copying && (
+        <CopyDialog
+          kind={copying}
+          homebrew={loaded.homebrew}
+          onClose={() => setCopying(null)}
+          onCopy={(item) => open(() => copyOf(copying.kind, item))}
+        />
+      )}
+      {doomed && (
+        <Dialog
+          title={deleteQuestion(doomed.item, doomed.users)}
+          onClose={() => setDoomed(null)}
+          buttons={(close) => (
+            <>
+              <button type="button" onClick={close}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="danger"
+                onClick={() => {
+                  void remove(doomed.item);
+                  close();
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
+        />
+      )}
+    </div>
+  );
+}
+
+const openId = (id: string) => `open-${id}`;
+const makeId = (kind: Homebrew['kind']) => `make-${kind}`;
+
+const BackToRoll = () => (
+  <p>
+    <a class="button" href={ROLL_HREF}>
+      Back to the roll
+    </a>
+  </p>
+);
+
+function deleteQuestion(h: Homebrew, users: Character[]): string {
+  const n = users.length;
+  const used =
+    n === 0
+      ? ''
+      : ` ${n === 1 ? '1 character uses' : `${n} characters use`} it: ${users.map(displayName).join(', ')}. They will keep their other choices.`;
+  return `Delete ${homebrewName(h)}?${used} This can't be undone unless you have a backup.`;
+}
+
+function CopyDialog(p: { kind: Kind; homebrew: Homebrew[]; onClose(): void; onCopy(item: ContentItem): void }) {
+  const { kind, included } = p.kind;
+  const homebrew = p.homebrew.filter((h) => h.kind === kind);
+  const items: Record<ContentItem['source'], { item: ContentItem; name: string }[]> = {
+    srd: included.map((item) => ({ item, name: item.name })),
+    homebrew: homebrew.map((h) => ({ item: h.item, name: homebrewName(h) })),
+  };
+  return (
+    <Dialog
+      title={`Which ${KIND_NAMES[kind].toLowerCase()} do you want to copy?`}
+      onClose={p.onClose}
+      buttons={(close) => (
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+      )}
+    >
+      <p>The one you copy stays as it is.</p>
+      {SOURCES.filter(([source]) => items[source].length > 0).map(([source, words]) => (
+        <section class="copy-group" key={source} aria-labelledby={`copy-${source}`}>
+          <h3 id={`copy-${source}`}>{words}</h3>
+          <ul class="rows">
+            {items[source].map(({ item, name }) => (
+              <li key={item.id}>
+                <button type="button" class="row" onClick={() => p.onCopy(item)}>
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </Dialog>
+  );
+}

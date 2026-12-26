@@ -1,0 +1,36 @@
+import type { Species } from '../../rules/types';
+import { SelectField, TextField } from './fields';
+import { FeaturesEditor } from './FeaturesEditor';
+import { NumberField } from './NumberField';
+
+const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Small or Medium'].map((size) => [size, size] as const);
+
+export function SpeciesForm({ species, onChange }: { species: Species; onChange(s: Species): void }) {
+  const change = (patch: Partial<Species>) => onChange({ ...species, ...patch });
+  return (
+    <>
+      <section class="panel form-fields" aria-label="About the species">
+        <TextField label="Name" value={species.name} onChange={(name) => change({ name })} />
+        <TextField
+          label="Description"
+          long
+          note="Just for you. It isn't shown on the sheet."
+          value={species.description ?? ''}
+          onChange={(description) => change({ description })}
+        />
+        <div class="amount">
+          <TextField label="Creature type" value={species.creatureType} onChange={(creatureType) => change({ creatureType })} />
+          <SelectField label="Size" value={species.size} options={SIZES} onChange={(size) => change({ size })} />
+          <NumberField label="Speed in feet" value={species.speed} step={5} onChange={(speed) => change({ speed })} />
+        </div>
+      </section>
+      <FeaturesEditor
+        title="Traits"
+        one="trait"
+        note="What makes them special. Most species have a few."
+        features={species.features}
+        onChange={(features) => change({ features })}
+      />
+    </>
+  );
+}

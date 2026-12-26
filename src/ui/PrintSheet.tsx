@@ -1,32 +1,148 @@
 import type { ComponentChildren } from 'preact';
 import type { Character } from '../character/model';
-import { library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
-import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
-import { FeatureText } from './FeatureText';
-import { ABILITY_NAMES, contentName, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
+import type { ActiveChoice, Sheet } from '../rules/derive';
+import type { Tracker } from '../rules/types';
+import { FeatureText, PickTexts } from './FeatureText';
+import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
+import { useLibrary } from './LibraryContext';
+import { fitOnPageOne, LONG_NAME, lostToNames, textHeight, trackerHeight } from './pageOne';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
 
+/** The start of a name too long for the top of page 1. All of it is on the next page. */
+const shorten = (name: string) => (name.length > 60 ? `${name.slice(0, 59)}…` : name);
+
+/** The most lines to write on for one choice. */
+const MOST_BLANKS = 4;
+
+/** A part of page 1, with how high each of its items is in millimetres. */
+interface Plan {
+  title: string;
+  items: { height: number; node: ComponentChildren }[];
+}
+
+interface Section {
+  title: string;
+  items: ComponentChildren[];
+  /** How many of them go on page 1. */
+  fitted: number;
+}
+
 /** The paper copy. Hidden on screen; print.css shows it, and nothing else, on paper. */
 export function PrintSheet({ character: c, sheet }: { character: Character; sheet: Sheet }) {
+  const library = useLibrary();
   const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
   const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
-  const trackers = sheet.features.filter((f) => f.tracker);
+  const trackers = sheet.features.flatMap(({ key, feature, tracker }) =>
+    feature.tracker && tracker ? [{ key, tracker: feature.tracker, max: tracker.max }] : [],
+  );
+  const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
+  const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
   const worn = [armor && sheet.stealthDisadvantage ? `${armor} (${STEALTH_NOTE})` : armor, c.shield && 'Shield'].filter(Boolean).join(', ');
+
+  const p = sheet.proficiencies;
+  const proficiencyLines = [
+    ['Weapons', p.weapons], ['Armour', p.armor], ['Tools', p.tools], ['Languages', p.languages],
+  ] as const;
+
+  const planned: Plan[] = [
+    {
+      title: 'Proficiencies',
+      items: proficiencyLines.map(([label, names]) => ({
+        height: textHeight(`${label} ${names.join(', ')}`),
+        node: <Line key={label} label={label}>{names.join(', ')}</Line>,
+      })),
+    },
+    {
+      title: 'Tick when used',
+      items: boxes.map(({ key, tracker, max }) => ({
+        height: trackerHeight(tracker, max),
+        node: (
+          <Uses key={key} tracker={tracker}>
+            <span class="tick-boxes">
+              {Array.from({ length: max ?? 0 }, (_, i) => (
+                <span class="tick-box" key={i} />
+              ))}
+            </span>
+          </Uses>
+        ),
+      })),
+    },
+    {
+      title: 'Keep count',
+      items: counts.map(({ key, tracker, max }) => ({
+        height: trackerHeight(tracker, null),
+        node: (
+          <Uses key={key} tracker={tracker}>
+            <span class="print-count">
+              <Blank />
+              {tracker.max !== null && <> of {max ?? <Blank />}</>}
+            </span>
+          </Uses>
+        ),
+      })),
+    },
+    {
+      title: 'Still to choose',
+      items: unmade.map((a) => ({
+        // The lines to write on share what the text leaves.
+        height: textHeight(`${a.choice.label}: ${pickedText(a)} ${'x'.repeat(12)}`) + 1,
+        node: (
+          <p class="print-unmade" key={a.key}>
+            <span>
+              {a.choice.label}: {pickedText(a)}
+            </span>
+            {Array.from({ length: Math.min(a.count - a.chosen.length, MOST_BLANKS) }, (_, i) => (
+              <Blank key={i} />
+            ))}
+          </p>
+        ),
+      })),
+    },
+    {
+      title: 'Choices',
+      items: made.map((a) => ({
+        height: textHeight(`${a.choice.label} ${pickedText(a)}`),
+        node: (
+          <Line key={a.key} label={a.choice.label}>
+            {pickedText(a)}
+          </Line>
+        ),
+      })),
+    },
+    {
+      title: 'Equipment',
+      items: sheet.equipment.map((text) => ({ height: textHeight(text), node: <p key={text}>{text}</p> })),
+    },
+  ];
+  const speciesName = contentName(library.species, c.speciesId) ?? '';
+  const className = contentName(library.classes, c.classId) ?? '';
+  const backgroundName = contentName(library.backgrounds, c.backgroundId) ?? '';
+  const names = [speciesName, className, backgroundName];
+  const lost = lostToNames(c.name.trim(), names.map(shorten));
+  const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost);
+  const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
+  const proficiencies = sections[0]!;
+  const equipment = sections.at(-1)!;
+  const longNames = names.filter((name) => name !== shorten(name));
+  const continued = [
+    { title: 'Names', items: longNames.map((name) => <p key={name}>{name}</p>), fitted: 0 },
+    ...sections,
+  ].filter((x) => x.fitted < x.items.length);
 
   return (
     <article class="print-sheet" hidden>
       <div class="print-front">
         <p class="print-app">Pathazar's Register of Adventurers</p>
         <header class="print-who">
-          <Field label="Name" value={c.name.trim()} long={c.name.trim().length > 30} />
+          <Field label="Name" value={c.name.trim()} long={c.name.trim().length > LONG_NAME} />
           <Field label="Level" value={String(c.level)} />
-          <Field label="Species" value={contentName(library.species, c.speciesId)} />
-          <Field label="Class" value={contentName(library.classes, c.classId)} />
-          <Field label="Background" value={contentName(library.backgrounds, c.backgroundId)} />
+          <Field label="Species" value={shorten(speciesName)} long={speciesName.length > LONG_NAME} />
+          <Field label="Class" value={shorten(className)} long={className.length > LONG_NAME} />
+          <Field label="Background" value={shorten(backgroundName)} long={backgroundName.length > LONG_NAME} />
         </header>
 
         <div class="print-abilities">
@@ -79,52 +195,13 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
           </section>
 
           <div>
-            {trackers.length > 0 && (
-              <section>
-                <h2>Tick when used</h2>
-                {trackers.map((f) => (
-                  <Uses key={f.key} feature={f.feature} tracker={f.tracker} />
-                ))}
-              </section>
-            )}
-            {unmade.length > 0 && (
-              <section>
-                <h2>Still to choose</h2>
-                {unmade.map((a) => (
-                  <p class="print-unmade" key={a.key}>
-                    <span>
-                      {a.choice.label}: {pickedText(a)}
-                    </span>
-                    {Array.from({ length: a.count - a.chosen.length }, (_, i) => (
-                      <Blank key={i} />
-                    ))}
-                  </p>
-                ))}
-              </section>
-            )}
-            {made.length > 0 && (
-              <section>
-                <h2>Choices</h2>
-                {made.map((a) => (
-                  <Line key={a.key} label={a.choice.label}>
-                    {pickedText(a)}
-                  </Line>
-                ))}
-              </section>
-            )}
-            <section>
-              <h2>Proficiencies</h2>
-              <Line label="Weapons">{sheet.proficiencies.weapons.join(', ')}</Line>
-              <Line label="Armour">{sheet.proficiencies.armor.join(', ')}</Line>
-              <Line label="Tools">{sheet.proficiencies.tools.join(', ')}</Line>
-              <Line label="Languages">{sheet.proficiencies.languages.join(', ')}</Line>
-            </section>
+            {sections.filter((x) => x !== equipment && x !== proficiencies).map((x) => <PageOneSection key={x.title} section={x} />)}
+            <PageOneSection section={proficiencies} />
             <section class="print-equipment">
               <h2>Equipment</h2>
               <Line label="Armour worn">{worn || 'None'}</Line>
-              {sheet.equipment.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
+              {equipment.items.slice(0, equipment.fitted)}
+              {equipment.fitted < equipment.items.length && <Pointer />}
               <Lines />
             </section>
           </div>
@@ -139,6 +216,17 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         </footer>
       </div>
 
+      {continued.length > 0 && (
+        <div class="print-more">
+          {continued.map((x) => (
+            <section key={x.title}>
+              <h2>{x.title} (continued)</h2>
+              {x.items.slice(x.fitted)}
+            </section>
+          ))}
+        </div>
+      )}
+
       {sheet.features.length > 0 && (
         <section class="print-features">
           <h2>Features</h2>
@@ -146,9 +234,11 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
             {sheet.features.map((f) => (
               <section key={f.key}>
                 <h3>
-                  {f.feature.name} <small>{f.sourceName}</small>
+                  {f.feature.name} {f.column && <><strong>{columnText(f.column)}</strong> </>}
+                  <small>{f.sourceName}</small>
                 </h3>
                 <FeatureText text={f.feature.text} />
+                <PickTexts picks={f.picks} />
               </section>
             ))}
           </div>
@@ -157,6 +247,17 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
     </article>
   );
 }
+
+const Pointer = () => <p class="print-pointer">More on the next page.</p>;
+
+const PageOneSection = ({ section: { title, items, fitted } }: { section: Section }) =>
+  items.length === 0 ? null : (
+    <section>
+      <h2>{title}</h2>
+      {items.slice(0, fitted)}
+      {fitted < items.length && <Pointer />}
+    </section>
+  );
 
 /** A line to write on, where something is still missing. */
 const Blank = () => <span class="blank" />;
@@ -190,17 +291,12 @@ function Line(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-function Uses({ feature, tracker }: Pick<SheetFeature, 'feature' | 'tracker'>) {
-  if (!feature.tracker || !tracker) return null;
+function Uses({ tracker, children }: { tracker: Tracker; children: ComponentChildren }) {
   return (
     <div class="print-uses">
-      <strong>{feature.tracker.name}</strong>
-      <span class="tick-boxes">
-        {Array.from({ length: tracker.max }, (_, i) => (
-          <span class="tick-box" key={i} />
-        ))}
-      </span>
-      <small>{restNotes(feature.tracker)}</small>
+      <strong>{tracker.name}</strong>
+      {children}
+      <small>{restNotes(tracker)}</small>
     </div>
   );
 }

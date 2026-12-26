@@ -1,26 +1,29 @@
 import type { Character } from '../character/model';
-import { library } from '../content';
+import { pickedOptions } from '../rules/choices';
 import type { Sheet } from '../rules/derive';
-import type { ClassDef } from '../rules/types';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
-import { STEALTH_NOTE } from './format';
+import { PickTexts } from './FeatureText';
+import { LONGEST_EQUIPMENT, STEALTH_NOTE } from './format';
+import { useLibrary } from './LibraryContext';
 
 export function EquipmentPanel(p: {
   character: Character;
   sheet: Sheet;
-  cls: ClassDef | undefined;
   onChange(patch: Partial<Character>): void;
   onOpenChoice(key: string): void;
 }) {
-  const { character: c, cls, onChange } = p;
-  const { proficiencies } = p.sheet;
+  const { character: c, onChange } = p;
+  const library = useLibrary();
+  const { proficiencies, trained } = p.sheet;
   // Something worn without training stays on show, so that he can take it off.
   const armor = library.armor
-    .map((a) => ({ ...a, trained: !cls || cls.armor.includes(a.category) }))
+    .map((a) => ({ ...a, trained: trained.armor.includes(a.category) }))
     .filter((a) => a.trained || a.id === c.armorId)
     .map((a) => ({ id: a.id, name: a.trained ? a.name : `${a.name} (not trained)` }));
-  const shieldTrained = !cls || cls.shields;
+
+  const packages = p.sheet.choices.filter((a) => a.choice.kind === 'equipment');
+  const longPackages = packages.flatMap(pickedOptions).filter((o) => (o.text ?? '').length > LONGEST_EQUIPMENT);
 
   return (
     <section class="panel" aria-labelledby="equipment-title">
@@ -35,14 +38,15 @@ export function EquipmentPanel(p: {
           note={p.sheet.stealthDisadvantage && STEALTH_NOTE}
           onChange={(armorId) => onChange({ armorId })}
         />
-        {(shieldTrained || c.shield) && (
+        {(trained.shields || c.shield) && (
           <label class="option">
             <input type="checkbox" checked={c.shield} onChange={() => onChange({ shield: !c.shield })} />
-            {shieldTrained ? 'Shield' : 'Shield (not trained)'}
+            {trained.shields ? 'Shield' : 'Shield (not trained)'}
           </label>
         )}
       </div>
-      <ChoiceRows choices={p.sheet.choices.filter((a) => a.choice.kind === 'equipment')} onOpen={p.onOpenChoice} />
+      <ChoiceRows choices={packages} onOpen={p.onOpenChoice} />
+      <PickTexts picks={longPackages} />
       <dl class="training">
         <Training label="Weapons" items={proficiencies.weapons} />
         <Training label="Armour" items={proficiencies.armor} />

@@ -2,34 +2,48 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-export type Route = { screen: 'roll' } | { screen: 'about' } | { screen: 'sheet'; id: string };
+export type Route =
+  | { screen: 'roll' | 'about' | 'homebrew' }
+  /** A character's sheet, or the form for a homebrew item. */
+  | { screen: 'sheet' | 'edit'; id: string };
 
 export const ROLL_HREF = '#/';
 export const ABOUT_HREF = '#/about';
 
-export function sheetHref(id: string): string {
+export const HOMEBREW_HREF = '#/homebrew';
+const SHEET = '#/c/';
+const EDIT = '#/h/';
+
+function hrefWith(start: string, id: string): string {
   try {
-    return `#/c/${encodeURIComponent(id)}`;
+    return start + encodeURIComponent(id);
   } catch {
-    return '#/c/'; // an id that is not valid text; better a dead link than no roll
+    return start; // an id that is not valid text; better a dead link than no roll
+  }
+}
+export const sheetHref = (id: string): string => hrefWith(SHEET, id);
+export const editHref = (id: string): string => hrefWith(EDIT, id);
+
+function decode(encoded: string): string {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
   }
 }
 
 function parse(hash: string): Route {
   if (hash === ABOUT_HREF) return { screen: 'about' };
-  if (!hash.startsWith('#/c/')) return { screen: 'roll' };
-  const encoded = hash.slice('#/c/'.length);
-  try {
-    return { screen: 'sheet', id: decodeURIComponent(encoded) };
-  } catch {
-    return { screen: 'sheet', id: encoded };
-  }
+  if (hash === HOMEBREW_HREF) return { screen: 'homebrew' };
+  if (hash.startsWith(SHEET)) return { screen: 'sheet', id: decode(hash.slice(SHEET.length)) };
+  if (hash.startsWith(EDIT)) return { screen: 'edit', id: decode(hash.slice(EDIT.length)) };
+  return { screen: 'roll' };
 }
 
 /** The same for two addresses that show the same screen. */
 const screenKey = (hash: string): string => {
   const route = parse(hash);
-  return route.screen === 'sheet' ? `sheet ${route.id}` : route.screen;
+  return 'id' in route ? `${route.screen} ${route.id}` : route.screen;
 };
 
 /** Set by a change of screen, and cleared by the new screen's heading. */

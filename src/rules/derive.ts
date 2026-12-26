@@ -2,14 +2,16 @@
 // A number is null when something it needs is missing.
 
 import { isScore, type Character } from '../character/model';
-import { activeFeatures, resolve, type ActiveChoice } from './choices';
+import { amount, holds, maxAmount, type Standing } from './amounts';
+import { activeFeatures, pickedOptions, resolve, type ActiveChoice } from './choices';
 import {
-  valueAt,
+  stepAt,
   type Ability,
   type Armor,
   type Effect,
   type Feature,
   type Library,
+  type Option,
   type Tracker,
 } from './types';
 
@@ -26,7 +28,15 @@ export interface SheetFeature {
   key: string;
   sourceName: string;
   feature: Feature;
-  tracker?: { key: string; max: number; used: number };
+  /** The column's value at this level, once it has one. */
+  column?: { name: string; value: string };
+  /** The chosen options of its choices that have text to read. */
+  picks: Option[];
+  /**
+   * `used` is the uses spent, or where a counter stands. `max` is null for a counter with no limit,
+   * and while the ability score that the maximum follows is missing. With no uses, there is no tracker.
+   */
+  tracker?: { key: string; max: number | null; used: number };
 }
 
 export interface Sheet {
@@ -34,7 +44,7 @@ export interface Sheet {
     Ability,
     { score: number | null; mod: number | null; save: number | null; saveProficient: boolean }
   >;
-  skills: { id: string; name: string; ability: Ability; bonus: number | null; proficient: boolean }[];
+  skills: { id: string; name: string; ability: Ability; bonus: number | null; proficient: boolean; expert: boolean }[];
   proficiencyBonus: number;
   hpMax: number | null;
   currentHp: number | null;
@@ -46,6 +56,8 @@ export interface Sheet {
   /** From worn armour. */
   stealthDisadvantage: boolean;
   proficiencies: { weapons: string[]; armor: string[]; tools: string[]; languages: string[] };
+  /** What can be worn with training. Until a class is chosen, nothing rules anything out. */
+  trained: { armor: Armor['category'][]; shields: boolean };
   equipment: string[];
   features: SheetFeature[];
   choices: ActiveChoice[];
@@ -53,7 +65,9 @@ export interface Sheet {
 }
 
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+const ARMOR_CATEGORIES: Armor['category'][] = ['light', 'medium', 'heavy'];
 const MAX_SCORE = 20;
+const UNARMORED_BASE = 10;
 const SHIELD_AC = 2;
 const ARMOR_NAMES: Record<Armor['category'], string> = {
   light: 'Light armour',
@@ -65,6 +79,7 @@ type Mods = Record<Ability, number | null>;
 type BonusTarget = Extract<Effect, { kind: 'bonus' }>['target'];
 
 const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max);
+const unique = <T>(items: T[]): T[] => [...new Set(items)];
 const plus = (mod: number | null, bonus: number) => (mod === null ? null : mod + bonus);
 
 /** The chosen options of one kind of choice, in order. */
@@ -73,16 +88,20 @@ const picksOfKind = (choices: ActiveChoice[], kind: ActiveChoice['choice']['kind
     .filter((a) => a.choice.kind === kind)
     .flatMap((a) => a.chosen.flatMap((id) => a.choice.options.filter((o) => o.id === id)));
 
-/** Base scores plus boosts. Boosts only add, so capping each one makes their order immaterial. */
-function scoresOf(c: Character, choices: ActiveChoice[]): Mods {
-  const boosts = picksOfKind(choices, 'abilityBoost');
+/** Base scores plus every raise, lowest cap first so that no raise with a higher cap is wasted. */
+function scoresOf(c: Character, choices: ActiveChoice[], effects: Effect[]): Mods {
+  const boosts = choices
+    .filter((a) => a.choice.kind === 'abilityBoost')
+    .flatMap((a) => a.chosen.map((id) => ({ ability: id, value: 1, max: a.choice.max ?? MAX_SCORE })));
+  const raises = [...boosts, ...effects.filter((e) => e.kind === 'ability')].sort((a, b) => a.max - b.max);
   const scores = {} as Mods;
   for (const ability of ABILITIES) {
     const base = c.baseScores[ability];
     scores[ability] = isScore(base)
-      ? boosts
-          .filter((o) => o.id === ability)
-          .reduce((score) => Math.min(score + 1, MAX_SCORE), base)
+      ? raises
+          .filter((r) => r.ability === ability)
+          // A score already above the cap stays where it is.
+          .reduce((score, r) => Math.max(score, Math.min(score + r.value, r.max)), base)
       : null;
   }
   return scores;
@@ -92,51 +111,49 @@ function hitPoints(level: number, hitDie: number, fixedHp: number, con: number):
   return hitDie + con + (level - 1) * Math.max(1, fixedHp + con);
 }
 
-/** The best armour class that can be worked out, before shield and bonuses. */
-function baseAc(mods: Mods, dex: number, worn: Armor | undefined, effects: Effect[]): number {
+/** The best armour class that can be worked out, before bonuses. */
+function baseAc(mods: Mods, dex: number, worn: Armor | undefined, shield: number, effects: Effect[]): number {
   if (worn) {
     // Heavy armour ignores Dexterity altogether, penalties included.
-    return worn.base + (worn.maxDex === 0 ? 0 : Math.min(dex, worn.maxDex ?? dex));
+    return worn.base + (worn.maxDex === 0 ? 0 : Math.min(dex, worn.maxDex ?? dex)) + shield;
   }
-  let best = 10 + dex;
+  let best = UNARMORED_BASE + dex + shield;
   for (const effect of effects) {
     if (effect.kind !== 'unarmoredAc') continue;
     const values = effect.abilities.map((a) => mods[a]);
     if (values.every((v) => v !== null)) {
-      best = Math.max(best, values.reduce((sum, v) => sum + v, 10));
+      const start = (effect.base ?? UNARMORED_BASE) + (effect.shield === false ? 0 : shield);
+      best = Math.max(best, values.reduce((sum, v) => sum + v, start));
     }
   }
   return best;
 }
 
-const trackerMax = (tracker: Tracker, level: number, proficiencyBonus: number) =>
-  tracker.max === 'proficiencyBonus' ? proficiencyBonus : valueAt(tracker.max, level);
+function trackerMax({ max }: Tracker, standing: Standing): number | null {
+  const following = maxAmount(max);
+  const most = following && amount(following, standing);
+  return most === null ? null : Math.max(most, 0);
+}
+
+/** Uses can't pass their maximum. A counter stays where he put it, even when its maximum drops. */
+const trackerUsed = ({ mode }: Tracker, stored: number, max: number | null) =>
+  mode === 'counter' || max === null ? Math.max(stored, 0) : clamp(stored, max);
 
 export function derive(c: Character, lib: Library): Sheet {
-  const { species, cls, background, sources, choices, skills: proficientSkills } = resolve(c, lib);
+  const { species, cls, background, sources, choices, skills: proficientSkills, effects } = resolve(c, lib);
   const proficiencyBonus = 2 + Math.floor((c.level - 1) / 4);
 
-  const features: SheetFeature[] = sources.flatMap((source) =>
-    activeFeatures(source, c.level).map((feature) => {
-      const sheetFeature = { key: `${source.id}:${feature.id}`, sourceName: source.name, feature };
-      const { tracker } = feature;
-      if (!tracker) return sheetFeature;
-      const key = `${source.id}:${tracker.id}`;
-      const max = trackerMax(tracker, c.level, proficiencyBonus);
-      return { ...sheetFeature, tracker: { key, max, used: clamp(c.trackersUsed[key] ?? 0, max) } };
-    }),
-  );
-  const effects = features.flatMap((f) => f.feature.effects ?? []);
-  const bonus = (target: BonusTarget) =>
-    effects.reduce((sum, e) => (e.kind === 'bonus' && e.target === target ? sum + e.value : sum), 0);
+  const worn = lib.armor.find((a) => a.id === c.armorId);
+  const training = effects.flatMap((e) => (e.kind === 'training' ? [e.training] : []));
 
-  const scores = scoresOf(c, choices);
+  const scores = scoresOf(c, choices, effects);
+  const saves = new Set([...(cls?.saves ?? []), ...training.flatMap((t) => t.saves ?? [])]);
   const mods = {} as Mods;
   const abilities = {} as Sheet['abilities'];
   for (const ability of ABILITIES) {
     const score = scores[ability];
     const mod = score === null ? null : Math.floor((score - 10) / 2);
-    const saveProficient = cls?.saves.includes(ability) ?? false;
+    const saveProficient = saves.has(ability);
     mods[ability] = mod;
     abilities[ability] = {
       score,
@@ -146,9 +163,45 @@ export function derive(c: Character, lib: Library): Sheet {
     };
   }
 
+  const standing: Standing = { level: c.level, proficiencyBonus, mods, worn };
+  const bonus = (target: BonusTarget) =>
+    effects.reduce(
+      (sum, e) =>
+        e.kind === 'bonus' && e.target === target && holds(e.when, worn)
+          ? sum + (amount(e.value, standing) ?? 0)
+          : sum,
+      0,
+    );
+
+  const features: SheetFeature[] = sources.flatMap((source) =>
+    activeFeatures(source, c.level).map((feature) => {
+      const { column, tracker } = feature;
+      const sheetFeature: SheetFeature = {
+        key: `${source.id}:${feature.id}`,
+        sourceName: source.name,
+        feature,
+        picks: choices
+          .filter((a) => a.featureKey === `${source.id}:${feature.id}`)
+          .flatMap(pickedOptions)
+          .filter((o) => o.text),
+      };
+      const value = column && stepAt(column.values, c.level);
+      if (column && value !== undefined) sheetFeature.column = { name: column.name, value };
+      if (tracker) {
+        const key = `${source.id}:${tracker.id}`;
+        const max = trackerMax(tracker, standing);
+        if (max !== 0 || tracker.mode === 'counter') sheetFeature.tracker = { key, max, used: trackerUsed(tracker, c.trackersUsed[key] ?? 0, max) };
+      }
+      return sheetFeature;
+    }),
+  );
+
+  const experts = new Set(picksOfKind(choices, 'expertise').map((o) => o.id));
   const skills = lib.skills.map(({ id, name, ability }) => {
     const proficient = proficientSkills.has(id);
-    return { id, name, ability, proficient, bonus: plus(mods[ability], proficient ? proficiencyBonus : 0) };
+    const expert = experts.has(id);
+    const times = Number(proficient) + Number(expert);
+    return { id, name, ability, proficient, expert, bonus: plus(mods[ability], times * proficiencyBonus) };
   });
 
   const { dex, con } = mods;
@@ -162,19 +215,29 @@ export function derive(c: Character, lib: Library): Sheet {
         )
       : null;
 
-  const worn = lib.armor.find((a) => a.id === c.armorId);
-  // A shield helps only with training. Until a class is chosen, nothing rules it out.
-  const shieldAc = c.shield && (cls?.shields ?? true) ? SHIELD_AC : 0;
-  const ac =
-    dex === null
-      ? null
-      : baseAc(mods, dex, worn, effects) + shieldAc + bonus('ac');
+  const armorTraining = new Set([...(cls?.armor ?? []), ...training.flatMap((t) => t.armor ?? [])]);
+  const armor = ARMOR_CATEGORIES.filter((a) => armorTraining.has(a));
+  const shields = (cls?.shields ?? false) || training.some((t) => t.shields);
+  const trained = cls ? { armor, shields } : { armor: ARMOR_CATEGORIES, shields: true };
+
+  // A shield helps only with training.
+  const shieldAc = c.shield && trained.shields ? SHIELD_AC : 0;
+  const ac = dex === null ? null : baseAc(mods, dex, worn, shieldAc, effects) + bonus('ac');
 
   const proficiencies = {
-    weapons: [...(cls?.weapons ?? [])],
-    armor: [...(cls?.armor.map((a) => ARMOR_NAMES[a]) ?? []), ...(cls?.shields ? ['Shields'] : [])],
-    tools: [...(background?.tools ?? []), ...picksOfKind(choices, 'tool').map((o) => o.name)],
-    languages: [...lib.grantedLanguages, ...picksOfKind(choices, 'language').map((o) => o.name)],
+    weapons: unique([...(cls?.weapons ?? []), ...training.flatMap((t) => t.weapons ?? [])]),
+    armor: [...armor.map((a) => ARMOR_NAMES[a]), ...(shields ? ['Shields'] : [])],
+    tools: unique([
+      ...(cls?.tools ?? []),
+      ...(background?.tools ?? []),
+      ...training.flatMap((t) => t.tools ?? []),
+      ...picksOfKind(choices, 'tool').map((o) => o.name),
+    ]),
+    languages: unique([
+      ...lib.grantedLanguages,
+      ...training.flatMap((t) => t.languages ?? []),
+      ...picksOfKind(choices, 'language').map((o) => o.name),
+    ]),
   };
 
   const holes: Hole[] = [];
@@ -201,6 +264,7 @@ export function derive(c: Character, lib: Library): Sheet {
     size: species?.size ?? null,
     stealthDisadvantage: worn?.stealthDisadvantage ?? false,
     proficiencies,
+    trained,
     equipment: picksOfKind(choices, 'equipment').map((o) => o.text ?? o.name),
     features,
     choices,

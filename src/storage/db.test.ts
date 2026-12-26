@@ -3,7 +3,9 @@ import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
+import { newHomebrew, type Homebrew } from '../homebrew/model';
 
+type Loaded = import('./db').Loaded;
 let db: typeof import('./db');
 
 // A new factory and a new copy of the module, so no data or open connection is shared.
@@ -28,25 +30,35 @@ const named = (name: string, updatedAt = '2026-01-01T00:00:00.000Z'): Character 
 const uncloneable = (): Character => ({ ...newCharacter(), extra: () => {} }) as Character;
 
 /** Writes a row as another build of the app might have, bypassing the checks. */
-async function putRaw(row: object): Promise<void> {
-  await db.loadAll(); // creates the store
+async function putRaw(row: object, store = 'characters'): Promise<void> {
+  await db.loadAll(); // creates the stores
   const raw = await openDB('pathazar');
-  await raw.put('characters', row);
+  await raw.put(store, row);
   raw.close();
 }
 
-async function storedRows(): Promise<unknown[]> {
+async function storedRows(store = 'characters'): Promise<unknown[]> {
   const raw = await openDB('pathazar');
-  const rows = await raw.getAll('characters');
+  const rows = await raw.getAll(store);
   raw.close();
   return rows;
 }
+
+const NOTHING: Loaded = {
+  characters: [], unreadable: [], gone: [],
+  homebrew: [], unreadableHomebrew: [], goneHomebrew: [], homebrewFailed: false,
+};
+
+const brew = (name: string, updatedAt = '2026-01-01T00:00:00.000Z'): Homebrew => {
+  const h = newHomebrew('species');
+  return { ...h, updatedAt, item: { ...h.item, name } } as Homebrew;
+};
 
 const names = async () => (await db.loadAll()).characters.map((c) => c.name);
 
 describe('save and loadAll', () => {
   it('starts empty', async () => {
-    expect(await db.loadAll()).toEqual({ characters: [], unreadable: [], gone: [] });
+    expect(await db.loadAll()).toEqual(NOTHING);
   });
 
   it('returns an equal character, leaving updatedAt alone', async () => {
@@ -57,7 +69,7 @@ describe('save and loadAll', () => {
       currentHp: 4,
     };
     await db.save(c);
-    expect(await db.loadAll()).toEqual({ characters: [c], unreadable: [], gone: [] });
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c] });
   });
 
   it('replaces the stored copy when saved again', async () => {
@@ -147,7 +159,7 @@ describe('characters deleted by another window', () => {
   it('does not take a wiped database for deletions', async () => {
     await db.save(named('Thora'));
     await deleteDB('pathazar');
-    expect(await db.loadAll()).toEqual({ characters: [], unreadable: [], gone: [] });
+    expect(await db.loadAll()).toEqual(NOTHING);
   });
 });
 
@@ -193,8 +205,8 @@ describe('remove', () => {
 
 describe('the connection', () => {
   it('tries again after a failed open', async () => {
-    // A database left by a later version refuses to open at version 1.
-    (await openDB('pathazar', 2)).close();
+    // A database left by a later version refuses to open at version 2.
+    (await openDB('pathazar', 3)).close();
     await expect(db.save(named('Brunna'))).rejects.toMatchObject({ name: 'VersionError' });
 
     await new Promise((resolve) => (indexedDB.deleteDatabase('pathazar').onsuccess = resolve));
@@ -205,7 +217,7 @@ describe('the connection', () => {
   it('makes way for a later version of the database', async () => {
     await db.save(named('Brunna'));
     const blocked = vi.fn();
-    const later = await openDB('pathazar', 2, { blocked });
+    const later = await openDB('pathazar', 3, { blocked });
     expect(blocked).not.toHaveBeenCalled();
     later.close();
   });
@@ -213,7 +225,7 @@ describe('the connection', () => {
   it('reopens on next use after making way', async () => {
     await db.save(named('Brunna'));
     const opened = vi.spyOn(indexedDB, 'open');
-    // Deleting raises versionchange too, and leaves version 1 free to be opened again.
+    // Deleting raises versionchange too, and leaves version 2 free to be opened again.
     await new Promise((resolve, reject) => {
       const request = indexedDB.deleteDatabase('pathazar');
       request.onsuccess = resolve;
@@ -264,6 +276,192 @@ describe('the connection', () => {
     await db.save(named('after'));
     expect(opened).toHaveBeenCalledTimes(2);
     expect(await names()).toHaveLength(2);
+  });
+});
+
+describe('a database from version 1', () => {
+  /** Opens it as version 1 of the app did, which made way when a later version asked. */
+  async function openV1(rows: object[] = []) {
+    const old = await openDB('pathazar', 1, {
+      upgrade: (raw) => void raw.createObjectStore('characters', { keyPath: 'id' }),
+      blocking: () => old.close(),
+    });
+    for (const row of rows) await old.put('characters', row);
+    return old;
+  }
+  const thora: Character = {
+    ...named('Thora', '2026-02-02T00:00:00.000Z'), speciesId: 'dwarf', classId: 'barbarian',
+    choices: { 'barbarian:skills': ['nature', 'survival'] }, trackersUsed: { 'barbarian:rage': 1 }, currentHp: 9,
+  };
+  const rows = [
+    { ...thora, id: 'a' },
+    { ...named('Dain'), id: 'b' },
+    { id: 'c', schemaVersion: 9, name: ['from', 'the future'], extra: { deep: [1, null] } },
+  ];
+
+  it('opens with every row exactly as it was, readable or not', async () => {
+    (await openV1(rows)).close();
+    const before = JSON.stringify(rows);
+    const loaded = await db.loadAll();
+    expect(loaded).toEqual({
+      ...NOTHING, characters: rows.slice(0, 2), unreadable: [{ id: 'c', reason: 'newer' }],
+    });
+    expect(JSON.stringify(await storedRows())).toBe(before);
+    expect(await storedRows('homebrew')).toEqual([]);
+    expect(await storedRows('meta')).toEqual([]);
+    const raw = await openDB('pathazar');
+    expect([raw.version, [...raw.objectStoreNames]]).toEqual([2, ['characters', 'homebrew', 'meta']]);
+    raw.close();
+  });
+
+  it('is upgraded while a version 1 window is open, whose last save is kept', async () => {
+    const old = await openV1(rows);
+    const lastSave = old.put('characters', { ...rows[1], name: 'Dain Ironfoot' });
+    const loaded = await db.loadAll();
+    await lastSave;
+    expect(loaded.characters.map((c) => c.name)).toEqual(['Thora', 'Dain Ironfoot']);
+    expect(() => old.transaction('characters')).toThrow();
+  });
+
+  it('is not taken for deletions if an old window made it after a wipe', async () => {
+    await db.saveAll({ characters: [named('Thora')], homebrew: [brew('Turnipfolk')] });
+    await deleteDB('pathazar');
+    (await openV1()).close();
+    expect(await db.loadAll()).toEqual(NOTHING);
+  });
+});
+
+describe('homebrew', () => {
+  it('comes back equal, newest first, beside the characters', async () => {
+    const [c, old, recent] = [named('Thora'), brew('Turnipfolk'), brew('Bogfolk', '2026-02-01T00:00:00.000Z')];
+    await db.save(c);
+    await db.saveHomebrew(old);
+    await db.saveHomebrew(recent);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], homebrew: [recent, old] });
+  });
+
+  it('is deleted without touching anything else', async () => {
+    const [mine, other] = [brew('Turnipfolk'), brew('Bogfolk')];
+    // An imported character may have any id at all.
+    const c = { ...named('Thora'), id: mine.id };
+    await db.saveAll({ characters: [c], homebrew: [mine, other] });
+    await db.removeHomebrew(mine.id);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], homebrew: [other] });
+  });
+
+  it('that cannot be read is reported and left as it was', async () => {
+    const newer = { id: 'hb-a', schemaVersion: 1, kind: 'spell', item: { deep: [1] } };
+    const broken = { id: 'dwarf', schemaVersion: 1, kind: 'species' };
+    await db.saveHomebrew(brew('Turnipfolk'));
+    await putRaw(newer, 'homebrew');
+    await putRaw(broken, 'homebrew');
+    const loaded = await db.loadAll();
+    expect(loaded.homebrew.map((h) => h.item.name)).toEqual(['Turnipfolk']);
+    expect(loaded.unreadableHomebrew).toEqual([
+      { id: 'dwarf', reason: 'invalid' },
+      { id: 'hb-a', reason: 'newer' },
+    ]);
+    expect(await storedRows('homebrew')).toEqual(expect.arrayContaining([newer, broken]));
+  });
+
+  it('that loadAll would refuse is not saved over the good copy', async () => {
+    const good = brew('Turnipfolk');
+    await db.saveHomebrew(good);
+    const bad = { ...good, item: { ...good.item, speed: 0.5 } } as Homebrew;
+    await expect(db.saveHomebrew(bad)).rejects.toThrow('cannot be saved');
+    expect(await storedRows('homebrew')).toEqual([good]);
+  });
+
+  it('deleted by another window is reported, but not when deleted here', async () => {
+    const [theirs, mine] = [brew('Turnipfolk'), brew('Bogfolk')];
+    await db.saveAll({ characters: [], homebrew: [theirs, mine] });
+    await db.removeHomebrew(mine.id);
+    const raw = await openDB('pathazar');
+    await raw.delete('homebrew', theirs.id);
+    raw.close();
+    expect(await db.loadAll()).toEqual({ ...NOTHING, goneHomebrew: [theirs.id] });
+  });
+
+  it('that will not load does not stop the characters loading or saving', async () => {
+    const c = named('Thora');
+    await db.saveAll({ characters: [c], homebrew: [brew('Turnipfolk')] });
+    const getAll = IDBObjectStore.prototype.getAll;
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore) {
+      if (this.name === 'homebrew') throw new DOMException('damaged', 'DataError');
+      return getAll.call(this);
+    });
+    // Nothing is taken for a deletion.
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], homebrewFailed: true });
+    await db.save({ ...c, name: 'Thorin' });
+    expect(await names()).toEqual(['Thorin']);
+    broken.mockRestore();
+    expect((await db.loadAll()).homebrew).toHaveLength(1);
+  });
+});
+
+describe('saveAll', () => {
+  const bad: [string, () => { characters: Character[]; homebrew: Homebrew[] }][] = [
+    ['a damaged character', () => ({ characters: [named('a'), { ...named('b'), level: 0 }], homebrew: [brew('c')] })],
+    ['damaged homebrew', () => ({ characters: [named('a')], homebrew: [brew('b'), { ...brew('c'), id: 'dwarf' } as Homebrew] })],
+    ['a character that cannot be stored', () => ({ characters: [named('a'), uncloneable()], homebrew: [brew('b')] })],
+    ['homebrew that cannot be stored', () => ({
+      characters: [named('a')], homebrew: [brew('b'), { ...brew('c'), ...{ extra: () => {} } }],
+    })],
+  ];
+  it.each(bad)('stores nothing if it is given %s', async (_, records) => {
+    await expect(db.saveAll(records())).rejects.toThrow();
+    expect(await db.loadAll()).toEqual(NOTHING);
+  });
+
+  it('stores both kinds in one strict transaction', async () => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    const [c, h] = [named('Thora'), brew('Turnipfolk')];
+    await db.saveAll({ characters: [c], homebrew: [h] });
+    expect(transaction.mock.calls).toEqual([[['characters', 'homebrew'], 'readwrite', { durability: 'strict' }]]);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], homebrew: [h] });
+  });
+
+  it('does nothing with nothing', async () => {
+    await db.saveAll({ characters: [], homebrew: [] });
+    expect(await db.loadAll()).toEqual(NOTHING);
+  });
+});
+
+describe('the last full backup', () => {
+  it('is null until it is written, and is remembered', async () => {
+    expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
+    await db.writeMeta({ lastFullBackup: '2026-01-01T00:00:00.000Z' });
+    await db.writeMeta({ lastFullBackup: '2026-02-02T00:00:00.000Z' });
+    expect(await db.readMeta()).toEqual({ lastFullBackup: '2026-02-02T00:00:00.000Z', loadedSince: [] });
+  });
+
+  it('lists what was loaded until a full backup with it in the file', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2026-01-01T00:00:00.000Z');
+    await Promise.all([db.noteLoaded(['a', 'b']), db.noteLoaded(['c'])]);
+    vi.setSystemTime('2026-01-03T00:00:00.000Z');
+    await db.noteLoaded(['b']);
+    expect((await db.readMeta()).loadedSince.sort()).toEqual(['a', 'b', 'c']);
+    await db.writeMeta({ lastFullBackup: '2026-01-02T00:00:00.000Z', inFile: ['a', 'b'] });
+    expect((await db.readMeta()).loadedSince.sort()).toEqual(['b', 'c']);
+    vi.useRealTimers();
+  });
+
+  it('commits what was loaded at once, so closing the page straight after cannot lose it', async () => {
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+    const commit = vi.spyOn(IDBTransaction.prototype, 'commit');
+    await db.noteLoaded(['a']);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.invocationCallOrder[0]).toBeGreaterThan(put.mock.invocationCallOrder.at(-1)!);
+    await db.writeMeta({ lastFullBackup: '2026-01-01T00:00:00.000Z' });
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(commit.mock.invocationCallOrder[1]).toBeGreaterThan(put.mock.invocationCallOrder.at(-1)!);
+    expect(await db.readMeta()).toEqual({ lastFullBackup: '2026-01-01T00:00:00.000Z', loadedSince: ['a'] });
+  });
+
+  it('is null if what is stored is not a date', async () => {
+    await db.writeMeta({ lastFullBackup: 'yesterday' });
+    expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
   });
 });
 

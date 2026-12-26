@@ -109,6 +109,10 @@
     line-height: 1.2;
   }
 
+  .print-long .print-value {
+    font-size: 8pt;
+  }
+
   .print-long:first-child .print-value {
     font-size: 12pt;
   }
@@ -240,6 +244,10 @@
     padding: 0.8mm 0;
   }
 
+  .print-count .blank {
+    width: 16mm;
+  }
+
   .tick-boxes {
     display: flex;
     gap: 2mm;
@@ -281,7 +289,7 @@
   }
 
   .print-notes .print-lines {
-    min-height: 23mm;
+    min-height: 21mm;
   }
 
   .print-lines {
@@ -299,10 +307,46 @@
     break-inside: avoid;
   }
 
-  /* Following pages: features only */
+  .print-pointer {
+    font-style: italic;
+  }
+
+  /* Following pages: what page 1 had no room for, then the features */
+
+  .print-more {
+    break-before: page;
+  }
+
+  .print-more section + section {
+    margin-top: 3mm;
+  }
+
+  .print-more h2 {
+    margin-bottom: 1mm;
+    border-bottom: 1.5px solid #000;
+  }
+
+  .print-more p {
+    white-space: pre-line;
+  }
+
+  .print-uses,
+  .print-more .print-unmade {
+    break-inside: avoid;
+  }
+
+  .print-more .print-unmade {
+    display: flex;
+    gap: 2mm;
+  }
 
   .print-features {
     break-before: page;
+  }
+
+  .print-more + .print-features {
+    margin-top: 5mm;
+    break-before: auto;
   }
 
   .print-features > h2 {
@@ -322,6 +366,13 @@
 
   .print-sheet h3 {
     font-size: 11pt;
+  }
+
+  .print-sheet h3 strong {
+    margin-left: 1mm;
+    font-family: system-ui, sans-serif;
+    font-size: 9pt;
+    font-weight: 700;
   }
 
   .print-sheet h3 small {

@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { afterEach, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { library } from '../content';
+import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { derive } from '../rules/derive';
+import type { Library, Tracker } from '../rules/types';
+import { EquipmentPanel } from './EquipmentPanel';
+import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
 import { PrintSheet } from './PrintSheet';
 
@@ -30,9 +33,9 @@ const THORA: Partial<Character> = {
   },
 };
 
-function print(start: Partial<Character> = {}) {
+function print(start: Partial<Character> = {}, lib: Library = library) {
   const character = { ...newCharacter(), ...start };
-  const view = render(<PrintSheet character={character} sheet={derive(character, library)} />);
+  const view = render(<PrintSheet character={character} sheet={derive(character, lib)} />);
   const container = view.container as HTMLElement;
   /** The smallest box or row that holds this label. */
   const part = (label: string) => within(container).getByText(label).parentElement as HTMLElement;
@@ -88,6 +91,71 @@ test('Rage prints three empty boxes and its text, whatever has been used', () =>
   // Current hit points change at the table, so they are written in.
   expect(part('Hit Points').textContent).toMatch(/Maximum 60Current $/);
   expect(part('Hit Points').querySelectorAll('.write-in')).toHaveLength(1);
+});
+
+test('a column’s value and the text of chosen options print with their feature', () => {
+  const { container } = print(THORA);
+  const section = (name: string) =>
+    [...container.querySelectorAll('.print-features section')].find((s) => s.querySelector('h3')!.textContent!.startsWith(name))!;
+  expect(section('Rage').querySelector('h3')!.textContent).toBe('Rage Rage Damage: +2 Barbarian');
+  expect(section('Weapon Mastery').textContent).toContain('Handaxe. Mastery: Vex');
+  expect(section('Weapon Mastery').textContent).not.toContain('Club');
+});
+
+test('equipment too long for page 1 is given in full below it, and on the sheet', () => {
+  const long = 'Turnip lantern, '.repeat(60).trim();
+  const soldier = library.backgrounds.find((b) => b.id === 'soldier')!;
+  const withLong: Library = {
+    ...library,
+    backgrounds: [{
+      ...soldier,
+      choices: soldier.choices.map((c) =>
+        c.kind === 'equipment' ? { ...c, options: c.options!.map((o) => ({ ...o, text: long })) } : c),
+    }],
+  };
+  const { container } = print(THORA, withLong);
+  const front = container.querySelector('.print-front')!.textContent;
+  expect(front).not.toContain(long);
+  expect(front).toContain('Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP');
+  expect(front!.split('More on the next page.')).toHaveLength(2);
+  expect(container.querySelector('.print-more')!.textContent).toBe(`Equipment (continued)${long}`);
+  cleanup();
+
+  const character = { ...newCharacter(), ...THORA };
+  const nothing = () => {};
+  const panel = render(
+    <LibraryContext.Provider value={withLong}>
+      <EquipmentPanel character={character} sheet={derive(character, withLong)} onChange={nothing} onOpenChoice={nothing} />
+    </LibraryContext.Provider>,
+  );
+  expect(panel.container.textContent!.split(long)).toHaveLength(2);
+});
+
+test('counters and long trackers print a line to write on, with the maximum', () => {
+  const tracked = (tracker: Partial<Tracker>): Library => ({
+    ...library,
+    species: [{
+      ...library.species[0], id: 'turnipfolk', choices: [],
+      features: [{
+        id: 'trait', name: 'Trait', level: 1, text: '',
+        tracker: { id: 't', name: 'Water', max: 13, shortRest: 0, longRest: 'all', ...tracker },
+      }],
+    }],
+  });
+  const row = (tracker: Partial<Tracker>) => {
+    const { container, part, blanks } = print({ speciesId: 'turnipfolk', trackersUsed: { 'turnipfolk:t': 3 } }, tracked(tracker));
+    expect(container.querySelectorAll('.tick-box')).toHaveLength(0);
+    expect(screen.queryByText('Tick when used')).toBeNull();
+    const water = part('Water');
+    const result = [blanks(water), water.querySelector('.print-count')!.textContent];
+    cleanup();
+    return result;
+  };
+  expect(row({})).toEqual([1, ' of 13']);
+  expect(row({ mode: 'counter', max: 5 })).toEqual([1, ' of 5']);
+  expect(row({ mode: 'counter', max: null })).toEqual([1, '']);
+  // The maximum follows a score that is still blank.
+  expect(row({ max: { ability: 'cha', min: 1 } })).toEqual([2, ' of ']);
 });
 
 test('a half-made choice prints what is chosen and a blank for the rest', () => {

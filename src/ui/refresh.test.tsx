@@ -4,15 +4,20 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
+import { newHomebrew, type Homebrew } from '../homebrew/model';
+import type { Species } from '../rules/types';
 import * as db from '../storage/db';
 import { App } from './App';
 import * as download from './download';
-import { reset, unsaved } from './unsaved';
+import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
+import { loadLatest, reset, saveEverything, unsaved } from './unsaved';
 
 beforeEach(async () => {
   reset();
   location.hash = '';
-  for (const { id } of (await db.loadAll()).characters) await db.remove(id);
+  const { characters, homebrew } = await db.loadAll();
+  for (const { id } of characters) await db.remove(id);
+  for (const { id } of homebrew) await db.removeHomebrew(id);
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -27,14 +32,14 @@ const levelled: Character = { ...thora, level: 5, updatedAt: '2026-01-02T00:00:0
 
 /** Another window has its own copy of the app, so it goes straight to the database. */
 const elsewhere = {
-  async save(c: object) {
+  async save(c: object, store = 'characters') {
     const raw = await openDB('pathazar');
-    await raw.put('characters', c);
+    await raw.put(store, c);
     raw.close();
   },
-  async remove(id: string) {
+  async remove(id: string, store = 'characters') {
     const raw = await openDB('pathazar');
-    await raw.delete('characters', id);
+    await raw.delete(store, id);
     raw.close();
   },
 };
@@ -357,4 +362,225 @@ test('a copy can still be posted when the database cannot be read', async () => 
   vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
   await fireEvent.click(entry('Thora').getByRole('button', { name: 'Post a copy (backup)' }));
   await waitFor(() => expect(sent.mock.lastCall![1]).toContain('"name": "Thora"'));
+});
+
+const blankSpecies = newHomebrew('species');
+const turnipfolk = (change: Partial<Species>, day = 1): Homebrew => ({
+  ...blankSpecies,
+  kind: 'species',
+  updatedAt: `2026-01-0${day}T00:00:00.000Z`,
+  item: { ...(blankSpecies.item as Species), name: 'Turnipfolk', speed: 25, ...change },
+});
+const speed = () => screen.getByRole('group', { name: 'Speed' }).textContent;
+const speciesShown = () => screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0]!.textContent;
+const NO_HOMEBREW = /^Your homebrew couldn't be opened\. Nothing has been deleted\./;
+
+async function openTurnip() {
+  await db.saveHomebrew(turnipfolk({}));
+  await db.save({ ...thora, speciesId: blankSpecies.id });
+  location.hash = `#/c/${thora.id}`;
+  render(<App />);
+  await screen.findByLabelText('Name');
+}
+
+test('homebrew counts on the sheet, on paper and on the roll', async () => {
+  await openTurnip();
+  expect(speciesShown()).toBe('Turnipfolk');
+  expect(speed()).toContain('25');
+  expect(document.querySelector('.print-who')!.textContent).toContain('Turnipfolk');
+  location.hash = '#/';
+  await screen.findByRole('listitem', { name: 'Thora' });
+  expect(entry('Thora').getByText('Level 1, Turnipfolk, Barbarian')).toBeDefined();
+});
+
+test.each(['sheet', 'roll'])('homebrew changed elsewhere is shown on return to the %s', async (where) => {
+  await openTurnip();
+  if (where === 'roll') {
+    location.hash = '#/';
+    await screen.findByRole('listitem', { name: 'Thora' });
+  }
+  await elsewhere.save(turnipfolk({ name: 'Swedefolk', speed: 35 }, 2), 'homebrew');
+  comeBack();
+  if (where === 'roll') return void (await screen.findByText('Level 1, Swedefolk, Barbarian'));
+  await waitFor(() => expect(speed()).toContain('35'));
+  expect(speciesShown()).toBe('Swedefolk');
+});
+
+test('homebrew refreshed on return leaves a change typed on the sheet alone', async () => {
+  await openTurnip();
+  await elsewhere.save(turnipfolk({ speed: 35 }, 2), 'homebrew');
+  await type('Thorin');
+  comeBack();
+  await waitFor(() => expect(speed()).toContain('35'));
+  expect(nameField().value).toBe('Thorin');
+  await waitFor(async () => expect((await stored())!.name).toBe('Thorin'));
+});
+
+test('homebrew deleted elsewhere becomes a hole, and the character keeps what it chose', async () => {
+  await openTurnip();
+  await elsewhere.remove(blankSpecies.id, 'homebrew');
+  comeBack();
+  await waitFor(() => expect(speciesShown()).toBe('Not in the register any more'));
+  await type('Thorin');
+  await waitFor(async () => expect((await stored())!.name).toBe('Thorin'));
+  expect((await stored())!.speciesId).toBe(blankSpecies.id);
+  await elsewhere.save(turnipfolk({}), 'homebrew');
+  comeBack();
+  await waitFor(() => expect(speciesShown()).toBe('Turnipfolk'));
+});
+
+test('a deletion elsewhere beats a homebrew change held here, which is never saved back', async () => {
+  await openTurnip();
+  const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+  await homebrewKeeper.keep(turnipfolk({ speed: 40 }, 2)).catch(() => {});
+  // The failed change is still what the sheet uses, and is owned up to.
+  await waitFor(() => expect(speed()).toContain('40'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^Not saved/);
+  save.mockRestore();
+  await elsewhere.remove(blankSpecies.id, 'homebrew');
+  comeBack();
+  await waitFor(() => expect(speciesShown()).toBe('Not in the register any more'));
+  expect(screen.queryByRole('alert')).toBeNull();
+  await homebrewKeeper.keep(turnipfolk({ speed: 45 }, 3));
+  expect((await db.loadAll()).homebrew).toEqual([]);
+});
+
+test('a homebrew change held here is not replaced by a newer one elsewhere, and is saved with everything', async () => {
+  await openTurnip();
+  const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+  await homebrewKeeper.keep(turnipfolk({ speed: 40 }, 2)).catch(() => {});
+  await elsewhere.save(turnipfolk({ speed: 35 }, 3), 'homebrew');
+  comeBack();
+  await pause();
+  expect(speed()).toContain('40');
+  await expect(saveEverything()).rejects.toThrow('disk full');
+  save.mockRestore();
+  await saveEverything();
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect((await db.loadAll()).homebrew[0]!.item).toMatchObject({ speed: 40 });
+});
+
+test('homebrew stored or deleted here while the database is being read is not undone by that read', async () => {
+  await db.saveHomebrew(turnipfolk({}));
+  let release = holdNextRead();
+  let read = loadLatest();
+  await homebrewKeeper.keep(turnipfolk({ speed: 40 }, 2));
+  release();
+  expect((await read).homebrew[0]!.item).toMatchObject({ speed: 40 });
+
+  release = holdNextRead();
+  read = loadLatest();
+  await homebrewKeeper.strike(blankSpecies.id);
+  release();
+  expect((await read).homebrew).toEqual([]);
+});
+
+test('an older read that finishes last does not put old homebrew back', async () => {
+  await db.saveHomebrew(turnipfolk({}));
+  const release = holdNextRead();
+  const slow = loadLatest();
+  await pause();
+  await elsewhere.save(turnipfolk({ speed: 35 }, 2), 'homebrew');
+  await loadLatest();
+  release();
+  await slow;
+  expect(heldHomebrew().items[0]!.item).toMatchObject({ speed: 35 });
+});
+
+test('when the whole database is wiped, the open sheet keeps its homebrew', async () => {
+  await openTurnip();
+  await deleteDB('pathazar');
+  comeBack();
+  await pause();
+  expect(speciesShown()).toBe('Turnipfolk');
+});
+
+/** Makes only the homebrew impossible to read. */
+function breakHomebrew() {
+  const getAll = IDBObjectStore.prototype.getAll;
+  return vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore) {
+    if (this.name === 'homebrew') throw new DOMException('damaged', 'DataError');
+    return getAll.call(this);
+  });
+}
+
+test('if homebrew cannot be loaded, the characters still open, and it says so until it can be', async () => {
+  const broken = breakHomebrew();
+  await openTurnip();
+  expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
+  expect(speciesShown()).toBe("Couldn't be opened");
+  expect(level()).toBe('1');
+  expect(within(screen.getByRole('region', { name: 'Features' })).getByText('Rage')).toBeDefined();
+  location.hash = '#/';
+  await screen.findByRole('listitem', { name: 'Thora' });
+  expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
+  broken.mockRestore();
+  comeBack();
+  await screen.findByText('Level 1, Turnipfolk, Barbarian');
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+});
+
+test('homebrew that cannot be read again on return stays as it was', async () => {
+  await openTurnip();
+  breakHomebrew();
+  comeBack();
+  await pause();
+  expect(speciesShown()).toBe('Turnipfolk');
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+});
+
+test('homebrew from a newer version is reported on the roll and left alone', async () => {
+  const newer = { ...turnipfolk({}), schemaVersion: 2 };
+  await elsewhere.save(newer, 'homebrew');
+  await db.save({ ...thora, speciesId: blankSpecies.id });
+  render(<App />);
+  expect((await screen.findByText(/^1 homebrew item/)).textContent).toBe(
+    "1 homebrew item couldn't be opened. It has not been deleted. Updating the app may help. Copies you post won't include it.",
+  );
+  // Not "Not in the register any more", which would sound as if it had been deleted.
+  expect(screen.getByText("Level 1, Couldn't be opened, Barbarian")).toBeDefined();
+  const raw = await openDB('pathazar');
+  expect(await raw.getAll('homebrew')).toEqual([newer]);
+  await raw.clear('homebrew');
+  raw.close();
+});
+
+test('a deletion elsewhere, once seen, is not undone by a save while the database is read again', async () => {
+  await openSheet();
+  const save = vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
+  await type('Thorin');
+  await screen.findByRole('alert');
+  save.mockRestore();
+  await elsewhere.remove(thora.id);
+  const real = db.loadAll;
+  const release = holdNextRead();
+  const read = loadLatest();
+  await pause();
+  // Makes the first read out of date, so there is a second. The held change is tried again before it.
+  await homebrewKeeper.keep(newHomebrew('species'));
+  vi.mocked(db.loadAll).mockImplementationOnce(async () => {
+    await saveEverything();
+    return real();
+  });
+  release();
+  expect((await read).characters).toEqual([]);
+  expect(await stored()).toBeUndefined();
+});
+
+test('when nothing at all can be loaded, only that is said', async () => {
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  render(<App />);
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+});
+
+test('the homebrew notice goes when the characters cannot be loaded either', async () => {
+  const broken = breakHomebrew();
+  await openTurnip();
+  expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  location.hash = '#/';
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+  broken.mockRestore();
 });

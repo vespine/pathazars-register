@@ -127,7 +127,7 @@ test.describe('a new version', () => {
   const version = (page: Page) => page.evaluate(() => (globalThis as { version?: number }).version ?? 1);
   /** As when he comes back to the app from another one. */
   const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
-  const prompt = (page: Page) => page.getByText('A new version is ready. Your characters are kept.');
+  const prompt = (page: Page) => page.getByText('A new version is ready. Your characters and homebrew are kept.');
   const update = (page: Page) => page.getByRole('button', { name: 'Update', exact: true });
 
   async function startCharacter(page: Page) {
@@ -176,6 +176,56 @@ test.describe('a new version', () => {
     await page.reload();
     expect(await version(page)).toBe(2);
     await expect(page.getByLabel('Name')).toHaveValue('Thora Stonehand');
+  });
+
+  /** Every character and homebrew item, as stored. */
+  const stored = (page: Page) =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('pathazar');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const read = (store: string) =>
+        new Promise<unknown[]>((resolve, reject) => {
+          const request = db.transaction(store).objectStore(store).getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const all = { characters: await read('characters'), homebrew: await read('homebrew') };
+      db.close();
+      return all;
+    });
+
+  test('keeps a character and the homebrew he made with the old version', async ({ page }) => {
+    await page.goto(home);
+    await offlineReady(page);
+    await page.getByRole('link', { name: 'Homebrew' }).click();
+    await page.getByRole('button', { name: 'Make a new species' }).click();
+    await page.getByRole('region', { name: 'About the species' }).getByLabel('Name').fill('Turnipfolk');
+    await page.getByRole('button', { name: 'Add a trait' }).click();
+    await page.keyboard.type('Rooted');
+    await page.getByRole('link', { name: 'Back to homebrew' }).click();
+    await page.getByRole('link', { name: 'Back to the roll' }).click();
+    await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+    await page.getByLabel('Name').fill('Bram');
+    await page.getByLabel('Species').selectOption('Turnipfolk');
+    await page.waitForTimeout(600); // saved
+    const before = await stored(page);
+    expect([before.characters.length, before.homebrew.length]).toEqual([1, 1]);
+
+    await publishSecondVersion();
+    await comeBack(page);
+    await update(page).click();
+    await expect.poll(() => version(page)).toBe(2);
+
+    await expect(page.getByLabel('Name')).toHaveValue('Bram');
+    await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
+    await expect(page.locator('summary', { hasText: 'Rooted' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the roll' }).click();
+    await page.getByRole('link', { name: 'Homebrew' }).click();
+    await expect(page.getByRole('listitem', { name: 'Turnipfolk' })).toBeVisible();
+    expect(await stored(page)).toEqual(before);
   });
 
   test('put off with Later, is offered again when the page is loaded again', async ({ page }) => {

@@ -38,12 +38,19 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   await expect(entry).toContainText('Level 5, Dwarf, Barbarian, Soldier');
   await expect(entry).toContainText('No holes in the record');
 
+  await expect(page.getByText("You haven't made a full backup yet.")).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Post a copy of everything (backup)' }).click();
   const file = await download;
+  await expect(page.getByRole('status')).toHaveText('Check that the file is in your Downloads.');
   expect(file.suggestedFilename()).toMatch(/^pathazar-backup-\d{4}-\d\d-\d\d\.pathazar\.json$/);
   const good = info.outputPath('good.pathazar.json');
   await file.saveAs(good);
+
+  // The date of the backup is kept.
+  await page.reload();
+  await expect(entry).toBeVisible();
+  await expect(page.getByText(/full backup/)).toHaveCount(0);
 
   await clearDatabase(page);
   await page.reload();
@@ -69,10 +76,16 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
 
   // The same file can be picked again and again.
   await load(good);
+  await expect(page.getByRole('status')).toHaveText('Everything in this file is already here. Nothing was changed.');
+  await entry.getByRole('link', { name: 'Open' }).click();
+  await page.getByLabel('Name').fill('Thorin');
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+  await expect(page.getByRole('listitem', { name: 'Thorin' })).toBeVisible();
+  await load(good);
   await expect(dialog.getByRole('button', { name: 'Replace' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Keep both' }).click();
-  await expect(page.getByRole('listitem', { name: 'Thora' })).toHaveCount(2);
+  await expect(page.getByRole('listitem', { name: /^Thor(a|in)$/ })).toHaveCount(2);
   await load(good);
   await dialog.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');

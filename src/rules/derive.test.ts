@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { library } from '../content';
+import { builtIn as library } from '../content';
 import { derive, rest } from './derive';
-import type { Library } from './types';
+import type { Armor, Choice, Effect, Feature, Library, Tracker } from './types';
 
 /** A level 5 Barbarian with DEX 14 and CON 16, and no species or background. */
 const hero = (overrides: Partial<Character> = {}): Character => ({
@@ -378,5 +378,347 @@ describe('trackers and rests', () => {
     expect(after.trackersUsed).toEqual({ 'barbarian:rage': 0, 'dwarf:stonecunning': 0, 'gone:thing': 1 });
     expect(after.currentHp).toBeNull();
     expect(sheetOf(after).currentHp).toBe(sheetOf(after).hpMax);
+  });
+});
+
+describe('building blocks', () => {
+  /** A library whose Dwarf is swapped for a species with one trait. */
+  const withTrait = (trait: Partial<Feature>, choices: Choice[] = []): Library => ({
+    ...library,
+    species: [{
+      ...library.species[0]!, id: 'turnipfolk', choices,
+      features: [{ id: 'trait', name: 'Trait', level: 1, text: '', ...trait }],
+    }],
+  });
+  const withEffects = (...effects: Effect[]) => withTrait({ effects });
+  const turnip = (overrides: Partial<Character> = {}) =>
+    hero({ speciesId: 'turnipfolk', classId: null, ...overrides });
+  const plate: Armor = {
+    id: 'plate', name: 'Plate', category: 'heavy', base: 18, maxDex: 0, stealthDisadvantage: true, strength: 15,
+  };
+
+  it('gives a bonus only in armour', () => {
+    const lib = withEffects({ kind: 'bonus', target: 'ac', value: 1, when: 'armored' });
+    expect(sheetOf(turnip({ armorId: 'leather' }), lib).ac).toBe(14);
+    expect(sheetOf(turnip(), lib).ac).toBe(12);
+  });
+
+  it('takes away Fast Movement in Heavy armour', () => {
+    const lib: Library = { ...library, armor: [...library.armor, plate] };
+    expect(sheetOf(hero({ speciesId: 'dwarf', armorId: 'half-plate' }), lib).speed).toBe(40);
+    expect(sheetOf(hero({ speciesId: 'dwarf', armorId: 'plate' }), lib).speed).toBe(30);
+  });
+
+  it('works out an unarmoured armour class with its own base', () => {
+    const shell = (shield?: boolean) =>
+      withEffects({ kind: 'unarmoredAc', base: 13, abilities: ['dex'], ...(shield === undefined ? {} : { shield }) });
+    expect(sheetOf(turnip(), shell(false)).ac).toBe(15);
+    expect(sheetOf(turnip({ shield: true }), shell(false)).ac).toBe(15);
+    expect(sheetOf(turnip({ shield: true }), shell()).ac).toBe(17);
+  });
+
+  it('uses the shield instead when that is better than a base that rules it out', () => {
+    const lib = withEffects({ kind: 'unarmoredAc', base: 11, abilities: ['dex'], shield: false });
+    expect(sheetOf(turnip(), lib).ac).toBe(13);
+    expect(sheetOf(turnip({ shield: true }), lib).ac).toBe(14);
+  });
+
+  it('adds training from a species', () => {
+    const lib = withEffects({
+      kind: 'training',
+      training: {
+        skills: ['stealth'], saves: ['wis'], weapons: ['Pitchforks'], languages: ['Root'],
+        tools: ['Trowel'], armor: ['heavy', 'light'], shields: true,
+      },
+    });
+    const s = sheetOf(turnip(), lib);
+    expect(s.skills.find((k) => k.id === 'stealth')).toMatchObject({ proficient: true, bonus: 5 });
+    expect(s.abilities.wis).toMatchObject({ saveProficient: true, save: 4 });
+    expect(s.proficiencies).toEqual({
+      weapons: ['Pitchforks'], armor: ['Light armour', 'Heavy armour', 'Shields'], tools: ['Trowel'],
+      languages: ['Common', 'Root'],
+    });
+  });
+
+  it('lists training from two places once, and trains the class for what the species knows', () => {
+    const lib = withEffects({ kind: 'training', training: { weapons: ['Simple weapons'], armor: ['heavy', 'light'] } });
+    const s = sheetOf(turnip({ classId: 'barbarian' }), lib);
+    expect(s.proficiencies.weapons).toEqual(['Simple weapons', 'Martial weapons']);
+    expect(s.proficiencies.armor).toEqual(['Light armour', 'Medium armour', 'Heavy armour', 'Shields']);
+    expect(s.trained).toEqual({ armor: ['light', 'medium', 'heavy'], shields: true });
+  });
+
+  it('counts a shield trained by the species of a class that is not', () => {
+    const lib: Library = {
+      ...withEffects({ kind: 'training', training: { shields: true } }),
+      classes: [{ ...library.classes[0]!, shields: false }],
+    };
+    expect(sheetOf(turnip({ classId: 'barbarian', shield: true }), lib).ac).toBe(17);
+  });
+
+  it('lists the tools of a class', () => {
+    const lib: Library = { ...library, classes: [{ ...library.classes[0]!, tools: ['Lamp Oil'] }] };
+    expect(sheetOf(hero(), lib).proficiencies.tools).toEqual(['Lamp Oil']);
+  });
+
+  it('raises scores in order of their caps', () => {
+    const boost: Choice = {
+      id: 'boon', label: 'Boon', count: { 1: 1 }, kind: 'abilityBoost', max: 30,
+      options: [{ id: 'str', name: 'Strength' }],
+    };
+    const lib = withTrait({ effects: [{ kind: 'ability', ability: 'str', value: 4, max: 25 }] }, [boost]);
+    const c = turnip({ choices: { 'turnipfolk:boon': ['str'] } });
+    c.baseScores.str = 20;
+    expect(sheetOf(c, lib).abilities.str).toMatchObject({ score: 25, mod: 7 });
+    // The higher cap goes last, so it is not wasted: 20 + 4, capped at 22, then 1 more.
+    const low = withTrait({ effects: [{ kind: 'ability', ability: 'str', value: 4, max: 22 }] }, [boost]);
+    expect(sheetOf(c, low).abilities.str.score).toBe(23);
+  });
+
+  it('never lowers a score that is already above a cap', () => {
+    const lib = withEffects({ kind: 'ability', ability: 'str', value: 2, max: 13 });
+    expect(sheetOf(turnip(), lib).abilities.str.score).toBe(15);
+    const c = turnip();
+    c.baseScores.str = null;
+    expect(sheetOf(c, lib).abilities.str.score).toBeNull();
+  });
+
+  it('works out bonuses that follow the character', () => {
+    const lib = withEffects(
+      { kind: 'bonus', target: 'initiative', value: { proficiencyBonus: true } },
+      { kind: 'bonus', target: 'speed', value: { byLevel: { 1: 5, 5: 10 } } },
+      { kind: 'bonus', target: 'ac', value: { ability: 'wis', min: 0 } },
+    );
+    expect(sheetOf(turnip(), lib)).toMatchObject({ initiative: 5, speed: 40, ac: 13 });
+  });
+
+  it('counts a bonus it cannot work out as 0', () => {
+    const lib = withEffects({ kind: 'bonus', target: 'ac', value: { ability: 'wis', min: 0 } });
+    const c = turnip();
+    c.baseScores.wis = null;
+    expect(sheetOf(c, lib).ac).toBe(12);
+  });
+
+  it('takes effects from chosen options', () => {
+    const lib = withTrait({
+      choices: [{
+        id: 'style', label: 'Style', count: { 1: 1 }, kind: 'plain',
+        options: [{ id: 'quick', name: 'Quick', effects: [{ kind: 'bonus', target: 'speed', value: 5 }] }],
+      }],
+    });
+    expect(sheetOf(turnip(), lib).speed).toBe(30);
+    expect(sheetOf(turnip({ choices: { 'turnipfolk:style': ['quick'] } }), lib).speed).toBe(35);
+  });
+
+  it('gives a column’s value for the level', () => {
+    const column = { name: 'Turnip Dice', values: { 2: '1d6', 5: '2d6' } };
+    const at = (level: number) => sheetOf(turnip({ level }), withTrait({ column })).features[0]!.column;
+    expect(at(1)).toBeUndefined();
+    expect(at(4)).toEqual({ name: 'Turnip Dice', value: '1d6' });
+    expect(at(5)).toEqual({ name: 'Turnip Dice', value: '2d6' });
+  });
+
+  it('gives a feature the chosen options that have text, nested ones included', () => {
+    const lib = withTrait({
+      choices: [{
+        id: 'root', label: 'Root', count: { 1: 2 }, kind: 'plain',
+        options: [
+          { id: 'plain', name: 'Plain' },
+          {
+            id: 'spicy', name: 'Spicy', text: 'It bites.',
+            choices: [{
+              id: 'heat', label: 'Heat', count: { 1: 1 }, kind: 'plain', options: [{ id: 'hot', name: 'Hot', text: 'Ow.' }],
+            }],
+          },
+          { id: 'sweet', name: 'Sweet', text: 'Not chosen.' },
+        ],
+      }],
+    });
+    const c = turnip({ choices: { 'turnipfolk:root': ['spicy', 'plain'], 'turnipfolk:root/spicy/heat': ['hot'] } });
+    expect(sheetOf(c, lib).features[0]!.picks.map((o) => o.name)).toEqual(['Spicy', 'Hot']);
+  });
+
+  describe('trackers', () => {
+    const KEY = 'turnipfolk:t';
+    const track = (tracker: Partial<Tracker>) =>
+      withTrait({ tracker: { id: 't', name: 'T', max: 3, shortRest: 0, longRest: 'all', ...tracker } });
+    const used = (n: number) => turnip({ trackersUsed: { [KEY]: n } });
+    const tracker = (c: Character, lib: Library) => sheetOf(c, lib).features[0]!.tracker;
+
+    it('keeps a counter with no limit until a rest clears it', () => {
+      const lib = track({ mode: 'counter', max: null });
+      expect(tracker(used(7), lib)).toEqual({ key: KEY, max: null, used: 7 });
+      expect(rest(used(7), 'short', lib).trackersUsed[KEY]).toBe(7);
+      expect(rest(used(7), 'long', lib).trackersUsed[KEY]).toBe(0);
+    });
+
+    it('does not lower a counter when its maximum drops', () => {
+      const lib = track({ mode: 'counter', max: { byLevel: { 1: 3, 5: 6 } } });
+      expect(tracker(turnip({ level: 1, trackersUsed: { [KEY]: 5 } }), lib)).toEqual({ key: KEY, max: 3, used: 5 });
+    });
+
+    it.each<[Tracker['max'], number]>([
+      [4, 4],
+      [{ 1: 2, 5: 6 }, 6],
+      [{ byLevel: { 1: 2, 5: 7 } }, 7],
+      ['proficiencyBonus', 3],
+      [{ proficiencyBonus: true }, 3],
+      [{ ability: 'cha', min: 1 }, 1],
+      [{ perLevel: 5 }, 25],
+    ])('works out the maximum %j', (max, expected) => {
+      expect(tracker(used(99), track({ max }))).toEqual({ key: KEY, max: expected, used: expected });
+    });
+
+    it.each<Tracker['max']>([0, -1, { byLevel: {} }, { byLevel: { 6: 2 } }])('has no uses to show for a maximum of %j', (max) => {
+      expect(tracker(used(2), track({ max }))).toBeUndefined();
+      expect(rest(used(2), 'long', track({ max })).trackersUsed[KEY]).toBe(2);
+    });
+
+    it('shows a counter that can only be 0', () => {
+      expect(tracker(turnip(), track({ mode: 'counter', max: 0 }))).toEqual({ key: KEY, max: 0, used: 0 });
+    });
+
+    it('keeps the uses spent while the maximum cannot be worked out', () => {
+      const lib = track({ max: { ability: 'cha', min: 1 }, shortRest: 1 });
+      const c = used(2);
+      c.baseScores.cha = null;
+      expect(tracker(c, lib)).toEqual({ key: KEY, max: null, used: 2 });
+      expect(rest(c, 'short', lib).trackersUsed[KEY]).toBe(1);
+    });
+  });
+});
+
+// Captured from stage 1, before the content format grew. Saved characters must keep showing this.
+describe('a stage 1 character', () => {
+  const stage1 = (overrides: Partial<Character> = {}) => {
+    const c = complete({
+      trackersUsed: { 'barbarian:rage': 1, 'dwarf:stonecunning': 2 }, currentHp: 40, ...overrides,
+    });
+    const s = sheetOf(c);
+    return {
+      ac: s.ac, hp: [s.currentHp, s.hpMax], speed: s.speed, initiative: s.initiative, hitDice: s.hitDice,
+      abilities: Object.values(s.abilities).map((a) => [a.score, a.mod, a.save, a.saveProficient]),
+      skills: s.skills.filter((k) => k.proficient).map((k) => [k.id, k.bonus]),
+      proficiencies: s.proficiencies,
+      equipment: s.equipment,
+      features: s.features.map((f) => f.key),
+      trackers: s.features.flatMap((f) => (f.tracker ? [f.tracker] : [])),
+      choices: s.choices.map((a) => [a.key, a.count, a.chosen, a.unavailable]),
+      holes: s.holes,
+    };
+  };
+
+  it('is unchanged when finished', () => {
+    expect(stage1()).toEqual({
+      abilities: [
+        [18, 4, 7, true],
+        [14, 2, 2, false],
+        [18, 4, 7, true],
+        [10, 0, 0, false],
+        [12, 1, 1, false],
+        [8, -1, -1, false],
+      ],
+      ac: 16,
+      choices: [
+        ['barbarian:skills', 2, ['perception', 'survival'], ['athletics', 'intimidation', 'nature']],
+        ['barbarian:equipment', 1, ['a'], []],
+        ['barbarian:weapon-mastery', 3, ['greataxe', 'handaxe', 'javelin'], []],
+        ['barbarian:subclass', 1, ['berserker'], []],
+        ['barbarian:primal-knowledge', 1, ['nature'], ['athletics', 'intimidation', 'perception', 'survival']],
+        ['barbarian:ability-score-improvement', 2, ['str', 'con'], []],
+        ['soldier:ability-scores', 3, ['str', 'str', 'con'], []],
+        ['soldier:gaming-set', 1, ['dice'], []],
+        ['soldier:equipment', 1, ['b'], []],
+        ['common:languages', 2, ['dwarvish', 'giant'], []],
+      ],
+      equipment: ['Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP', '50 GP'],
+      features: [
+        'dwarf:darkvision', 'dwarf:dwarven-resilience', 'dwarf:dwarven-toughness', 'dwarf:stonecunning',
+        'barbarian:rage', 'barbarian:unarmored-defense', 'barbarian:weapon-mastery',
+        'barbarian:danger-sense', 'barbarian:reckless-attack', 'barbarian:barbarian-subclass',
+        'barbarian:primal-knowledge', 'barbarian:ability-score-improvement', 'barbarian:extra-attack',
+        'barbarian:fast-movement', 'berserker:frenzy', 'soldier:savage-attacker',
+      ],
+      hitDice: '5d12',
+      holes: [],
+      hp: [40, 65],
+      initiative: 2,
+      proficiencies: {
+        armor: ['Light armour', 'Medium armour', 'Shields'],
+        languages: ['Common', 'Dwarvish', 'Giant'],
+        tools: ['Gaming Set (Dice)'],
+        weapons: ['Simple weapons', 'Martial weapons'],
+      },
+      skills: [['athletics', 7], ['intimidation', 2], ['nature', 3], ['perception', 4], ['survival', 4]],
+      speed: 40,
+      trackers: [
+        { key: 'dwarf:stonecunning', max: 3, used: 2 },
+        { key: 'barbarian:rage', max: 3, used: 1 },
+      ],
+    });
+  });
+
+  it('is unchanged when armoured and unfinished', () => {
+    const unfinished = stage1({
+      armorId: 'half-plate', shield: true, level: 4,
+      choices: { 'barbarian:skills': ['athletics', 'nature'], 'barbarian:primal-knowledge': ['nature'] },
+    });
+    expect(unfinished).toEqual({
+      abilities: [
+        [15, 2, 4, true],
+        [14, 2, 2, false],
+        [16, 3, 5, true],
+        [10, 0, 0, false],
+        [12, 1, 1, false],
+        [8, -1, -1, false],
+      ],
+      ac: 19,
+      choices: [
+        ['barbarian:skills', 2, ['nature'], ['athletics', 'intimidation']],
+        ['barbarian:equipment', 1, [], []],
+        ['barbarian:weapon-mastery', 3, [], []],
+        ['barbarian:subclass', 1, [], []],
+        ['barbarian:primal-knowledge', 1, [], ['athletics', 'intimidation', 'nature']],
+        ['barbarian:ability-score-improvement', 2, [], []],
+        ['soldier:ability-scores', 3, [], []],
+        ['soldier:gaming-set', 1, [], []],
+        ['soldier:equipment', 1, [], []],
+        ['common:languages', 2, [], []],
+      ],
+      equipment: [],
+      features: [
+        'dwarf:darkvision', 'dwarf:dwarven-resilience', 'dwarf:dwarven-toughness', 'dwarf:stonecunning',
+        'barbarian:rage', 'barbarian:unarmored-defense', 'barbarian:weapon-mastery',
+        'barbarian:danger-sense', 'barbarian:reckless-attack', 'barbarian:barbarian-subclass',
+        'barbarian:primal-knowledge', 'barbarian:ability-score-improvement', 'soldier:savage-attacker',
+      ],
+      hitDice: '4d12',
+      holes: [
+        { choiceKey: 'barbarian:skills', id: 'barbarian:skills', label: 'Barbarian skills', missing: 1 },
+        { choiceKey: 'barbarian:equipment', id: 'barbarian:equipment', label: 'Barbarian starting equipment', missing: 1 },
+        { choiceKey: 'barbarian:weapon-mastery', id: 'barbarian:weapon-mastery', label: 'Weapon Mastery', missing: 3 },
+        { choiceKey: 'barbarian:subclass', id: 'barbarian:subclass', label: 'Barbarian subclass', missing: 1 },
+        { choiceKey: 'barbarian:primal-knowledge', id: 'barbarian:primal-knowledge', label: 'Primal Knowledge skill', missing: 1 },
+        { choiceKey: 'barbarian:ability-score-improvement', id: 'barbarian:ability-score-improvement', label: 'Ability Score Improvement', missing: 2 },
+        { choiceKey: 'soldier:ability-scores', id: 'soldier:ability-scores', label: 'Soldier ability scores', missing: 3 },
+        { choiceKey: 'soldier:gaming-set', id: 'soldier:gaming-set', label: 'Gaming Set', missing: 1 },
+        { choiceKey: 'soldier:equipment', id: 'soldier:equipment', label: 'Soldier starting equipment', missing: 1 },
+        { choiceKey: 'common:languages', id: 'common:languages', label: 'Languages', missing: 2 },
+      ],
+      hp: [40, 49],
+      initiative: 2,
+      proficiencies: {
+        armor: ['Light armour', 'Medium armour', 'Shields'],
+        languages: ['Common'],
+        tools: [],
+        weapons: ['Simple weapons', 'Martial weapons'],
+      },
+      skills: [['athletics', 4], ['intimidation', 1], ['nature', 2]],
+      speed: 30,
+      trackers: [
+        { key: 'dwarf:stonecunning', max: 2, used: 2 },
+        { key: 'barbarian:rage', max: 3, used: 1 },
+      ],
+    });
   });
 });

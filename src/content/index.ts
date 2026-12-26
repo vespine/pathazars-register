@@ -1,3 +1,5 @@
+import type { Homebrew, HomebrewKind } from '../homebrew/model';
+import { forSheet } from '../homebrew/onSheet';
 import type { Library } from '../rules/types';
 import { armor } from './srd52/armor';
 import { barbarian } from './srd52/barbarian';
@@ -9,7 +11,8 @@ import { soldier } from './srd52/soldier';
 
 export const MAX_LEVEL = 5;
 
-export const library: Library = {
+/** The SRD content alone. Screens use `useLibrary`, which has his homebrew too. */
+export const builtIn: Library = {
   species: [dwarf],
   classes: [barbarian],
   subclasses: [berserker],
@@ -19,3 +22,23 @@ export const library: Library = {
   common: [languageChoice],
   grantedLanguages,
 };
+
+type ItemOf<K extends HomebrewKind> = Extract<Homebrew, { kind: K }>['item'];
+
+/** The homebrew of one kind, by name. */
+const ofKind = <K extends HomebrewKind>(homebrew: Homebrew[], kind: K): ItemOf<K>[] =>
+  homebrew
+    .filter((h) => h.kind === kind)
+    .map((h) => forSheet(h) as ItemOf<K>)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/** The built-in items first, then homebrew by name. */
+export function buildLibrary(homebrew: Homebrew[]): Library {
+  return {
+    ...builtIn,
+    species: [...builtIn.species, ...ofKind(homebrew, 'species')],
+    classes: [...builtIn.classes, ...ofKind(homebrew, 'class')],
+    subclasses: [...builtIn.subclasses, ...ofKind(homebrew, 'subclass')],
+    backgrounds: [...builtIn.backgrounds, ...ofKind(homebrew, 'background')],
+  };
+}
