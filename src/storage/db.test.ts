@@ -447,6 +447,18 @@ describe('the last full backup', () => {
     vi.useRealTimers();
   });
 
+  it('commits what was loaded at once, so closing the page straight after cannot lose it', async () => {
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+    const commit = vi.spyOn(IDBTransaction.prototype, 'commit');
+    await db.noteLoaded(['a']);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.invocationCallOrder[0]).toBeGreaterThan(put.mock.invocationCallOrder.at(-1)!);
+    await db.writeMeta({ lastFullBackup: '2026-01-01T00:00:00.000Z' });
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(commit.mock.invocationCallOrder[1]).toBeGreaterThan(put.mock.invocationCallOrder.at(-1)!);
+    expect(await db.readMeta()).toEqual({ lastFullBackup: '2026-01-01T00:00:00.000Z', loadedSince: ['a'] });
+  });
+
   it('is null if what is stored is not a date', async () => {
     await db.writeMeta({ lastFullBackup: 'yesterday' });
     expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });

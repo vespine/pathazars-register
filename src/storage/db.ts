@@ -236,7 +236,10 @@ async function changeLoaded(change: (loaded: Map<string, string>, t: Writing) =>
   const transaction = await begin(['meta'], 'readwrite');
   const store = transaction.objectStore('meta');
   const loaded = loadTimes(await store.get('loadedSince'));
-  await Promise.all([...change(loaded, transaction), store.put(loaded, 'loadedSince'), transaction.done]);
+  const results = [...change(loaded, transaction), store.put(loaded, 'loadedSince'), transaction.done];
+  // Without this, closing the page now would undo the write.
+  transaction.commit();
+  await Promise.all(results);
 }
 
 /** These have just been loaded from a file, so no earlier full backup has them as they are now. */
