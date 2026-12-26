@@ -93,9 +93,15 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string | null => v === null || isString(v);
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isDate = (v: unknown): v is string => isString(v) && !Number.isNaN(Date.parse(v));
+/** Exactly as toISOString writes it, because lists sort these as text. */
+const isDate = (v: unknown): v is string => {
+  if (!isString(v)) return false;
+  const date = new Date(v);
+  // toISOString throws on an invalid date.
+  return !Number.isNaN(date.getTime()) && date.toISOString() === v;
+};
 // Array.from turns holes into undefined, which every() would otherwise skip.
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && Array.from(v).every(isString);
 

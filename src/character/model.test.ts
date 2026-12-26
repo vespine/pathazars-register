@@ -166,6 +166,16 @@ describe('parseCharacter', () => {
     ['createdAt', 'yesterday-ish'],
     ['createdAt', 0],
     ['updatedAt', ''],
+    // Parseable, but not the shape toISOString writes, so they would sort wrongly.
+    ['createdAt', '2026-01-01'],
+    ['createdAt', '2026-01-01T00:00:00Z'],
+    ['updatedAt', '2026-01-01T01:00:00.000+01:00'],
+    ['updatedAt', 'January 1, 2026'],
+    ['updatedAt', '2026-02-30T00:00:00.000Z'],
+    ['updatedAt', '2026-13-01T00:00:00.000Z'],
+    ['currentHp', 2 ** 53],
+    ['currentHp', 1e300],
+    ['trackersUsed', { a: 2 ** 53 }],
   ])('refuses %s of %o', (field, value) => {
     expect(parseCharacter({ ...filled(), [field]: value })).toEqual({ ok: false, reason: 'invalid' });
   });
@@ -173,6 +183,13 @@ describe('parseCharacter', () => {
   it('accepts either edition and any level from 1 to 20, so later backups still load', () => {
     expect(parsed({ ...newCharacter(), edition: '2014' }).edition).toBe('2014');
     for (const level of [1, 6, 20]) expect(parsed({ ...newCharacter(), level }).level).toBe(level);
+  });
+
+  it('accepts the largest safe counts', () => {
+    const most = Number.MAX_SAFE_INTEGER;
+    const c = parsed({ ...newCharacter(), currentHp: most, trackersUsed: { a: most } });
+    expect(c.currentHp).toBe(most);
+    expect(c.trackersUsed).toEqual({ a: most });
   });
 
   it('keeps content ids it does not recognise', () => {
