@@ -1,0 +1,75 @@
+// Homebrew as the sheet and the pickers show it. The forms never see this: what he has typed so far is
+// kept as it is, while on a sheet a missing name gets a stand-in and an unfinished part is left out.
+
+import type { Choice, ContentItem, Feature, Option, Tracker } from '../rules/types';
+import { usualLabel, type Homebrew, type HomebrewKind } from './model';
+
+/** What each kind calls its features. */
+export const FEATURE_WORDS: Record<HomebrewKind, string> = {
+  species: 'trait',
+  background: 'feat',
+  class: 'feature',
+  subclass: 'feature',
+};
+
+const named = (name: string, otherwise: string): string => (name.trim() ? name : otherwise);
+
+export const itemName = (kind: HomebrewKind, name: string): string => name.trim() || `Unnamed ${kind}`;
+
+/** Whether there is anything to pick. A tool or language is only its name, and equipment only its text. */
+function begun(kind: Choice['kind'], o: Option): boolean {
+  const name = o.name.trim() !== '';
+  const text = (o.text ?? '').trim() !== '';
+  if (kind === 'tool' || kind === 'language') return name;
+  if (kind === 'equipment') return text;
+  return name || text || o.effects !== undefined || o.choices !== undefined;
+}
+
+function choiceForSheet(choice: Choice, label: string): Choice {
+  const result = { ...choice, label: named(choice.label, label) };
+  // These get their options from elsewhere.
+  if (choice.kind === 'subclass' || choice.kind === 'expertise') return result;
+  const options = choice.options.filter((o) => begun(choice.kind, o)).map(optionForSheet);
+  // Asking for more than there is to pick would leave a hole that can never be filled.
+  const most = options.length * (choice.kind === 'abilityBoost' ? (choice.maxEach ?? Infinity) : 1) || 0;
+  const count = Object.fromEntries(Object.entries(choice.count).map(([level, n]) => [level, Math.min(n, most)]));
+  return { ...result, options, count };
+}
+
+function optionForSheet(o: Option): Option {
+  const name = named(o.name, 'Unnamed option');
+  return { ...o, name, ...(o.choices && { choices: o.choices.map((c) => choiceForSheet(c, name)) }) };
+}
+
+function trackerForSheet(t: Tracker, featureName: string): Tracker {
+  // A counter whose limit is still blank must not be stuck at 0.
+  const max = t.mode === 'counter' && t.max === 0 ? null : t.max;
+  return { ...t, max, name: named(t.name, featureName) };
+}
+
+function featureForSheet(f: Feature, word: string): Feature {
+  const name = named(f.name, `Unnamed ${word}`);
+  const { column, tracker, choices } = f;
+  return {
+    ...f,
+    name,
+    ...(tracker && { tracker: trackerForSheet(tracker, name) }),
+    ...(choices && { choices: choices.map((c) => choiceForSheet(c, name)) }),
+    ...(column && {
+      column: {
+        name: named(column.name, name),
+        values: Object.fromEntries(Object.entries(column.values).filter(([, value]) => value.trim())),
+      },
+    }),
+  };
+}
+
+export function forSheet({ kind, item }: Homebrew): ContentItem {
+  const name = itemName(kind, item.name);
+  return {
+    ...item,
+    name,
+    features: item.features.map((f) => featureForSheet(f, FEATURE_WORDS[kind])),
+    choices: item.choices.map((c) => choiceForSheet(c, usualLabel(name, c.kind))),
+  };
+}

@@ -2,12 +2,11 @@
 // A number is null when something it needs is missing.
 
 import { isScore, type Character } from '../character/model';
-import { amount, holds, isByLevel, type Standing } from './amounts';
+import { amount, holds, maxAmount, type Standing } from './amounts';
 import { activeFeatures, pickedOptions, resolve, type ActiveChoice } from './choices';
 import {
   stepAt,
   type Ability,
-  type Amount,
   type Armor,
   type Effect,
   type Feature,
@@ -35,7 +34,7 @@ export interface SheetFeature {
   picks: Option[];
   /**
    * `used` is the uses spent, or where a counter stands. `max` is null for a counter with no limit,
-   * and while the ability score that the maximum follows is missing.
+   * and while the ability score that the maximum follows is missing. With no uses, there is no tracker.
    */
   tracker?: { key: string; max: number | null; used: number };
 }
@@ -131,10 +130,8 @@ function baseAc(mods: Mods, dex: number, worn: Armor | undefined, shield: number
 }
 
 function trackerMax({ max }: Tracker, standing: Standing): number | null {
-  if (max === null) return null;
-  const following: Amount =
-    max === 'proficiencyBonus' ? { proficiencyBonus: true } : isByLevel(max) ? { byLevel: max } : max;
-  const most = amount(following, standing);
+  const following = maxAmount(max);
+  const most = following && amount(following, standing);
   return most === null ? null : Math.max(most, 0);
 }
 
@@ -193,7 +190,7 @@ export function derive(c: Character, lib: Library): Sheet {
       if (tracker) {
         const key = `${source.id}:${tracker.id}`;
         const max = trackerMax(tracker, standing);
-        sheetFeature.tracker = { key, max, used: trackerUsed(tracker, c.trackersUsed[key] ?? 0, max) };
+        if (max !== 0 || tracker.mode === 'counter') sheetFeature.tracker = { key, max, used: trackerUsed(tracker, c.trackersUsed[key] ?? 0, max) };
       }
       return sheetFeature;
     }),

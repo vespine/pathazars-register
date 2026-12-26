@@ -1,8 +1,10 @@
 import type { Character } from '../character/model';
-import type { Homebrew, HomebrewKind } from '../homebrew/model';
+import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/model';
+import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
 import type { ActiveChoice, SheetFeature } from '../rules/derive';
 import type { Ability, Option, Tracker } from '../rules/types';
+import { couldNotOpen } from './heldHomebrew';
 
 export const ABILITY_NAMES: [Ability, string][] = [
   ['str', 'Strength'],
@@ -22,7 +24,7 @@ export const KIND_NAMES: Record<HomebrewKind, string> = {
   subclass: 'Subclass',
 };
 
-export const homebrewName = ({ kind, item }: Homebrew): string => item.name.trim() || `Unnamed ${kind}`;
+export const homebrewName = ({ kind, item }: Homebrew): string => itemName(kind, item.name);
 
 /** When the character or homebrew was last changed, as this device writes dates and times. */
 export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
@@ -39,6 +41,9 @@ export const signed = (n: number | null): string =>
 
 export const copiesOf = (id: string, picks: string[]): number => picks.filter((p) => p === id).length;
 
+/** Longer text is only under the feature, so that page 1 of the paper copy never runs over. */
+const LONGEST_PICK_TEXT = 40;
+
 /** The picks of a choice in words, such as "Strength +2, Constitution +1". */
 export function pickedText(active: ActiveChoice): string {
   const { choice, chosen } = active;
@@ -47,7 +52,7 @@ export function pickedText(active: ActiveChoice): string {
     // An equipment package is only called "A" or "B".
     if (choice.kind === 'equipment') return o.text ?? o.name;
     // Needed in play, such as a weapon's mastery.
-    return choice.kind === 'plain' && o.text ? `${o.name} (${o.text})` : o.name;
+    return choice.kind === 'plain' && o.text && o.text.length <= LONGEST_PICK_TEXT ? `${o.name} (${o.text})` : o.name;
   };
   return pickedOptions(active).map(inWords).join(', ');
 }
@@ -72,6 +77,12 @@ export const hasBoxes = ({ mode }: Tracker, max: number | null): max is number =
 /** A value from the class's table, such as "Rage Damage: +2". */
 export const columnText = ({ name, value }: NonNullable<SheetFeature['column']>): string => `${name}: ${value}`;
 
+/** What stands in for the name of a chosen item that is not in the library. */
+export function missingName(id: string): string {
+  if (!isHomebrewId(id)) return 'Not in this version';
+  return couldNotOpen(id) ? "Couldn't be opened" : 'Not in the register any more';
+}
+
 /** The name of a chosen item, or undefined if none is chosen. */
 export const contentName = (items: { id: string; name: string }[], id: string | null): string | undefined =>
-  id === null ? undefined : (items.find((i) => i.id === id)?.name ?? 'Not in this version');
+  id === null ? undefined : (items.find((i) => i.id === id)?.name ?? missingName(id));

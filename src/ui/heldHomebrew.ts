@@ -16,6 +16,8 @@ let failed = false;
 let lost = new Set<string>();
 /** Goes up each time this window stores or deletes some. */
 let changes = 0;
+/** Ids of stored homebrew that could not be read. */
+let unreadable = new Set<string>();
 const listeners = new Set<() => void>();
 
 const tell = () => listeners.forEach((listener) => listener());
@@ -52,6 +54,7 @@ export function takeIn(loaded: Loaded): void {
     const onlyHere = stored.filter((h) => !accounted.has(h.id));
     lost = new Set(onlyHere.map((h) => h.id));
     stored = [...loaded.homebrew, ...onlyHere];
+    unreadable = new Set(loaded.unreadableHomebrew.map((u) => u.id));
     everRead = true;
   }
   failed = loaded.homebrewFailed;
@@ -80,6 +83,9 @@ export const heldHomebrew = (): HeldHomebrew => ({ items: homebrewKeeper.withUns
 /** Whether this window has the only copy, or the only copy of its latest version. */
 export const onlyInMemory = (id: string): boolean => lost.has(id) || homebrewKeeper.unsaved(id) !== undefined;
 
+/** Whether this is, or may be, stored homebrew that could not be read, so it must not be called deleted. */
+export const couldNotOpen = (id: string): boolean => failed || unreadable.has(id);
+
 /** Has `listener` called whenever `heldHomebrew` may have changed. */
 export function onHomebrew(listener: () => void): () => void {
   listeners.add(listener);
@@ -92,4 +98,5 @@ export function resetHomebrew(): void {
   stored = [];
   unopened = everRead = failed = false;
   lost.clear();
+  unreadable.clear();
 }

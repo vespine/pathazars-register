@@ -35,3 +35,9 @@ export function holds(when: When | undefined, worn: Armor | undefined): boolean 
 /** A tracker's maximum may be bare steps by level, which have only numbers for keys. */
 export const isByLevel = (max: Tracker['max']): max is ByLevel =>
   typeof max === 'object' && max !== null && Object.keys(max).every((key) => /^\d+$/.test(key));
+
+/** A tracker's maximum, whichever way it is written. null for no limit. */
+export function maxAmount(max: Tracker['max']): Amount | null {
+  if (max === 'proficiencyBonus') return { proficiencyBonus: true };
+  return isByLevel(max) ? { byLevel: max } : max;
+}

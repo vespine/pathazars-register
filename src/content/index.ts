@@ -1,4 +1,5 @@
 import type { Homebrew, HomebrewKind } from '../homebrew/model';
+import { forSheet } from '../homebrew/onSheet';
 import type { Library } from '../rules/types';
 import { armor } from './srd52/armor';
 import { barbarian } from './srd52/barbarian';
@@ -28,7 +29,7 @@ type ItemOf<K extends HomebrewKind> = Extract<Homebrew, { kind: K }>['item'];
 const ofKind = <K extends HomebrewKind>(homebrew: Homebrew[], kind: K): ItemOf<K>[] =>
   homebrew
     .filter((h) => h.kind === kind)
-    .map((h) => h.item as ItemOf<K>)
+    .map((h) => forSheet(h) as ItemOf<K>)
     .sort((a, b) => a.name.localeCompare(b.name));
 
 /** The built-in items first, then homebrew by name. */

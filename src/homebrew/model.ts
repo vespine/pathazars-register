@@ -31,13 +31,14 @@ export type Homebrew = { schemaVersion: 1; id: string; createdAt: string; update
   | { kind: 'subclass'; item: Subclass }
 );
 
-const LONGEST_NAME = 200;
-const LONGEST_TEXT = 20_000;
+// The forms keep within these, so that a save is never refused.
+export const LONGEST_NAME = 200;
+export const LONGEST_TEXT = 20_000;
 /** The most features in an item, options in a choice, or anything else in a list. */
-const LONGEST_LIST = 200;
-const HIGHEST_LEVEL = 20;
-const HIGHEST_SCORE = 30;
-const BIGGEST_NUMBER = 999;
+export const LONGEST_LIST = 200;
+export const HIGHEST_LEVEL = 20;
+export const HIGHEST_SCORE = 30;
+export const BIGGEST_NUMBER = 999;
 
 /** The prefix means a file can never pass its content off as built in. */
 const HOMEBREW_ID = /^hb-[A-Za-z0-9-]+$/;
@@ -58,6 +59,23 @@ const CHOICE_KINDS: Choice['kind'][] = [
 export const isHomebrewId = (id: string): boolean => HOMEBREW_ID.test(id);
 
 export const newHomebrewId = (): string => `hb-${crypto.randomUUID()}`;
+
+/** For anything inside an item. Made once, so that a new name never loses what characters have picked. */
+export const newInnerId = (): string => crypto.randomUUID();
+
+const CHOICE_NOUNS: Record<Choice['kind'], string> = {
+  abilityBoost: 'ability scores',
+  skill: 'skills',
+  equipment: 'starting equipment',
+  tool: 'tool',
+  language: 'languages',
+  expertise: 'expertise',
+  subclass: 'subclass',
+  plain: 'choice',
+};
+
+/** What a choice that comes with an item is called, such as "Soldier ability scores". */
+export const usualLabel = (itemName: string, kind: Choice['kind']): string => `${itemName} ${CHOICE_NOUNS[kind]}`;
 
 function wrap(kind: HomebrewKind, id: string, item: ContentItem): Homebrew {
   const now = new Date().toISOString();
@@ -87,6 +105,8 @@ export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
     // "(copy)" alone is not a name.
     name: item.name.trim() ? item.name.slice(0, LONGEST_NAME - suffix.length) + suffix : item.name,
   };
+  // Left blank, a label follows the copy's own name.
+  for (const c of copy.choices) if (c.label === usualLabel(item.name, c.kind)) c.label = '';
   if (kind === 'class') copy.subclassesFrom ??= item.id;
   return wrap(kind, id, copy);
 }

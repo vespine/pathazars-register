@@ -565,9 +565,17 @@ describe('building blocks', () => {
       [{ proficiencyBonus: true }, 3],
       [{ ability: 'cha', min: 1 }, 1],
       [{ perLevel: 5 }, 25],
-      [-1, 0],
     ])('works out the maximum %j', (max, expected) => {
       expect(tracker(used(99), track({ max }))).toEqual({ key: KEY, max: expected, used: expected });
+    });
+
+    it.each<Tracker['max']>([0, -1, { byLevel: {} }, { byLevel: { 6: 2 } }])('has no uses to show for a maximum of %j', (max) => {
+      expect(tracker(used(2), track({ max }))).toBeUndefined();
+      expect(rest(used(2), 'long', track({ max })).trackersUsed[KEY]).toBe(2);
+    });
+
+    it('shows a counter that can only be 0', () => {
+      expect(tracker(turnip(), track({ mode: 'counter', max: 0 }))).toEqual({ key: KEY, max: 0, used: 0 });
     });
 
     it('keeps the uses spent while the maximum cannot be worked out', () => {
