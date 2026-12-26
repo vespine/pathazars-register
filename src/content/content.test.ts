@@ -148,13 +148,33 @@ describe('Barbarian', () => {
   });
 
   test('has level 3 and 4 choices', () => {
-    expect(choice(barbarian, 'subclass')).toMatchObject({ kind: 'subclass', count: { 3: 1 }, options: [] });
+    expect(choice(barbarian, 'subclass')).toMatchObject({ kind: 'subclass', count: { 1: 1 }, options: [] });
     const primal = choice(barbarian, 'primal-knowledge');
-    expect(primal).toMatchObject({ kind: 'skill', count: { 3: 1 } });
+    expect(primal).toMatchObject({ kind: 'skill', count: { 1: 1 } });
     expect(primal.options.map((o) => o.id)).toEqual(BARBARIAN_SKILLS);
     const asi = choice(barbarian, 'ability-score-improvement');
-    expect(asi).toMatchObject({ kind: 'abilityBoost', count: { 4: 2 }, maxEach: 2 });
+    expect(asi).toMatchObject({ kind: 'abilityBoost', count: { 1: 2 }, maxEach: 2 });
     expect(asi.options.map((o) => o.id)).toEqual(['str', 'dex', 'con', 'int', 'wis', 'cha']);
+  });
+
+  test('offers each choice from the right level', () => {
+    const offered = (level: number) =>
+      derive({ ...newCharacter(), classId: 'barbarian', level }, library).choices
+        .filter((a) => a.key.startsWith('barbarian:'))
+        .map((a) => [a.key.slice('barbarian:'.length), a.count]);
+    const first = [['skills', 2], ['equipment', 1], ['weapon-mastery', 2]];
+    const third = [...first, ['subclass', 1], ['primal-knowledge', 1]];
+    const fourth = [['skills', 2], ['equipment', 1], ['weapon-mastery', 3], ...third.slice(3), ['ability-score-improvement', 2]];
+    expect([1, 2, 3, 4, 5].map(offered)).toEqual([first, first, third, fourth, fourth]);
+  });
+
+  test('a copy with the subclass feature moved to level 1 offers it at level 1', () => {
+    const copy = copyOf('class', barbarian);
+    copy.item.features.find((f) => f.id === 'barbarian-subclass')!.level = 1;
+    const sheet = derive({ ...newCharacter(), classId: copy.id }, buildLibrary([copy]));
+    expect(sheet.choices.find((a) => a.choice.kind === 'subclass')).toMatchObject({
+      count: 1, choice: { options: [{ id: 'berserker' }] },
+    });
   });
 
   test('Berserker gains Frenzy at level 3', () => {

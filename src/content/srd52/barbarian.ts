@@ -26,6 +26,7 @@ const equipmentChoice: Choice = {
   ],
 };
 
+// A feature's own level hides its choices until then, so their counts start at 1.
 export const barbarian: ClassDef = {
   id: 'barbarian',
   name: 'Barbarian',
@@ -105,7 +106,7 @@ export const barbarian: ClassDef = {
       level: 3,
       text: 'You gain a Barbarian subclass of your choice. The Path of the Berserker subclass is detailed after this class’s description. A subclass is a specialization that grants you features at certain Barbarian levels. For the rest of your career, you gain each of your subclass’s features that are of your Barbarian level or lower.',
       choices: [
-        { id: 'subclass', label: 'Barbarian subclass', count: { 3: 1 }, kind: 'subclass', options: [] },
+        { id: 'subclass', label: 'Barbarian subclass', count: { 1: 1 }, kind: 'subclass', options: [] },
       ],
     },
     {
@@ -120,7 +121,7 @@ export const barbarian: ClassDef = {
         {
           id: 'primal-knowledge',
           label: 'Primal Knowledge skill',
-          count: { 3: 1 },
+          count: { 1: 1 },
           kind: 'skill',
           options: barbarianSkills,
         },
@@ -138,7 +139,7 @@ export const barbarian: ClassDef = {
         {
           id: 'ability-score-improvement',
           label: 'Ability Score Improvement',
-          count: { 4: 2 },
+          count: { 1: 2 },
           maxEach: 2,
           kind: 'abilityBoost',
           options: [
