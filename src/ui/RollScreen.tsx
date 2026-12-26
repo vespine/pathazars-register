@@ -61,8 +61,8 @@ export function RollScreen() {
       {message.text}
     </p>
   );
-  /** Says what the file lacks, if anything. */
-  const say = (lacking: string | null) => setMessage(lacking === null ? null : { kind: 'problem', text: lacking });
+  /** Says what is wrong with the file, if anything. */
+  const say = (warning: string | null) => setMessage(warning === null ? null : { kind: 'problem', text: warning });
 
   if (roll === 'loading') return null;
   if (roll === 'failed') {
@@ -115,14 +115,16 @@ export function RollScreen() {
   // now, a copy of what is on screen is far better than none.
   const postAll = async () => {
     setMessage(null);
-    const all = await refresh().catch(() => characters);
-    if (all.length + heldHomebrew().items.length > 0) say(postEverything(all));
+    const latest = await refresh().catch(() => null);
+    const all = latest ?? characters;
+    if (all.length + heldHomebrew().items.length > 0) say(postEverything(all, latest !== null).warning);
   };
   const postOne = async (listed: Character) => {
     setMessage(null);
-    const c = (await refresh().catch(() => characters)).find(({ id }) => id === listed.id);
+    const latest = await refresh().catch(() => null);
+    const c = (latest ?? characters).find(({ id }) => id === listed.id);
     if (!c) return sayGone(listed);
-    say(postCharacter(c));
+    say(postCharacter(c, latest !== null));
   };
 
   const copy = async (listed: Character) => {

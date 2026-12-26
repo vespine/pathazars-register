@@ -4,7 +4,7 @@ import { copyOf, newHomebrew, type Homebrew } from '../homebrew/model';
 import { neededBy } from '../homebrew/uses';
 import { derive } from '../rules/derive';
 import type { ClassDef, Species, Subclass } from '../rules/types';
-import { makeBackup, mergeImport, readBackup, type Contents } from './backup';
+import { findClashes, makeBackup, mergeImport, readBackup, type Contents } from './backup';
 import { newCharacter, type Character } from './model';
 
 const NOT_A_BACKUP = "This isn't a Pathazar backup file. Nothing was changed.";
@@ -110,9 +110,9 @@ describe('makeBackup', () => {
   });
 
   it.each([
-    [turnipfolk(), 'turnipfolk'],
-    [turnipfolk({ name: ' ' }), 'species'],
-  ])('names a homebrew item posted alone', (h, slug) => {
+    ['by its name', turnipfolk(), 'turnipfolk'],
+    ['by its kind if it has no name', turnipfolk({ name: ' ' }), 'species'],
+  ])('names a homebrew item posted alone %s', (_, h, slug) => {
     expect(makeBackup(brew(h), NOW, 'one').filename).toBe(`${slug}-2026-12-26.pathazar.json`);
   });
 
@@ -203,9 +203,9 @@ describe('readBackup', () => {
     expect(readBackup(text).ok).toBe(false);
   });
 
-  it('refuses text over 5,000,000 characters before reading it', () => {
-    expect(readBackup('x'.repeat(5_000_001))).toEqual(refused(TOO_BIG));
-    expect(readBackup('x'.repeat(5_000_000))).toEqual(refused(NOT_A_BACKUP));
+  it('refuses text over 50,000,000 characters before reading it', () => {
+    expect(readBackup('x'.repeat(50_000_001))).toEqual(refused(TOO_BIG));
+    expect(readBackup('x'.repeat(50_000_000))).toEqual(refused(NOT_A_BACKUP));
   });
 
   it('keeps HTML in a name as plain text', () => {
@@ -273,6 +273,21 @@ describe('mergeImport', () => {
     const before = structuredClone({ existing, incoming, reserved });
     mergeImport(existing, incoming, 'keepBoth', reserved);
     expect({ existing, incoming, reserved }).toEqual(before);
+  });
+});
+
+describe('findClashes', () => {
+  it('is any character already here, and homebrew that differs by more than its dates', () => {
+    const [mine, other] = [named('Mine', 'a'), named('Other', 'b')];
+    const [folk, toll] = [turnipfolk(), tollKeeper()];
+    const changed = turnipfolk({ speed: 25 });
+    const redated = { ...toll, updatedAt: '2020-01-01T00:00:00.000Z' };
+    expect(
+      findClashes(
+        { characters: [mine], homebrew: [folk, toll] },
+        { characters: [mine, other], homebrew: [changed, redated, collector()] },
+      ),
+    ).toEqual({ characters: [{ here: mine, inFile: mine }], homebrew: [{ here: folk, inFile: changed }] });
   });
 });
 

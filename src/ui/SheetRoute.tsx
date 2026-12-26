@@ -79,7 +79,7 @@ function OpenCharacter(p: {
   const [character, setCharacter] = useState(p.opened);
   const [start] = useState<SaveStatus>(() => (hasFailed(id) ? 'failed' : unsaved(id) ? 'saving' : 'saved'));
   const { flush, settled, isLatest } = useAutosave(character, keep, start);
-  /** What a posted copy lacks. */
+  /** What is missing from a posted copy, or may be out of date. */
   const [lacking, setLacking] = useState<string | null>(null);
   const open = useRef(true);
   useLayoutEffect(() => {

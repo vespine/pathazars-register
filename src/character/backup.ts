@@ -15,7 +15,8 @@ export interface BackupFile extends Contents {
   exportedAt: string;
 }
 
-const LONGEST_FILE = 5_000_000;
+/** Far more than anyone could write, so that every backup made here also loads. */
+const LONGEST_FILE = 50_000_000;
 const LONGEST_SLUG = 40;
 
 const NOT_A_BACKUP = "This isn't a Pathazar backup file. Nothing was changed.";
@@ -122,6 +123,26 @@ const essence = ({ kind, item }: Homebrew): string =>
 /** Whether two homebrew items differ at most in their dates. */
 export const sameHomebrew = (a: Homebrew, b: Homebrew): boolean => essence(a) === essence(b);
 
+/** A record here, and the one in the file that would write over it. */
+export interface Clash<T> {
+  here: T;
+  inFile: T;
+}
+
+function clashesOf<T extends { id: string }>(existing: T[], incoming: T[], same: (a: T, b: T) => boolean): Clash<T>[] {
+  const byId = new Map(existing.map((record) => [record.id, record]));
+  return incoming.flatMap((inFile) => {
+    const here = byId.get(inFile.id);
+    return here && !same(here, inFile) ? [{ here, inFile }] : [];
+  });
+}
+
+/** What he must be asked about: any character already here, and homebrew that is here but differs. */
+export const findClashes = (existing: Contents, incoming: Contents) => ({
+  characters: clashesOf(existing.characters, incoming.characters, () => false),
+  homebrew: clashesOf(existing.homebrew, incoming.homebrew, sameHomebrew),
+});
+
 /** Puts new ids in place of old ones. */
 type Moved = ReadonlyMap<string, string>;
 
@@ -163,20 +184,17 @@ function moveItem(h: Homebrew, id: string, moved: Moved): Homebrew {
 function mergeHomebrew(
   existing: Homebrew[],
   incoming: Homebrew[],
+  clashing: Set<Homebrew>,
   onClash: 'replace' | 'keepBoth',
   reserved: Set<string>,
   freshId: () => string,
 ): { homebrew: Homebrew[]; moved: Moved } {
-  const here = new Map(existing.map((h) => [h.id, h]));
-  const isHere = (h: Homebrew) => {
-    const mine = here.get(h.id);
-    return mine !== undefined && sameHomebrew(mine, h);
-  };
+  const here = new Set(existing.map((h) => h.id));
   const moved = new Map<string, string>();
   const firsts = new Map<string, Homebrew>();
   const entries = incoming.map((h) => {
     if (!firsts.has(h.id)) firsts.set(h.id, h);
-    return { h, id: h.id, same: isHere(h) };
+    return { h, id: h.id, same: here.has(h.id) && !clashing.has(h) };
   });
   type Entry = (typeof entries)[number];
   const move = (entry: Entry) => {
@@ -192,8 +210,8 @@ function mergeHomebrew(
     const repeated = firsts.get(h.id) !== h;
     if (reserved.has(h.id)) move(entry);
     else if (same && !replaced.has(h.id)) continue;
-    else if (repeated || (here.has(h.id) && onClash === 'keepBoth')) move(entry);
-    else if (here.has(h.id)) replaced.add(h.id);
+    else if (repeated || (clashing.has(h) && onClash === 'keepBoth')) move(entry);
+    else if (clashing.has(h)) replaced.add(h.id);
   }
 
   // An item whose class has moved must follow it, but the one here belongs to the class here, so this
@@ -226,7 +244,9 @@ export function mergeImport(
   onClash: 'replace' | 'keepBoth',
   reservedIds: string[],
 ): Contents {
-  const stored = new Set(existing.characters.map((c) => c.id));
+  const clashes = findClashes(existing, incoming);
+  const clashingCharacters = new Set(clashes.characters.map((c) => c.inFile));
+  const clashingHomebrew = new Set(clashes.homebrew.map((c) => c.inFile));
   const reserved = new Set(reservedIds);
   const everything = [existing.characters, existing.homebrew, incoming.characters, incoming.homebrew];
   const taken = new Set([...reserved, ...everything.flatMap((records) => records.map(({ id }) => id))]);
@@ -239,12 +259,12 @@ export function mergeImport(
     return id;
   };
 
-  const { homebrew, moved } = mergeHomebrew(existing.homebrew, incoming.homebrew, onClash, reserved, () =>
-    fresh(newHomebrewId),
+  const { homebrew, moved } = mergeHomebrew(
+    existing.homebrew, incoming.homebrew, clashingHomebrew, onClash, reserved, () => fresh(newHomebrewId),
   );
   const characters = incoming.characters.map((c) => {
     const needsNewId =
-      reserved.has(c.id) || seen.has(c.id) || (onClash === 'keepBoth' && stored.has(c.id));
+      reserved.has(c.id) || seen.has(c.id) || (onClash === 'keepBoth' && clashingCharacters.has(c));
     seen.add(c.id);
     return { ...repoint(c, moved), id: needsNewId ? fresh(() => crypto.randomUUID()) : c.id };
   });

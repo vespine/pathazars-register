@@ -10,7 +10,7 @@ let stored: Homebrew[] = [];
 /** The characters could be read, but no homebrew ever has been. If neither could, the screen says that instead. */
 let unopened = false;
 let everRead = false;
-/** The last read that got the characters did not get the homebrew. */
+/** The last read did not get the homebrew. */
 let failed = false;
 /** Ids in `stored` that the database has since lost, so that this window has the only copies. */
 let lost = new Set<string>();
@@ -57,6 +57,13 @@ export function takeIn(loaded: Loaded): void {
   failed = loaded.homebrewFailed;
   unopened = !everRead;
   homebrewKeeper.deletedElsewhere(loaded.goneHomebrew);
+  tell();
+}
+
+/** Not even the characters could be read, which the screen says instead. */
+export function readFailed(): void {
+  unopened = false;
+  failed = true;
   tell();
 }
 

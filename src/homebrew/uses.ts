@@ -27,6 +27,14 @@ export function neededBy(cs: Character[], all: Homebrew[]): Homebrew[] {
   return all.filter((h) => needed.has(h));
 }
 
-/** Whether the character uses homebrew that is not among these. */
+/** Whether this is a subclass of a homebrew class that is not among these. */
+export const lacksClass = (homebrew: Homebrew[], h: Homebrew): boolean =>
+  h.kind === 'subclass' && isHomebrewId(h.item.classId) && !homebrew.some(({ id }) => id === h.item.classId);
+
+/** Whether the character uses homebrew that is not among these, or a subclass whose class is not. */
 export const missingFrom = (homebrew: Homebrew[], c: Character): boolean =>
-  usedBy(c).some((id) => id !== null && isHomebrewId(id) && !homebrew.some((h) => h.id === id));
+  usedBy(c).some((id) => {
+    if (id === null || !isHomebrewId(id)) return false;
+    const item = homebrew.find((h) => h.id === id);
+    return !item || lacksClass(homebrew, item);
+  });

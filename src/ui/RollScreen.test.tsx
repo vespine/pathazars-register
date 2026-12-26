@@ -10,7 +10,7 @@ import * as db from '../storage/db';
 import { App } from './App';
 import * as download from './download';
 import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
-import { postHomebrew } from './postCopy';
+import { postEverything, postHomebrew } from './postCopy';
 import { keep, loadLatest, reset, strike, unsaved } from './unsaved';
 
 beforeEach(async () => {
@@ -592,10 +592,14 @@ test('one homebrew item can be posted alone, and a subclass brings its class', a
   const collector = brewed('subclass', 'Collector', { classId: toll.id });
   await db.saveAll({ characters: [named('Thora')], homebrew: [toll, collector, brewed('species', 'Turnipfolk')] });
   await loadLatest();
-  postHomebrew(toll);
+  expect(postHomebrew(toll)).toBeNull();
   expect(await sentFile(sent)).toMatchObject({ filename: expect.stringMatching(/^toll-keeper-/), characters: [], homebrew: ['Toll Keeper'] });
-  postHomebrew(collector);
+  expect(postHomebrew(collector)).toBeNull();
   expect(await sentFile(sent)).toMatchObject({ filename: expect.stringMatching(/^collector-/), homebrew: ['Collector', 'Toll Keeper'] });
+  await homebrewKeeper.strike(toll.id);
+  expect(postHomebrew(collector)).toBe(
+    "Collector belongs to a homebrew class that is not in the file you just posted, because it couldn't be read or has been deleted.",
+  );
 });
 
 test('a backup says so when homebrew could not be read', async () => {
@@ -628,7 +632,7 @@ test('homebrew read earlier still goes in the file when it cannot be read now', 
   breakHomebrew();
   await fireEvent.click(button(POST_ALL));
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "Your homebrew couldn't be read just now. The file you just posted has only what was read before, so some may be missing or out of date.",
+    "Your homebrew couldn't be read just now. The file you just posted has only what was last read, so some may be missing or out of date.",
   );
   expect(await sentFile(sent)).toMatchObject({ homebrew: ['Turnipfolk'] });
 });
@@ -757,4 +761,53 @@ test('a file with homebrew is refused while the homebrew here cannot be read, as
   await loaded('1 character loaded.');
   broken.mockRestore();
   expect(await storedHomebrew()).toEqual([folk]);
+});
+
+const lastRead = (what: string, has: string) =>
+  `Your ${what} couldn't be read just now. The file you just posted has ${has}.`;
+
+test('a copy posted when the database cannot be read says it may be out of date', async () => {
+  const sent = sending();
+  const folk = brewed('species', 'Turnipfolk');
+  await db.saveHomebrew(folk);
+  await openRoll({ ...named('Thora'), speciesId: folk.id });
+  const broken = vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  await fireEvent.click(button(POST_ALL));
+  expect(await sentFile(sent)).toMatchObject({ characters: ['Thora'], homebrew: ['Turnipfolk'] });
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    lastRead('characters and homebrew', 'only what was last read, so some may be missing or out of date'),
+  );
+  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await sentFile(sent);
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    lastRead('characters', 'Thora as last read, so it may be out of date'),
+  );
+  broken.mockRestore();
+  await fireEvent.click(button(POST_ALL));
+  await sentFile(sent);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a character posted with homebrew that was only read earlier says so', async () => {
+  const sent = sending();
+  const folk = brewed('species', 'Turnipfolk');
+  await db.saveHomebrew(folk);
+  await openRoll({ ...named('Thora'), speciesId: folk.id });
+  breakHomebrew();
+  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  expect(await sentFile(sent)).toMatchObject({ homebrew: ['Turnipfolk'] });
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    lastRead('homebrew', 'it as last read, so it may be out of date'),
+  );
+});
+
+test('a copy of everything is complete only if all of it was read just now', async () => {
+  sending();
+  await db.saveHomebrew(brewed('species', 'Turnipfolk'));
+  await loadLatest();
+  expect(postEverything([], true)).toEqual({ complete: true, warning: null });
+  expect(postEverything([], false).complete).toBe(false);
+  breakHomebrew();
+  await loadLatest();
+  expect(postEverything([], true).complete).toBe(false);
 });

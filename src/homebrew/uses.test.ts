@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import type { ClassDef, Subclass } from '../rules/types';
 import { copyOf, newHomebrew, type Homebrew } from './model';
-import { missingFrom, neededBy, usersOf, withClasses } from './uses';
+import { lacksClass, missingFrom, neededBy, usersOf, withClasses } from './uses';
 
 const classOf = (change: Partial<ClassDef> = {}): Homebrew => {
   const h = newHomebrew('class');
@@ -60,10 +60,21 @@ test('a subclass on its own brings its class after it', () => {
   expect(withClasses([species], all)).toEqual([species]);
 });
 
+test("a picked subclass whose own homebrew class is missing is noticed", () => {
+  const c = character({ classId: copy.id, choices: { [`${copy.id}:path`]: [collector.id] } });
+  expect(missingFrom([copy, collector, tollKeeper], c)).toBe(false);
+  expect(missingFrom([copy, collector], c)).toBe(true);
+  // One it has not picked doesn't matter.
+  expect(missingFrom([copy, collector], character({ classId: copy.id }))).toBe(false);
+  expect(lacksClass([], subclassOf(''))).toBe(false);
+  expect(lacksClass([], subclassOf('barbarian'))).toBe(false);
+});
+
 test('missing homebrew is noticed, whichever part it is', () => {
-  const c = character({ speciesId: species.id, classId: 'barbarian', choices: { 'barbarian:subclass': [collector.id] } });
-  expect(missingFrom([species, collector], c)).toBe(false);
+  const sub = subclassOf('barbarian');
+  const c = character({ speciesId: species.id, classId: 'barbarian', choices: { 'barbarian:subclass': [sub.id] } });
+  expect(missingFrom([species, sub], c)).toBe(false);
   expect(missingFrom([species], c)).toBe(true);
-  expect(missingFrom([collector], c)).toBe(true);
+  expect(missingFrom([sub], c)).toBe(true);
   expect(missingFrom([], character({ speciesId: 'dwarf', choices: { 'dwarf:skill': ['athletics'] } }))).toBe(false);
 });

@@ -570,3 +570,14 @@ test('when nothing at all can be loaded, only that is said', async () => {
   await screen.findByRole('button', { name: 'Try again' });
   expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
 });
+
+test('the homebrew notice goes when the characters cannot be loaded either', async () => {
+  const broken = breakHomebrew();
+  await openTurnip();
+  expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  location.hash = '#/';
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
+  broken.mockRestore();
+});

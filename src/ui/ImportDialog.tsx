@@ -1,7 +1,7 @@
 // Loading a backup file: the button, and the question asked when some of it is already here.
 
 import { useRef, useState } from 'preact/hooks';
-import { mergeImport, readBackup, sameHomebrew, type Contents } from '../character/backup';
+import { findClashes, mergeImport, readBackup, sameHomebrew, type Contents } from '../character/backup';
 import { saveAll } from '../storage/db';
 import { Dialog } from './Dialog';
 import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
@@ -11,7 +11,7 @@ import { forget, loadLatest } from './unsaved';
 
 type OnClash = 'replace' | 'keepBoth';
 
-/** Something that is both here and in the file, and not known to be the same. */
+/** One line of the question. */
 interface Pair {
   kind: string;
   name: string;
@@ -19,7 +19,7 @@ interface Pair {
   inFile: { updatedAt: string };
 }
 
-interface Clash {
+interface Question {
   incoming: Contents;
   pairs: Pair[];
 }
@@ -37,17 +37,13 @@ async function lookHere(incoming: Contents): Promise<{ here: Contents; reserved:
   return { here: { characters, homebrew }, reserved: [...unreadable, ...unreadableHomebrew].map((u) => u.id) };
 }
 
+/** The clashes, as the question lists them. */
 function pairsOf(here: Contents, incoming: Contents): Pair[] {
-  const characters = incoming.characters.flatMap((inFile) => {
-    const match = here.characters.find((c) => c.id === inFile.id);
-    return match ? [{ kind: 'Character', name: displayName(match), here: match, inFile }] : [];
-  });
-  const homebrew = incoming.homebrew.flatMap((inFile) => {
-    const match = here.homebrew.find((h) => h.id === inFile.id);
-    if (!match || sameHomebrew(match, inFile)) return [];
-    return [{ kind: KIND_NAMES[match.kind], name: homebrewName(match), here: match, inFile }];
-  });
-  return [...characters, ...homebrew];
+  const { characters, homebrew } = findClashes(here, incoming);
+  return [
+    ...characters.map((c) => ({ ...c, kind: 'Character', name: displayName(c.here) })),
+    ...homebrew.map((c) => ({ ...c, kind: KIND_NAMES[c.here.kind], name: homebrewName(c.here) })),
+  ];
 }
 
 /** What to save. Homebrew that is the same here is left out, unless it is only here in memory. */
@@ -73,7 +69,7 @@ function inWords({ characters, homebrew }: Contents): string {
 
 export function RestoreButton(p: { onMessage(m: Message | null): void; reload(): Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
-  const [clash, setClash] = useState<Clash | null>(null);
+  const [clash, setClash] = useState<Question | null>(null);
   const problem = (text: string) => p.onMessage({ kind: 'problem', text });
   const failed = (error: unknown) => problem(error instanceof Unsafe ? UNSAFE : NOT_LOADED);
 
