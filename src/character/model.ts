@@ -78,7 +78,7 @@ export function duplicate(c: Character): Character {
   };
 }
 
-const isScore = (n: unknown): n is number =>
+export const isScore = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 20;
 
 /** A score as typed: a whole number from 1 to 20, else null. */

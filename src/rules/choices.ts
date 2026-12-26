@@ -13,8 +13,9 @@ export interface ActiveChoice {
   unavailable: string[];
 }
 
+/** In level order; features of one level keep the order they are listed in. */
 export const activeFeatures = (item: ContentItem, level: number): Feature[] =>
-  item.features.filter((f) => f.level <= level);
+  item.features.filter((f) => f.level <= level).sort((a, b) => a.level - b.level);
 
 interface Slot {
   key: string;

@@ -1,7 +1,7 @@
 // The saved character plus the content gives everything the sheet shows.
 // A number is null when something it needs is missing.
 
-import type { Character } from '../character/model';
+import { isScore, type Character } from '../character/model';
 import { activeFeatures, resolve, type ActiveChoice } from './choices';
 import {
   valueAt,
@@ -63,9 +63,6 @@ type BonusTarget = Extract<Effect, { kind: 'bonus' }>['target'];
 
 const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), max);
 const plus = (mod: number | null, bonus: number) => (mod === null ? null : mod + bonus);
-
-const isScore = (n: number | null): n is number =>
-  n !== null && Number.isInteger(n) && n >= 1 && n <= MAX_SCORE;
 
 /** The chosen options of one kind of choice, in order. */
 const picksOfKind = (choices: ActiveChoice[], kind: ActiveChoice['choice']['kind']) =>

@@ -63,6 +63,44 @@ describe('numbers', () => {
     expect(sheetOf(hero({ armorId: 'no-such-armour' })).ac).toBe(15);
   });
 
+  it('replaces the unarmoured armour class with worn armour, even when lower', () => {
+    const c = hero({ armorId: 'hide' });
+    c.baseScores.dex = 20;
+    expect(sheetOf(c).ac).toBe(14);
+  });
+
+  it('ignores Dexterity, penalties included, in heavy armour', () => {
+    const plate: Library = {
+      ...library,
+      armor: [{ id: 'plate', name: 'Plate', category: 'heavy', base: 18, maxDex: 0, stealthDisadvantage: true }],
+    };
+    for (const dex of [6, 18]) {
+      const c = hero({ armorId: 'plate' });
+      c.baseScores.dex = dex;
+      expect(sheetOf(c, plate).ac).toBe(18);
+    }
+  });
+
+  it('adds armour class, initiative and hit point bonuses', () => {
+    const [dwarf] = library.species;
+    const boons: Library = {
+      ...library,
+      species: [{
+        ...dwarf!,
+        features: [{
+          id: 'boons', name: 'Boons', level: 1, text: '',
+          effects: [
+            { kind: 'bonus', target: 'ac', value: 1 },
+            { kind: 'bonus', target: 'initiative', value: 4 },
+            { kind: 'bonus', target: 'hpMax', value: 7 },
+          ],
+        }],
+      }],
+    };
+    const s = sheetOf(hero({ speciesId: 'dwarf' }), boons);
+    expect([s.ac, s.initiative, s.hpMax]).toEqual([16, 6, 62]);
+  });
+
   it('uses the best armour class it can when CON is blank', () => {
     const c = hero();
     c.baseScores.con = null;
@@ -208,6 +246,16 @@ describe('choices', () => {
     expect(sheetOf(c).holes).toEqual([]);
   });
 
+  it('caps a boost that would pass 20', () => {
+    const c = hero({
+      level: 1,
+      backgroundId: 'soldier',
+      choices: { 'soldier:ability-scores': ['str', 'str'] },
+    });
+    c.baseScores.str = 19;
+    expect(sheetOf(c).abilities.str.score).toBe(20);
+  });
+
   it('adds equipment, tools, languages and proficiencies', () => {
     const s = sheetOf(complete());
     expect(s.equipment).toEqual(['Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP', '50 GP']);
@@ -241,6 +289,28 @@ describe('choices', () => {
     });
     expect(sheetOf(c, renamed).abilities.str.score).toBe(17);
     expect(sheetOf(c, renamed).proficiencies.tools).toEqual(['Gaming Set (Dice)']);
+  });
+
+  it('takes features and their picks in level order, however the class lists them', () => {
+    const [barbarian] = library.classes;
+    const reversed: Library = {
+      ...library,
+      classes: [{ ...barbarian!, features: [...barbarian!.features].reverse() }],
+    };
+    // A level 1 choice given to Weapon Mastery competes with level 3 Primal Knowledge.
+    reversed.classes[0]!.features = reversed.classes[0]!.features.map((f) =>
+      f.id === 'weapon-mastery'
+        ? { ...f, choices: [{ ...f.choices![0]!, kind: 'skill', options: [{ id: 'nature', name: 'Nature' }] }] }
+        : f,
+    );
+    const c = hero({
+      choices: { 'barbarian:weapon-mastery': ['nature'], 'barbarian:primal-knowledge': ['nature'] },
+    });
+    const s = sheetOf(c, reversed);
+    expect(s.choices.find((a) => a.key === 'barbarian:weapon-mastery')?.chosen).toEqual(['nature']);
+    expect(s.choices.find((a) => a.key === 'barbarian:primal-knowledge')?.chosen).toEqual([]);
+    const levels = s.features.map((f) => f.feature.level);
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
   });
 
   it('hides choices when level or class changes, and restores them', () => {
