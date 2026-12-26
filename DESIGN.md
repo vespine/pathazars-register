@@ -1,0 +1,359 @@
+# Pathazar's Register of Adventurers: Design
+
+A smart, 5e compatible character sheet.
+
+Status: draft for the owner's approval. Plan from this document; do not start building until the plan is agreed.
+
+Items marked **[proposed]** were filled in while writing this up and have not been discussed with the owner. Raise any that look wrong.
+
+## 1. What this is and why
+
+A fifth edition character sheet that fills itself in as you make choices. Pick a species, class and level, and half the work is done. The app then prompts for whatever is still missing.
+
+The second half of the idea is homebrew: if you want a class that doesn't exist, there is a form for it, and it then works like any built-in class.
+
+The idea came from the owner's son, who will be the main user, on a Samsung tablet. He looked at D&D Beyond and felt it was like picking from pregenerated characters. **The app must feel like creating your own character, not choosing from a pool.** Use that to settle close calls.
+
+### What already exists
+
+- **D&D Beyond** has premade characters and a build-your-own mode. Users report that homebrew stops at subclasses, with no whole new classes. Not tested first-hand.
+- **Borealis Builder** (Android, free, open source, offline) builds characters to level 20 and imports content files. Its store listing doesn't mention a simple form for inventing a class. Not tested first-hand.
+- **Character Sheet** (seen on the Apple App Store) is built around homebrew, including custom classes. Android availability was not checked.
+
+The gap to fill: a friendly sheet with an equally friendly homebrew class form.
+
+## 2. Goals, non-goals and failure conditions
+
+### Goals for version 1
+
+1. A live sheet that updates with every choice, made in any order.
+2. A "still to choose" list showing what is missing.
+3. The free 5.5e content built in, levels 1-20.
+4. Automatic maths, with a manual override on anything calculated.
+5. A form for homebrew classes, subclasses, species and backgrounds.
+6. Installs on a Samsung tablet and works offline, away from home.
+7. Export and import, for backup.
+
+### After 5.5e works
+
+8. 2014 rules as a selectable edition. 5.5e stays the default.
+
+### Not in version 1
+
+- Accounts, logins, cloud sync or sharing between users
+- A server or database
+- An APK or app store release
+- Automating unusual homebrew powers (see section 6)
+- Multiclassing **[proposed]**
+- Dice roller, combat tracker, monsters or Dungeon Master tools **[proposed]**
+
+### It has failed if
+
+- It feels like choosing from a list of finished characters.
+- It forces a fixed order, or blocks you until a step is complete.
+- Homebrew content looks or behaves like a second-class option.
+- He loses his characters.
+- Text from the purchased books ends up in the public repo or site.
+
+## 3. How it behaves
+
+### The live sheet
+
+- The sheet is the main screen, not the result of a wizard.
+- Species, class, background, level and ability scores can be set or changed at any time.
+- Everything that can be worked out is filled in immediately.
+- Changing a choice removes what depended on it. Warn before discarding anything typed by hand. **[proposed]**
+- Lowering the level hides higher-level choices but keeps them in case it goes back up. **[proposed]**
+
+Rough layout, to be refined with the owner:
+
+```text
++------------------------------------------------------------+
+| Name: ____________   Level [ 3 ]        Edition: 5.5e      |
+| Species [ Dwarf ]  Class [ Barbarian ]  Background [ ? ]   |
++----------------------+-------------------------------------+
+| STR 16 (+3)          | STILL TO CHOOSE (3)                 |
+| DEX 14 (+2)          |  > Background                       |
+| CON 16 (+3)          |  > 1 more skill                     |
+| ...                  |  > Subclass                         |
++----------------------+-------------------------------------+
+| AC 15   HP 35   Prof +2                                    |
++------------------------------------------------------------+
+| FEATURES                                                   |
+|  Rage                 uses [ ] [ ] [ ]                     |
+|  Unarmored Defense    (included in AC)                     |
++------------------------------------------------------------+
+```
+
+### Still to choose
+
+- Lists each outstanding choice: skills, spells, ability scores, subclass, feats, equipment and so on.
+- Tapping an item opens that choice.
+- It is a reminder, never a gate. An unfinished character can still be saved and used.
+
+### Automatic maths and overrides
+
+- Calculates ability modifiers, proficiency bonus, saves, skills, hit points, AC, initiative, spell save DC, spell attack bonus and spell slots.
+- Any calculated number can be overridden. An overridden value is visibly marked, shows the calculated value, and can be reset.
+
+### Tracking during play
+
+- Limited-use abilities get tick boxes, with the rest that restores them noted.
+- Current hit points and used spell slots can be tracked. **[proposed]**
+
+### Multiple characters
+
+- Save, open, duplicate and delete characters. Confirm before deleting. **[proposed]**
+
+## 4. Rules editions
+
+- **Default: 5.5e**, the common nickname for the 2024 rules. The family owns the current Player's Handbook, Dungeon Master's Guide and Monster Manual.
+- **Selectable: 2014 rules**, built after 5.5e works.
+- Every piece of content carries an edition tag from day one, so 2014 can be added without a redesign.
+- Each character belongs to one edition. Content from different editions isn't mixed in version 1. **[proposed]**
+- Until 2014 exists, don't show a selector that does nothing.
+
+Differences the data model must allow for:
+
+| | 5.5e (2024) | 2014 |
+|---|---|---|
+| Ancestry | Species | Race, some with subraces |
+| Ability score boosts | From background | From race |
+| Subclass chosen at | Level 3 for every class | Level 1, 2 or 3, depending on class |
+
+## 5. Built-in content and licensing
+
+This is a practical reading, not legal advice.
+
+### The source
+
+Use only the System Reference Documents (SRDs), published by Wizards of the Coast under Creative Commons Attribution 4.0 (CC-BY-4.0):
+
+- **SRD 5.2.1** for 5.5e
+- **SRD 5.1** for 2014
+
+They may be used, adapted and published with attribution, and the licence cannot be revoked. This is a licence, not a "fair use" argument. Source: https://www.dndbeyond.com/srd
+
+### What 5.5e includes
+
+| | Free SRD: may bundle | Player's Handbook |
+|---|---|---|
+| Classes | All 12 | 12 |
+| Subclasses | 1 per class | 4 per class |
+| Species | 9 | 10 |
+| Backgrounds | 4 | 16 |
+
+These counts were written from general knowledge. **Check them, and all rules data, against the SRD itself.** If they disagree, the SRD wins.
+
+Also include the SRD's skills, feats, spells, weapons, armour and equipment, as far as the sheet needs them.
+
+### Rules for the public repo and site
+
+1. Bundle SRD content only. Do not fill gaps from memory, wikis, other apps or the purchased books.
+2. Don't use the D&D Beyond Basic Rules. They overlap with the SRD but aren't under this licence.
+3. Don't bundle non-SRD subclasses, book text, artwork or logos.
+4. Show the attribution statement in the app and README. Copy the exact wording from the legal page of each SRD used, and note that the content has been adapted.
+5. Don't put "D&D" or "Dungeons & Dragons" in the app's name. "5e compatible" is fine as a description. The name is **Pathazar's Register of Adventurers**.
+6. State that the app is independent and not endorsed by Wizards of the Coast.
+
+### Content from the books he owns
+
+Owning the books doesn't allow publishing their content. He can type it in through the homebrew forms for his own use. It then stays on the tablet and in his own export files.
+
+- User-entered content must never be uploaded by the app.
+- Export files must never be committed. Add their file pattern to `.gitignore`.
+
+## 6. Homebrew
+
+### Principle
+
+A class is mostly a table from level 1 to 20. The class form is that same table, blank. Built-in and homebrew classes use the **same data format and the same code**, and appear side by side in the pickers, with a small "homebrew" label.
+
+He can start blank, or **copy an existing class and tweak it**.
+
+### Class form
+
+- Name and description
+- Hit die
+- Saving throw proficiencies
+- Weapon and armour proficiencies
+- Skills: how many, and from which list
+- Features, each with a level
+- Spellcasting: none, or ability, slot progression and spell list
+- Custom trackers: a name, and how many uses at each level
+- Subclass level (3 by default in 5.5e)
+
+Only a name and hit die are needed to save. Everything else can be added later. **[proposed]**
+
+### Feature types
+
+| Type | Example | What the sheet does |
+|---|---|---|
+| Always on | Unarmored Defense | Applies it if it is a supported number effect, otherwise shows text |
+| Limited use | Rage | Shows tick boxes and the rest that restores them |
+| A choice | Fighting Style | Adds it to "still to choose" |
+| Text only | Anything unusual | Shows the description |
+
+### How clever it gets
+
+Start basic:
+
+- Simple number bonuses, such as "+2 AC at level 3", calculate themselves.
+- Limited-use abilities get tick boxes.
+- Anything stranger, such as "steals shadows to power spells", is text, plus a tracker if useful.
+
+Don't build a scripting language or a general rules engine. Built-in features that need a special formula can use a small fixed set of named effects. **[proposed]**
+
+### Other forms
+
+- **Subclass:** name, parent class, and features by level
+- **Species:** name, size, speed and traits
+- **Background:** name, ability score options, skills, tool, feat and equipment
+
+### Editing and deleting
+
+Editing homebrew updates the characters that use it. Warn before deleting something in use, and never break the character. **[proposed]**
+
+## 7. Platform, hosting and storage
+
+### Decided
+
+- **Device:** a Samsung (Android) tablet. Design for touch, in portrait and landscape.
+- **Form:** an installable web app (PWA), added from Chrome with "Install app" or "Add to Home screen".
+- **Offline:** fully usable after the first load.
+- **Hosting:** free static hosting over HTTPS. GitHub Pages is the first choice; Cloudflare Pages is the alternative.
+- **Data:** characters and homebrew are stored on the tablet only. No server, no login.
+
+### Protecting his data
+
+- Clearing Chrome's data would erase his characters. Say so plainly in the app.
+- Export everything, or one character, to a file. Import must restore it, including any homebrew the character uses.
+- Validate imported files and treat their contents as untrusted. Never render imported text as HTML.
+- Ask the browser for persistent storage. **[proposed]**
+- Remind him to export if there are changes since the last backup. **[proposed]**
+- Put a version number in saved data and exports, so later releases can migrate them. **[proposed]**
+- An app update must never wipe saved data.
+
+### Privacy
+
+- The free GitHub Pages plan needs a public repo, so include no names or personal details in code, sample data, commits or docs.
+- No analytics, tracking or third-party requests at runtime. **[proposed]**
+
+### Technology **[proposed]**
+
+TypeScript and Vite, with a light UI library if it helps, and IndexedDB for storage. Keep rules calculations separate from the screens so they can be tested alone. Keep SRD content in data files, not in code.
+
+## 8. Approaches considered
+
+| Approach | For | Against | Outcome |
+|---|---|---|---|
+| Web app on static HTTPS hosting | Works anywhere, offline, free, easy to update, no server to secure | Data is tied to the browser, so backups matter | **Recommended** |
+| Web app on the home Raspberry Pi | Already running other services | Only reachable at home; offline install needs HTTPS, which a plain `http://` page lacks | Rejected for now |
+| Android APK, installed directly | Feels like a normal app | Slower to update, more tooling | Possible later, by wrapping the web app |
+
+## 9. Name, characters and wording
+
+### Name
+
+- **Full title:** Pathazar's Register of Adventurers
+- **Tablet icon label:** Pathazar
+- **Icon idea:** a frog looking out of a hollow fence post **[proposed]**
+
+### The idea
+
+"Character creation" is on the wrong side of the fourth wall. In the story, adventurers sign on by entering their names in a register, and a frog keeps the book. The tone is whimsical, in the spirit of *Xanathar's Guide to Everything* and *Valda's Spire of Secrets*, but all names, text and art must be original.
+
+### Pathazar the Unpostponed, Frog of the Post
+
+- A frog who lives in a fence post, from a family in-joke about a real one.
+- "Unpostponed" because he lives in a post, delivers the post and is never late.
+- Pompous, precise and fond of correct paperwork, but on the adventurer's side.
+- Don't mention or imitate Postman Pat in the app. That is someone else's character.
+
+### Phineas, his clerk
+
+- Looks after unfinished entries. The name nods to Phineas Gage, so he is relaxed about things with holes in them.
+- He speaks in the "still to choose" list. Example: *"No background given. I've had worse gaps."*
+
+### Patamander, the cousin **[proposed]**
+
+Keeps a rival register in a much nicer post. An occasional joke at most.
+
+### Opening page
+
+> **Pathazar's Register of Adventurers**
+> *Kept by Pathazar the Unpostponed, Frog of the Post*
+> *Sign clearly. Mind the damp.*
+
+### In-character wording
+
+| Function | Wording in the app |
+|---|---|
+| New character | Sign the register |
+| Still to choose | Holes in the record |
+| My characters | The roll |
+| Homebrew class form | Register an unheard-of calling |
+| Export a backup | Post a copy |
+| Delete a character | Strike from the register |
+
+This document uses the plain names for clarity.
+
+### Keep it usable
+
+- Rules words stay as they are in the books: class, species, background, level and so on.
+- Where a label could puzzle a new user, show the plain meaning beside it, such as "Post a copy (backup)". **[proposed]**
+- Warnings about losing data are always in plain language. No jokes there. **[proposed]**
+- Keep character comments short, and never let them block or slow down the sheet. **[proposed]**
+
+### Rules terms
+
+The owner last played in the AD&D days, so use current terms and explain them briefly where it helps.
+
+| Older or informal term | Current term (5.5e) |
+|---|---|
+| Race | Species (still "race" when a 2014 character is open) |
+| Special actions, extra abilities | Class features |
+| Action | Only what you spend on your turn, alongside bonus actions and reactions |
+| THAC0 | Gone |
+| Low AC is good | Reversed: higher AC is better |
+| Racial ability bonuses | Ability boosts come from background |
+
+## 10. Suggested build order
+
+Each stage should be usable, and tried on the actual tablet.
+
+1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, install and offline use.
+2. **Homebrew class form:** build this early, because it proves the shared data format before all the content is entered.
+3. **Full 5.5e SRD content:** all classes, levels 1-20, and spells.
+4. **Remaining forms:** subclass, species and background. Finish overrides, export and import.
+5. **2014 rules:** SRD 5.1 content and the edition selector.
+
+Export and import must work before he relies on the app for a real character.
+
+## 11. Version 1 is done when
+
+- [ ] A character can be started from species, class or level, in any order.
+- [ ] "Still to choose" is correct, and empties when everything is chosen.
+- [ ] All 12 classes work from level 1 to 20, checked against the SRD.
+- [ ] A new homebrew class can be made on the tablet, without help, and used straight away.
+- [ ] An existing class can be copied and tweaked.
+- [ ] Overrides work, are marked, and can be reset.
+- [ ] The app installs on the Samsung tablet and works in aeroplane mode.
+- [ ] Export, clear browser data, then import restores everything.
+- [ ] The app uses the name and in-character wording from section 9.
+- [ ] The attribution is visible, and the repo holds only SRD content and original work.
+
+### Example checks for automated tests
+
+- A level 5 Barbarian with Constitution 16, using fixed hit points: 12 + 3, then 4 x (7 + 3) = **55 HP**.
+- An unarmoured Barbarian with Dexterity 14 and Constitution 16: 10 + 2 + 3 = **AC 15**.
+- A level 5 Wizard with Intelligence 18: 8 + 3 + 4 = **spell save DC 15**.
+
+## 12. Still open
+
+1. What class does the son want to invent first? Use it as the real test of the homebrew form.
+2. What should it look like? Start from the whimsical register idea in section 9, and show him two or three options before settling on a style.
+
+## 13. First message for Claude Code
+
+> Read DESIGN.md. Ask me about anything unclear, especially the [proposed] items, then write an implementation plan for stage 1 only. Don't write code until I approve the plan.
