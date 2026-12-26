@@ -16,7 +16,8 @@ const SECTION_GAP = 2;
 const POINTER = 5.2;
 /**
  * The height of the column when each name at the top of the page takes one line. Of the 273 on a page,
- * 89 are above the column, 43 below it, 5 are for the armour worn and at least 10 are kept spare.
+ * 89 are above the column, 41 below it, 5 are for the armour worn and at least 12 are kept spare, even
+ * with a wide font, which wraps labels above and below the column.
  */
 const ROOM = 125;
 
