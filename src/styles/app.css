@@ -1,0 +1,590 @@
+/* Colours live here only, so a restyle touches one place. */
+:root {
+  color-scheme: light;
+  --page: #f5efe3;
+  --panel: #fffcf5;
+  --ink: #2a2118;
+  --ink-soft: #62543f;
+  --line: #d9ccb4;
+  --control: #8a7a60;
+  --accent: #2c5f41;
+  --accent-ink: #ffffff;
+  --accent-pale: #e3eddc;
+  --holes: #fdf0cf;
+  --holes-line: #b98a24;
+  --danger: #9b2518;
+  --danger-pale: #fdeae5;
+  --shade: rgb(42 33 24 / 55%);
+  --radius: 12px;
+  --gap: 16px;
+  --touch: 48px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 17px/1.45 system-ui, sans-serif;
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--gap);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1 {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+h3 {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+small,
+.note {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: normal;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Controls */
+
+button,
+input,
+select {
+  min-height: var(--touch);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 8px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+button:disabled {
+  border-style: dashed;
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 8px 12px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+input[aria-invalid='true'] {
+  border: 2px solid var(--danger);
+  background: var(--danger-pale);
+}
+
+input.number {
+  width: 64px;
+  padding: 8px 4px;
+  text-align: center;
+}
+
+button.step {
+  width: var(--touch);
+  padding: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+:focus-visible,
+select:focus,
+input:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hint {
+  display: block;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Page */
+
+.banner {
+  margin-bottom: var(--gap);
+}
+
+.banner p {
+  display: inline-block;
+  margin-right: 0.5em;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.alert {
+  position: sticky;
+  z-index: 1;
+  top: 8px;
+  margin-bottom: var(--gap);
+  padding: 12px 16px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-pale);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.sheet,
+.columns,
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.panel {
+  min-width: 0;
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.panel > h2 {
+  margin-bottom: 12px;
+}
+
+.header-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px var(--gap);
+}
+
+.name-field {
+  grid-column: 1 / -1;
+}
+
+.name-field input {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+/* On a narrow screen the columns merge, and the holes come straight after the header fields. */
+.column {
+  display: contents;
+}
+
+.columns .holes {
+  order: -1;
+}
+
+/* Abilities */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 4px;
+  text-align: center;
+}
+
+th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+thead th {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+td .hint {
+  width: 5.5rem;
+  margin: 4px auto 0;
+  line-height: 1.2;
+}
+
+.big {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.proficient {
+  margin-left: 4px;
+  color: var(--accent);
+}
+
+.abilities .note {
+  margin: 8px 0 12px;
+}
+
+/* Lists of things to tap */
+
+.rows {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.row small {
+  display: block;
+}
+
+.row-action {
+  flex: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.holes {
+  border-color: var(--holes-line);
+  background: var(--holes);
+}
+
+.holes h2 small {
+  white-space: nowrap;
+}
+
+.quip {
+  padding: 4px 4px 0 16px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  font-style: italic;
+}
+
+/* Numbers */
+
+.numbers {
+  display: grid;
+  gap: var(--gap);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 8px;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stat-label {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
+.play {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px var(--gap);
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.hit-points label {
+  font-weight: 600;
+}
+
+.stepper,
+.rests {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Skills */
+
+.skills {
+  columns: 205px;
+  column-gap: var(--gap);
+}
+
+.skills li {
+  display: flex;
+  gap: 10px;
+  padding: 4px 0;
+  break-inside: avoid;
+}
+
+.skill-bonus {
+  flex: none;
+  width: 2rem;
+  text-align: right;
+}
+
+.has-proficiency {
+  font-weight: 700;
+}
+
+/* Equipment */
+
+.worn {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-items: end;
+  gap: 8px var(--gap);
+  margin-bottom: 12px;
+}
+
+.training {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px var(--gap);
+  margin-top: 12px;
+}
+
+dt {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Features */
+
+.feature-group + .feature-group {
+  margin-top: var(--gap);
+}
+
+.feature {
+  border-bottom: 1px solid var(--line);
+}
+
+summary {
+  min-height: var(--touch);
+  padding: 11px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.feature-text {
+  max-width: 70ch;
+  padding-bottom: 12px;
+  white-space: pre-line;
+}
+
+.uses {
+  margin: 0;
+  padding: 0 0 12px;
+  border: 0;
+}
+
+.uses legend {
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.use-boxes {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.use {
+  display: grid;
+  align-items: center;
+  width: var(--touch);
+  height: var(--touch);
+}
+
+.use input {
+  width: 30px;
+  height: 30px;
+}
+
+/* Dialogs */
+
+dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: var(--shade);
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.dialog-body > * {
+  padding: var(--gap);
+}
+
+.dialog-body h2 {
+  padding-bottom: 0;
+}
+
+.dialog-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+
+h2 + .dialog-buttons {
+  border-top: 0;
+}
+
+.options {
+  display: grid;
+  margin-top: 8px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch);
+}
+
+.options .option {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.option-text {
+  flex: 1;
+}
+
+.option-text small {
+  display: block;
+}
+
+.option:has(input:disabled) {
+  color: var(--ink-soft);
+}
+
+.boost-total {
+  width: 2rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+@media (min-width: 700px) {
+  .header-fields {
+    grid-template-columns: 6rem repeat(3, minmax(0, 1fr));
+  }
+
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .column {
+    display: grid;
+  }
+}

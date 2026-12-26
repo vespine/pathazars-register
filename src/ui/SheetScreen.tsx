@@ -1,0 +1,78 @@
+import { useState } from 'preact/hooks';
+import type { Character } from '../character/model';
+import { library } from '../content';
+import { derive, rest, type Hole } from '../rules/derive';
+import { AbilityPanel, scoreFieldId } from './AbilityPanel';
+import { ChoicePicker } from './ChoicePicker';
+import { ChoiceRows } from './ChoiceRows';
+import { EquipmentPanel } from './EquipmentPanel';
+import { FeatureList } from './FeatureList';
+import { ABILITY_NAMES } from './format';
+import { HeaderFields } from './HeaderFields';
+import { HolesPanel } from './HolesPanel';
+import { NumbersPanel } from './NumbersPanel';
+import { SkillsPanel } from './SkillsPanel';
+
+/** The whole sheet. Whoever renders it keeps the character and saves it. */
+export function SheetScreen(p: { character: Character; onChange(c: Character): void }) {
+  const { character } = p;
+  const [openKey, setOpenKey] = useState<string | null>(null);
+
+  const sheet = derive(character, library);
+  const cls = library.classes.find((k) => k.id === character.classId);
+  const open = sheet.choices.find((a) => a.key === openKey);
+  const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment');
+
+  const change = (patch: Partial<Character>) =>
+    p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
+
+  const openHole = (hole: Hole) => {
+    if (hole.choiceKey) return setOpenKey(hole.choiceKey);
+    const blank = ABILITY_NAMES.find(([a]) => sheet.abilities[a].score === null);
+    const id = hole.id === 'abilities' && blank ? scoreFieldId(blank[0]) : `field-${hole.id}`;
+    document.getElementById(id)?.focus();
+  };
+
+  return (
+    <div class="sheet">
+      <HeaderFields character={character} onChange={change} />
+      <div class="columns">
+        <div class="column">
+          <AbilityPanel
+            baseScores={character.baseScores}
+            abilities={sheet.abilities}
+            suggested={cls?.suggestedScores}
+            onChange={(baseScores) => change({ baseScores })}
+          />
+          <NumbersPanel
+            sheet={sheet}
+            onHp={(currentHp) => change({ currentHp })}
+            onRest={(kind) => change(rest(character, kind, library))}
+          />
+        </div>
+        <div class="column">
+          <HolesPanel holes={sheet.holes} choices={sheet.choices} onOpen={openHole} />
+          {otherChoices.some((a) => a.chosen.length > 0) && (
+            <section class="panel" aria-labelledby="choices-title">
+              <h2 id="choices-title">Choices made</h2>
+              <ChoiceRows choices={otherChoices} onOpen={setOpenKey} />
+            </section>
+          )}
+        </div>
+      </div>
+      <SkillsPanel skills={sheet.skills} />
+      <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={setOpenKey} />
+      <FeatureList
+        features={sheet.features}
+        onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}
+      />
+      {open && (
+        <ChoicePicker
+          active={open}
+          onChange={(chosen) => change({ choices: { ...character.choices, [open.key]: chosen } })}
+          onClose={() => setOpenKey(null)}
+        />
+      )}
+    </div>
+  );
+}

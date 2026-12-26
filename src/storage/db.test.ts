@@ -101,6 +101,8 @@ describe('save and loadAll', () => {
 
   it('rejects when the transaction fails after the request has succeeded', async () => {
     // As a full disk does: the write is accepted, then the commit is abandoned.
+    // Script can't abort after a real commit(), so that is held back.
+    vi.spyOn(IDBTransaction.prototype, 'commit').mockImplementation(() => {});
     const put = IDBObjectStore.prototype.put;
     vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value) {
       const request = put.call(this, value);

@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [preact()],
   test: {
     environment: 'jsdom',
+    setupFiles: ['src/test/setup.ts'],
     // Browser tests in e2e/ belong to Playwright.
     include: ['src/**/*.test.{ts,tsx}'],
   },

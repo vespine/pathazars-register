@@ -1,0 +1,30 @@
+import type { ActiveChoice } from '../rules/derive';
+import type { Ability, Option } from '../rules/types';
+
+export const ABILITY_NAMES: [Ability, string][] = [
+  ['str', 'Strength'],
+  ['dex', 'Dexterity'],
+  ['con', 'Constitution'],
+  ['int', 'Intelligence'],
+  ['wis', 'Wisdom'],
+  ['cha', 'Charisma'],
+];
+
+/** A number, or a dash when it can't be worked out yet. */
+export const shown = (n: number | string | null): string => (n === null ? '—' : String(n));
+
+/** With its sign, as modifiers are written. */
+export const signed = (n: number | null): string =>
+  n === null ? '—' : n < 0 ? `−${-n}` : `+${n}`;
+
+export const copiesOf = (id: string, picks: string[]): number => picks.filter((p) => p === id).length;
+
+/** The picks of a choice in words, such as "Strength +2, Constitution +1". */
+export function pickedText({ choice, chosen }: ActiveChoice): string {
+  const inWords = (o: Option) => {
+    if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
+    // An equipment package is only called "A" or "B".
+    return choice.kind === 'equipment' ? (o.text ?? o.name) : o.name;
+  };
+  return choice.options.filter((o) => chosen.includes(o.id)).map(inWords).join(', ');
+}

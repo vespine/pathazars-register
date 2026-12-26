@@ -61,6 +61,8 @@ async function write(steps: ((store: Store) => Promise<unknown>)[]): Promise<voi
   const results: Promise<unknown>[] = [transaction.done];
   try {
     for (const step of steps) results.push(step(transaction.store));
+    // Without this, closing the page now would undo the write.
+    transaction.commit();
   } catch (error) {
     // A record that cannot be cloned throws here. Without this, the earlier ones would commit.
     transaction.abort();
