@@ -6,38 +6,50 @@ type SaveFn = (c: Character) => Promise<void>;
 
 const DELAY_MS = 300;
 
-/** Saves one character, one save at a time, so an older version never lands after a newer one. */
+interface Save {
+  version: Character;
+  done: Promise<void>;
+}
+
+/** Saves one character. Only the newest save counts, for the status and for what is stored. */
 function createSaver(first: Character, saveFn: SaveFn, report: (status: SaveStatus) => void) {
   let latest = first;
   let stored = first;
-  let running: Promise<void> | undefined;
+  let newest: Save | undefined;
 
-  async function storeLatest() {
-    const version = latest;
-    if (version === stored) return;
-    await saveFn(version);
-    stored = version;
+  /**
+   * Starts saving the latest version now, unless that is already done or under way. An older save
+   * may still be running: the database runs them in the order they were started.
+   */
+  function saveNow(): Promise<void> {
+    if (latest === stored) return Promise.resolve();
+    if (newest?.version === latest) return newest.done;
+    const save: Save = { version: latest, done: saveFn(latest) };
+    newest = save;
+    const finish = (succeeded: boolean) => {
+      if (newest !== save) return; // overtaken
+      newest = undefined;
+      if (succeeded) stored = save.version;
+      report(!succeeded ? 'failed' : latest === stored ? 'saved' : 'saving');
+    };
+    save.done.then(
+      () => finish(true),
+      () => finish(false),
+    );
+    return save.done;
   }
 
-  /** Resolves once the latest version is stored; rejects if that failed. */
+  /** Lets a running save finish first. Resolves once the latest version is stored; rejects if that failed. */
   function flush(): Promise<void> {
-    // With nothing running, the save starts at once: the page may be about to close.
-    const run = running ? running.catch(() => {}).then(storeLatest) : storeLatest();
-    running = run;
-    const finish = (status: SaveStatus) => {
-      if (running !== run) return; // a later save will report
-      running = undefined;
-      report(status);
-    };
-    run.then(
-      () => finish(latest === stored ? 'saved' : 'saving'),
-      () => finish('failed'),
-    );
+    if (!newest || newest.version === latest) return saveNow();
+    const run = newest.done.catch(() => {}).then(flush);
+    run.catch(() => {}); // the status reports it, for callers that don't wait
     return run;
   }
 
   return {
     flush,
+    saveNow,
     update(c: Character) {
       latest = c;
     },
@@ -47,6 +59,7 @@ function createSaver(first: Character, saveFn: SaveFn, report: (status: SaveStat
 
 /**
  * Saves the character shortly after each change, and at once when the page is hidden or closed.
+ * `saveFn` must store overlapping saves in the order they were started, as IndexedDB does.
  * Follows one character only: give the component a `key` of the character's id.
  */
 export function useAutosave(c: Character, saveFn: SaveFn): { status: SaveStatus; flush(): Promise<void> } {
@@ -62,19 +75,20 @@ export function useAutosave(c: Character, saveFn: SaveFn): { status: SaveStatus;
     return () => clearTimeout(timer);
   }, [c]);
 
+  // Script may stop at any moment once the page is hidden, so these don't wait for a running save.
   // A layout effect cleans up during unmount, so the save starts before the next screen reads the
   // database. An ordinary effect's cleanup waits for a paint.
   useLayoutEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') void saver.flush();
+      if (document.visibilityState === 'hidden') void saver.saveNow();
     };
-    const onPageHide = () => void saver.flush();
+    const onPageHide = () => void saver.saveNow();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
-      void saver.flush();
+      void saver.saveNow();
     };
   }, []);
 

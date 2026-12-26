@@ -1,7 +1,7 @@
 // Characters on this device, in IndexedDB. Nothing else touches the database.
 
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
-import { parseCharacter, type Character } from '../character/model';
+import { newCharacter, parseCharacter, type Character } from '../character/model';
 
 export interface Loaded {
   characters: Character[];
@@ -21,7 +21,13 @@ function open(): Promise<IDBPDatabase<Schema>> {
   if (connection) return connection;
   const opening: Promise<IDBPDatabase<Schema>> = openDB<Schema>('pathazar', 1, {
     upgrade(db) {
-      db.createObjectStore('characters', { keyPath: 'id' });
+      const store = db.createObjectStore('characters', { keyPath: 'id' });
+      // Chromium often loses the first record ever put in a database if the page closes straight
+      // after. So that this is never a character, a throwaway goes first. It is deleted before the
+      // upgrade commits, so nothing can load it.
+      const throwaway = { ...newCharacter(), id: 'throwaway' };
+      // If the upgrade fails, openDB reports it.
+      Promise.all([store.put(throwaway), store.delete(throwaway.id)]).catch(() => {});
     },
     // A newer version in another tab wants to upgrade: get out of its way.
     blocking() {

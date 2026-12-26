@@ -106,6 +106,52 @@ test('a slow older save never lands after a newer one', async () => {
   expect(result.current.status).toBe('saved');
 });
 
+test.each(['pagehide', 'unmount'])('on %s the newest version is sent at once, after a save still running', async (how) => {
+  const { calls, saveFn } = slowSave();
+  const { change, unmount } = start(saveFn);
+  change(named('old'));
+  await wait(300);
+  change(named('new'));
+  if (how === 'unmount') unmount();
+  else window.dispatchEvent(new Event('pagehide'));
+  expect(calls.map(({ c }) => c.name)).toEqual(['old', 'new']);
+});
+
+test('overlapping saves: only the newest decides the status', async () => {
+  const { calls, saveFn } = slowSave();
+  const { result, change } = start(saveFn);
+  const hide = () => window.dispatchEvent(new Event('pagehide'));
+  change(named('old'));
+  hide();
+  change(named('new'));
+  hide();
+  hide(); // already being saved
+  expect(calls).toHaveLength(2);
+
+  calls[1].done();
+  await wait(0);
+  expect(result.current.status).toBe('saved');
+  calls[0].fail();
+  await wait(1000);
+  expect(result.current.status).toBe('saved');
+  expect(calls).toHaveLength(2);
+
+  change(named('newer'));
+  hide();
+  change(named('newest'));
+  hide();
+  calls[3].fail();
+  await wait(0);
+  calls[2].done();
+  await wait(0);
+  expect(result.current.status).toBe('failed');
+  void result.current.flush();
+  expect(calls[4].c.name).toBe('newest');
+  calls[4].done();
+  await wait(0);
+  expect(result.current.status).toBe('saved');
+});
+
 test('flush resolves only once the latest version is stored', async () => {
   const { calls, saveFn } = slowSave();
   const { result, change } = start(saveFn);

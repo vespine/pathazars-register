@@ -100,6 +100,7 @@ describe('save and loadAll', () => {
   });
 
   it('rejects when the transaction fails after the request has succeeded', async () => {
+    await db.loadAll(); // so that only the save meets the failure, not creating the database
     // As a full disk does: the write is accepted, then the commit is abandoned.
     // Script can't abort after a real commit(), so that is held back.
     vi.spyOn(IDBTransaction.prototype, 'commit').mockImplementation(() => {});

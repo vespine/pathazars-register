@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { Sheet } from '../rules/derive';
 import { shown, signed } from './format';
 
@@ -48,6 +48,8 @@ function Stat(p: { label: string; value: string }) {
 function HitPoints(p: { current: number; max: number; onChange(currentHp: number | null): void }) {
   // Set while he is typing.
   const [typed, setTyped] = useState<string | null>(null);
+  // Typing 15 stores 1 on the way, so an entry that comes to nothing goes back to this.
+  const before = useRef(p.current);
   const parse = (text: string) => {
     const n = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
     return n <= p.max ? n : null;
@@ -80,11 +82,15 @@ function HitPoints(p: { current: number; max: number; onChange(currentHp: number
           value={text}
           onInput={(e) => {
             const { value } = e.currentTarget;
+            if (typed === null) before.current = p.current;
             setTyped(value);
             const hp = parse(value);
             if (hp !== null) set(hp);
           }}
-          onBlur={() => setTyped(null)}
+          onBlur={() => {
+            if (typed !== null && parse(typed) === null) set(before.current);
+            setTyped(null);
+          }}
         />
         <button type="button" class="step" aria-label="Regain 1 hit point" disabled={p.current === p.max} onClick={() => step(1)}>
           +

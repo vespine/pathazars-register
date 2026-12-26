@@ -3,17 +3,23 @@ import { expect, test } from '@playwright/test';
 test('a change made just before the page goes away is still there', async ({ page }) => {
   await page.goto('');
   const name = page.getByLabel('Name');
-  await name.fill('Thora');
-  await expect.poll(async () => {
-    await page.waitForTimeout(400);
-    await page.reload();
-    return name.inputValue();
-  }).toBe('Thora');
-
   // Reloaded at once, well inside the autosave delay.
-  for (const next of ['Thorin', 'Thrain', 'Dain']) {
+  for (const next of ['Thora', 'Thorin', 'Thrain', 'Dain']) {
     await name.fill(next);
     await page.reload();
     await expect(name).toHaveValue(next);
+  }
+});
+
+test('the very first change on a new device survives an immediate reload', async ({ browser }) => {
+  // It used to be lost most times, not every time, so one try proves nothing.
+  for (let i = 0; i < 12; i++) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto('');
+    await page.getByLabel('Name').fill('Thora');
+    await page.reload();
+    await expect(page.getByLabel('Name')).toHaveValue('Thora');
+    await context.close();
   }
 });

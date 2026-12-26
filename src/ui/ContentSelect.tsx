@@ -1,4 +1,3 @@
-
 /** A drop-down of content, which can always be set back to nothing. */
 export function ContentSelect(p: {
   id: string;

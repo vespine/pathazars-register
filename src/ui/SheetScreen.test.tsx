@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
+import { library } from '../content';
 import { SheetScreen } from './SheetScreen';
 
 const SCORES = { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 };
@@ -92,6 +93,22 @@ test('a single choice replaces, and can be cleared', async () => {
   expect(saved().choices['barbarian:equipment']).toEqual(['b']);
   await fireEvent.click(picker().getByLabelText('Not chosen'));
   expect(saved().choices['barbarian:equipment']).toEqual([]);
+});
+
+test('editing a choice at a lower level keeps the picks the level hides', async () => {
+  const key = 'barbarian:weapon-mastery';
+  const { saved } = open({
+    classId: 'barbarian', level: 4, choices: { [key]: ['greataxe', 'handaxe', 'maul'] },
+  });
+  await choose('Level', '3');
+  await fireEvent.click(button(/Weapon Mastery.*Change/));
+  await fireEvent.click(picker().getByLabelText(/Handaxe/));
+  expect(saved().choices[key]).toEqual(['greataxe']); // the hidden pick does not step in
+  await fireEvent.click(picker().getByLabelText(/Handaxe/));
+  await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
+  expect(button(/Weapon Mastery.*Change/).textContent).not.toContain('Maul');
+  await choose('Level', '4');
+  expect(button(/Weapon Mastery.*Change/).textContent).toContain('Handaxe, Greataxe, Maul');
 });
 
 test('a boost can go on Strength twice but not three times', async () => {
@@ -190,6 +207,7 @@ test('hit points stay between 0 and the maximum', async () => {
   await type('Current hit points', '0');
   expect(saved().currentHp).toBe(0);
   expect(button('Lose 1 hit point').disabled).toBe(true);
+  await fireEvent.blur(input('Current hit points'));
   await type('Current hit points', '15');
   expect(input('Current hit points').value).toBe('15');
   expect(input('Current hit points').getAttribute('aria-invalid')).toBe('true');
@@ -198,6 +216,26 @@ test('hit points stay between 0 and the maximum', async () => {
   expect(input('Current hit points').value).toBe('0');
   await type('Current hit points', '14');
   expect(saved().currentHp).toBeNull();
+});
+
+test.each([
+  ['blank', ['1', '']],
+  ['too high', ['', '1', '15']],
+])('leaving the hit points box %s puts back the number from before', async (_, keystrokes) => {
+  const { saved } = open({ ...barbarian(), currentHp: 13 });
+  await fireEvent.focus(input('Current hit points'));
+  for (const text of keystrokes) await type('Current hit points', text);
+  await fireEvent.blur(input('Current hit points'));
+  expect(input('Current hit points').value).toBe('13');
+  expect(saved().currentHp).toBe(13);
+});
+
+test('leaving the hit points box with a good number keeps it', async () => {
+  const { saved } = open({ ...barbarian(), currentHp: 13 });
+  await fireEvent.focus(input('Current hit points'));
+  for (const text of ['', '1', '12']) await type('Current hit points', text);
+  await fireEvent.blur(input('Current hit points'));
+  expect(saved().currentHp).toBe(12);
 });
 
 test('current hit points wait for a maximum', () => {
@@ -252,13 +290,31 @@ test('a finished record has no holes', () => {
 });
 
 test('worn armour changes AC, and is kept when the training goes', async () => {
+  // No class yet, so nothing is ruled out. Then a class with no training at all.
   const { saved } = open({ baseScores: SCORES });
   await choose('Armour worn', 'hide');
   await fireEvent.click(input('Shield'));
   expect(saved()).toMatchObject({ armorId: 'hide', shield: true });
   expect(screen.getByRole('group', { name: 'Armour Class' }).textContent).toContain('15');
-  await choose('Armour worn', '');
-  expect(saved().armorId).toBeNull();
+
+  const untrained = { ...library.classes[0], id: 'untrained', armor: [], shields: false };
+  library.classes.push(untrained);
+  try {
+    await choose('Species', 'dwarf'); // draws the new class in the list
+    await choose('Class', 'untrained');
+    expect(saved()).toMatchObject({ classId: 'untrained', armorId: 'hide', shield: true });
+    const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
+    expect([...worn.options].map((o) => o.textContent)).toEqual(['None', 'Hide Armor (not trained)']);
+    expect(worn.value).toBe('hide');
+    expect(input('Shield (not trained)').checked).toBe(true);
+
+    await choose('Armour worn', '');
+    await fireEvent.click(input('Shield (not trained)'));
+    expect(saved()).toMatchObject({ armorId: null, shield: false });
+    expect(screen.queryByLabelText(/Shield/)).toBeNull();
+  } finally {
+    library.classes.splice(library.classes.indexOf(untrained), 1);
+  }
 });
 
 test('content this version does not know stays selected', () => {

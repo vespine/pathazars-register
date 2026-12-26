@@ -47,6 +47,28 @@ function countedPicks(c: Character, { key, choice, count }: Slot, granted?: Set<
   return chosen;
 }
 
+/** The stored picks left out only because the level's count is already met. */
+export function hiddenPicks(stored: string[], { chosen, count }: ActiveChoice): string[] {
+  if (chosen.length < count) return [];
+  let counted = 0;
+  const end = stored.findIndex((id) => id === chosen[counted] && ++counted === count);
+  return stored.slice(end + 1);
+}
+
+/**
+ * What to store for a changed choice. Hidden picks follow a full list, so a higher level brings them
+ * back. After an unfinished one they would step into the gap, so they are left out.
+ */
+export function withHidden(chosen: string[], hidden: string[], { choice, count }: ActiveChoice): string[] {
+  const maxEach = choice.kind === 'abilityBoost' ? (choice.maxEach ?? count) : 1;
+  const result = [...chosen];
+  if (chosen.length < count) return result;
+  for (const id of hidden) {
+    if (result.filter((r) => r === id).length < maxEach) result.push(id);
+  }
+  return result;
+}
+
 /** The character's content, in the order it grants things, and the choices that go with it. */
 export function resolve(c: Character, lib: Library) {
   const species = lib.species.find((s) => s.id === c.speciesId);

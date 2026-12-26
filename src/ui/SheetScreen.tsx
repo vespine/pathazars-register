@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
 import { library } from '../content';
+import { hiddenPicks, withHidden } from '../rules/choices';
 import { derive, rest, type Hole } from '../rules/derive';
 import { AbilityPanel, scoreFieldId } from './AbilityPanel';
 import { ChoicePicker } from './ChoicePicker';
@@ -9,25 +10,50 @@ import { EquipmentPanel } from './EquipmentPanel';
 import { FeatureList } from './FeatureList';
 import { ABILITY_NAMES } from './format';
 import { HeaderFields } from './HeaderFields';
-import { HolesPanel } from './HolesPanel';
+import { focusHole, HolesPanel } from './HolesPanel';
 import { NumbersPanel } from './NumbersPanel';
 import { SkillsPanel } from './SkillsPanel';
+
+interface OpenedChoice {
+  key: string;
+  /** Stored picks that the level hides, kept while he edits the rest. */
+  hidden: string[];
+  /** The button that opened it, and the place of its hole in the list. */
+  opener: Element | null;
+  holeIndex: number;
+}
 
 /** The whole sheet. Whoever renders it keeps the character and saves it. */
 export function SheetScreen(p: { character: Character; onChange(c: Character): void }) {
   const { character } = p;
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [opened, setOpened] = useState<OpenedChoice | null>(null);
 
   const sheet = derive(character, library);
   const cls = library.classes.find((k) => k.id === character.classId);
-  const open = sheet.choices.find((a) => a.key === openKey);
+  const open = sheet.choices.find((a) => a.key === opened?.key);
   const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment');
 
   const change = (patch: Partial<Character>) =>
     p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
 
+  const openChoice = (key: string) => {
+    const active = sheet.choices.find((a) => a.key === key)!;
+    setOpened({
+      key,
+      hidden: hiddenPicks(character.choices[key] ?? [], active),
+      opener: document.activeElement,
+      holeIndex: sheet.holes.findIndex((h) => h.choiceKey === key),
+    });
+  };
+
+  const closeChoice = () => {
+    setOpened(null);
+    // The browser gives the focus back to the button that opened the picker, if it is still there.
+    if (opened && !opened.opener?.isConnected) focusHole(sheet.holes, opened.holeIndex);
+  };
+
   const openHole = (hole: Hole) => {
-    if (hole.choiceKey) return setOpenKey(hole.choiceKey);
+    if (hole.choiceKey) return openChoice(hole.choiceKey);
     const blank = ABILITY_NAMES.find(([a]) => sheet.abilities[a].score === null);
     const id = hole.id === 'abilities' && blank ? scoreFieldId(blank[0]) : `field-${hole.id}`;
     document.getElementById(id)?.focus();
@@ -55,22 +81,26 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
           {otherChoices.some((a) => a.chosen.length > 0) && (
             <section class="panel" aria-labelledby="choices-title">
               <h2 id="choices-title">Choices made</h2>
-              <ChoiceRows choices={otherChoices} onOpen={setOpenKey} />
+              <ChoiceRows choices={otherChoices} onOpen={openChoice} />
             </section>
           )}
         </div>
       </div>
       <SkillsPanel skills={sheet.skills} />
-      <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={setOpenKey} />
+      <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={openChoice} />
       <FeatureList
         features={sheet.features}
         onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}
       />
-      {open && (
+      {open && opened && (
         <ChoicePicker
           active={open}
-          onChange={(chosen) => change({ choices: { ...character.choices, [open.key]: chosen } })}
-          onClose={() => setOpenKey(null)}
+          onChange={(chosen) =>
+            change({
+              choices: { ...character.choices, [open.key]: withHidden(chosen, opened.hidden, open) },
+            })
+          }
+          onClose={closeChoice}
         />
       )}
     </div>
