@@ -255,6 +255,34 @@ test('entries are newest first and say what each one is', async () => {
   }
 });
 
+test('entries say when they were last changed, in the words of the device', async () => {
+  await openRoll(named('Thora', '2026-03-01T14:05:00.000Z'));
+  const when = new Date('2026-03-01T14:05:00.000Z').toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  expect(entry('Thora').getByText(`Last changed ${when}`)).toBeDefined();
+});
+
+test('a clash gives both dates for each character', async () => {
+  const [thora, dain] = [named('Thora', '2026-03-01T14:05:00.000Z'), named('Dain', '2026-03-02T09:00:00.000Z')];
+  await openRoll(thora, dain);
+  await load(
+    backupOf(
+      { ...thora, name: 'Thora Stonehand', updatedAt: '2026-02-01T08:30:00.000Z' },
+      { ...dain, updatedAt: '2026-04-01T10:15:00.000Z' },
+      named('Bofur'),
+    ),
+  );
+  await screen.findByRole('dialog');
+  const { lastChanged } = await import('./format');
+  const rows = dialog().getAllByRole('listitem').map((li) => li.textContent);
+  expect(rows).toEqual([
+    `ThoraHere: last changed ${lastChanged(thora)}In the file: last changed ${lastChanged({ ...thora, updatedAt: '2026-02-01T08:30:00.000Z' })}`,
+    `DainHere: last changed ${lastChanged(dain)}In the file: last changed ${lastChanged({ ...dain, updatedAt: '2026-04-01T10:15:00.000Z' })}`,
+  ]);
+});
+
 test('duplicate stays on the roll and shows the copy', async () => {
   await openRoll(named('Thora'));
   await fireEvent.click(entry('Thora').getByRole('button', { name: 'Duplicate' }));
@@ -441,7 +469,7 @@ test.each([
   await load(backupOf(thora, named('Dain')));
   await screen.findByRole('dialog');
   expect(dialog().getByRole('heading').textContent).toBe('Some of these characters are already here.');
-  expect(dialog().getByText('Already here: Changed since')).toBeDefined();
+  expect(within(dialog().getByRole('listitem')).getByText('Changed since')).toBeDefined();
   expect(dialog().getByText(/Replace overwrites the ones here/)).toBeDefined();
   expect(dialog().getAllByRole('button')[0]!.textContent).toBe('Cancel');
   await fireEvent.click(dialog().getByRole('button', { name: answer }));

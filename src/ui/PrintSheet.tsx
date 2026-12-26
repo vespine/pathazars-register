@@ -4,7 +4,7 @@ import { library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
 import { FeatureText } from './FeatureText';
-import { ABILITY_NAMES, contentName, pickedText, restNotes, signed } from './format';
+import { ABILITY_NAMES, contentName, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
@@ -15,7 +15,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
   const trackers = sheet.features.filter((f) => f.tracker);
   const armor = contentName(library.armor, c.armorId);
-  const worn = [armor, c.shield && 'Shield'].filter(Boolean).join(', ');
+  const worn = [armor && sheet.stealthDisadvantage ? `${armor} (${STEALTH_NOTE})` : armor, c.shield && 'Shield'].filter(Boolean).join(', ');
 
   return (
     <article class="print-sheet" hidden>
@@ -56,7 +56,9 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
           </div>
           <Stat label="Hit Dice" value={sheet.hitDice} />
           <Stat label="Initiative" value={sheet.initiative === null ? null : signed(sheet.initiative)} />
-          <Stat label="Speed" value={sheet.speed === null ? null : `${sheet.speed} ft`} />
+          <Stat label="Speed" value={sheet.speed === null ? null : `${sheet.speed} ft`}>
+            <p>Size: {sheet.size ?? <Blank />}</p>
+          </Stat>
           <Stat label="Proficiency Bonus" value={signed(sheet.proficiencyBonus)} />
         </div>
 
@@ -127,7 +129,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
             </section>
           </div>
         </div>
-        {/* On this page, so that they can never be alone on an extra one. */}
+        {/* On this page, so that they are not normally alone on an extra one. */}
         <section class="print-notes">
           <h2>Notes</h2>
           <Lines />
@@ -170,11 +172,12 @@ function Field(p: { label: string; value: string | undefined; long?: boolean }) 
   );
 }
 
-function Stat(p: { label: string; value: string | number | null }) {
+function Stat(p: { label: string; value: string | number | null; children?: ComponentChildren }) {
   return (
     <div class="print-box">
       <h2>{p.label}</h2>
       <p class="print-big">{p.value ?? <Blank />}</p>
+      {p.children}
     </div>
   );
 }

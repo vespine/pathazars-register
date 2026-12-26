@@ -13,6 +13,12 @@ export const ABILITY_NAMES: [Ability, string][] = [
 
 export const displayName = (c: Character): string => c.name.trim() || 'Unnamed';
 
+/** When the character was last changed, as this device writes dates and times. */
+export const lastChanged = (c: Character): string =>
+  new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export const STEALTH_NOTE = 'Disadvantage on Stealth';
+
 /** A number, or a dash when it can't be worked out yet. */
 export const shown = (n: number | string | null): string => (n === null ? '—' : String(n));
 
@@ -27,7 +33,9 @@ export function pickedText({ choice, chosen }: ActiveChoice): string {
   const inWords = (o: Option) => {
     if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
     // An equipment package is only called "A" or "B".
-    return choice.kind === 'equipment' ? (o.text ?? o.name) : o.name;
+    if (choice.kind === 'equipment') return o.text ?? o.name;
+    // Needed in play, such as a weapon's mastery.
+    return choice.kind === 'plain' && o.text ? `${o.name} (${o.text})` : o.name;
   };
   return choice.options.filter((o) => chosen.includes(o.id)).map(inWords).join(', ');
 }

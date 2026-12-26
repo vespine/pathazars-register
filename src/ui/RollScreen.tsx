@@ -5,7 +5,7 @@ import { derive } from '../rules/derive';
 import { requestPersistence, save, type Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
-import { contentName, displayName } from './format';
+import { contentName, displayName, lastChanged } from './format';
 import { RestoreButton } from './ImportDialog';
 import { postCopy } from './postCopy';
 import { ScreenHeading } from './ScreenHeading';
@@ -240,6 +240,7 @@ function Summary({ character: c }: { character: Character }) {
   return (
     <>
       <p>{facts.join(', ')}</p>
+      <p class="note">Last changed {lastChanged(c)}</p>
       <p class="note">
         {holes === 0 ? 'No holes' : holes === 1 ? '1 hole' : `${holes} holes`} in the record
       </p>

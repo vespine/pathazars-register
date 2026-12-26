@@ -76,12 +76,12 @@ test('the picker can be closed half finished, and the pick changed later', async
   expect(saved().choices['barbarian:skills']).toEqual(['survival', 'perception']);
 });
 
-test('made choices are named, not described; equipment is spelled out', () => {
+test('made choices are named with their short text; equipment is spelled out', () => {
   open({
     classId: 'barbarian',
     choices: { 'barbarian:weapon-mastery': ['greataxe', 'handaxe'], 'barbarian:equipment': ['a'] },
   });
-  expect(button(/Weapon Mastery.*Handaxe, Greataxe/)).toBeDefined();
+  expect(button(/Weapon Mastery.*Handaxe \(Mastery: Vex\), Greataxe \(Mastery: Cleave\)/)).toBeDefined();
   expect(button(/starting equipment.*Explorer’s Pack/)).toBeDefined();
 });
 
@@ -108,7 +108,7 @@ test('editing a choice at a lower level keeps the picks the level hides', async 
   await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
   expect(button(/Weapon Mastery.*Change/).textContent).not.toContain('Maul');
   await choose('Level', '4');
-  expect(button(/Weapon Mastery.*Change/).textContent).toContain('Handaxe, Greataxe, Maul');
+  expect(button(/Weapon Mastery.*Change/).textContent).toContain('Handaxe (Mastery: Vex), Greataxe (Mastery: Cleave), Maul (Mastery: Topple)');
 });
 
 test('a boost can go on Strength twice but not three times', async () => {
@@ -307,6 +307,7 @@ test('worn armour changes AC, and is kept when the training goes', async () => {
     expect([...worn.options].map((o) => o.textContent)).toEqual(['None', 'Hide Armor (not trained)']);
     expect(worn.value).toBe('hide');
     expect(input('Shield (not trained)').checked).toBe(true);
+    expect(screen.getByRole('group', { name: 'Armour Class' }).textContent).toContain('13');
 
     await choose('Armour worn', '');
     await fireEvent.click(input('Shield (not trained)'));
@@ -315,6 +316,15 @@ test('worn armour changes AC, and is kept when the training goes', async () => {
   } finally {
     library.classes.splice(library.classes.indexOf(untrained), 1);
   }
+});
+
+test('size and a Stealth penalty from worn armour are shown', async () => {
+  open({ speciesId: 'dwarf', armorId: 'half-plate' });
+  expect(screen.getByRole('group', { name: 'Speed' }).textContent).toContain('Size: Medium');
+  expect(screen.getByLabelText('Armour worn').getAttribute('aria-describedby')).toBe('armor-note');
+  expect(document.getElementById('armor-note')!.textContent).toBe('Disadvantage on Stealth');
+  await choose('Armour worn', 'hide');
+  expect(screen.queryByText('Disadvantage on Stealth')).toBeNull();
 });
 
 test('content this version does not know stays selected', () => {

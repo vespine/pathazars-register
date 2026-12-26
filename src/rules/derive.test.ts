@@ -63,6 +63,21 @@ describe('numbers', () => {
     expect(sheetOf(hero({ armorId: 'no-such-armour' })).ac).toBe(15);
   });
 
+  it('counts a shield only with training, or before a class is chosen', () => {
+    const untrained: Library = { ...library, classes: [{ ...library.classes[0]!, shields: false }] };
+    expect(sheetOf(hero({ shield: true }), untrained).ac).toBe(15);
+    expect(sheetOf(hero({ shield: true, armorId: 'leather' }), untrained).ac).toBe(13);
+    expect(sheetOf(hero({ shield: true, classId: null })).ac).toBe(14);
+  });
+
+  it('gives the species’ size, and whether worn armour hinders Stealth', () => {
+    expect(sheetOf(hero())).toMatchObject({ size: null, stealthDisadvantage: false });
+    expect(sheetOf(hero({ speciesId: 'dwarf', armorId: 'hide' }))).toMatchObject({
+      size: 'Medium', stealthDisadvantage: false,
+    });
+    expect(sheetOf(hero({ armorId: 'half-plate' })).stealthDisadvantage).toBe(true);
+  });
+
   it('replaces the unarmoured armour class with worn armour, even when lower', () => {
     const c = hero({ armorId: 'hide' });
     c.baseScores.dex = 20;

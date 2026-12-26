@@ -5,16 +5,21 @@ import { mergeImport, readBackup } from '../character/backup';
 import type { Character } from '../character/model';
 import { saveMany } from '../storage/db';
 import { Dialog } from './Dialog';
-import { displayName } from './format';
+import { displayName, lastChanged } from './format';
 import type { Message } from './RollScreen';
 import { forget, loadLatest } from './unsaved';
 
 type OnClash = 'replace' | 'keepBoth';
 
+interface Pair {
+  here: Character;
+  inFile: Character;
+}
+
 interface Clash {
   incoming: Character[];
-  /** The names of the ones here that the file would clash with. */
-  names: string[];
+  /** Each character that is both here and in the file. */
+  pairs: Pair[];
 }
 
 const NOT_SAVED = "The characters couldn't be saved. Nothing was changed.";
@@ -58,16 +63,17 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
     if (read.characters.length === 0) {
       return problem('This backup has no characters in it. Nothing was changed.');
     }
-    let names: string[];
+    let pairs: Pair[];
     try {
-      const incoming = new Set(read.characters.map((c) => c.id));
-      names = (await here()).characters
-        .filter((c) => incoming.has(c.id))
-        .map(displayName);
+      const { characters } = await here();
+      pairs = read.characters.flatMap((inFile) => {
+        const match = characters.find((c) => c.id === inFile.id);
+        return match ? [{ here: match, inFile }] : [];
+      });
     } catch {
       return problem(NOT_SAVED);
     }
-    if (names.length > 0) return setClash({ incoming: read.characters, names });
+    if (pairs.length > 0) return setClash({ incoming: read.characters, pairs });
     // If one has turned up since, keeping both overwrites nothing.
     await bringIn(read.characters, 'keepBoth');
   };
@@ -93,7 +99,7 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
       />
       {clash && (
         <ImportDialog
-          names={clash.names}
+          pairs={clash.pairs}
           onAnswer={(onClash) => void bringIn(clash.incoming, onClash)}
           onClose={() => setClash(null)}
         />
@@ -103,7 +109,7 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
 }
 
 /** Closing it any other way than the two answers changes nothing. */
-function ImportDialog(p: { names: string[]; onAnswer(onClash: OnClash): void; onClose(): void }) {
+function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onClose(): void }) {
   return (
     <Dialog
       title="Some of these characters are already here."
@@ -128,7 +134,15 @@ function ImportDialog(p: { names: string[]; onAnswer(onClash: OnClash): void; on
         );
       }}
     >
-      <p>Already here: {p.names.join(', ')}</p>
+      <ul class="clashes">
+        {p.pairs.map(({ here, inFile }, i) => (
+          <li key={i}>
+            <strong>{displayName(here)}</strong>
+            <p>Here: last changed {lastChanged(here)}</p>
+            <p>In the file: last changed {lastChanged(inFile)}</p>
+          </li>
+        ))}
+      </ul>
       <p>
         Replace overwrites the ones here with the ones in the file. Keep both leaves them as they are
         and adds the ones in the file as extra characters.

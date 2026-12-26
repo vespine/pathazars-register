@@ -14,7 +14,11 @@ export function NumbersPanel(p: {
       <div class="stats">
         <Stat label="Armour Class" value={shown(sheet.ac)} />
         <Stat label="Initiative" value={signed(sheet.initiative)} />
-        <Stat label="Speed" value={sheet.speed === null ? shown(null) : `${sheet.speed} ft`} />
+        <Stat
+          label="Speed"
+          value={sheet.speed === null ? shown(null) : `${sheet.speed} ft`}
+          note={sheet.size && `Size: ${sheet.size}`}
+        />
         <Stat label="Proficiency Bonus" value={signed(sheet.proficiencyBonus)} />
         <Stat label="Hit Point maximum" value={shown(sheet.hpMax)} />
         <Stat label="Hit Dice" value={shown(sheet.hitDice)} />
@@ -36,11 +40,12 @@ export function NumbersPanel(p: {
   );
 }
 
-function Stat(p: { label: string; value: string }) {
+function Stat(p: { label: string; value: string; note?: string | null }) {
   return (
     <div class="stat" role="group" aria-label={p.label}>
       <span class="stat-value">{p.value}</span>
       <span class="stat-label">{p.label}</span>
+      {p.note && <span class="stat-label">{p.note}</span>}
     </div>
   );
 }

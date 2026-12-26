@@ -49,9 +49,11 @@ test('is hidden except on paper', () => {
 test('a blank character prints ruled blanks to write on', () => {
   const { container, part, unmade, blanks } = print();
   expect(container.textContent).not.toMatch(/null|undefined|NaN|—|Unnamed/);
-  for (const label of ['Name', 'Species', 'Class', 'Background', 'Armour Class', 'Initiative', 'Speed']) {
+  for (const label of ['Name', 'Species', 'Class', 'Background', 'Armour Class', 'Initiative']) {
     expect(blanks(part(label)), label).toBe(1);
   }
+  // The speed and the size.
+  expect(blanks(part('Speed'))).toBe(2);
   // The score, the modifier and the save.
   expect(blanks(part('Strength'))).toBe(3);
   // One blank for each language still to choose.
@@ -64,11 +66,12 @@ test('a finished level 5 Barbarian has every number and choice filled in', () =>
   const choice = (label: string) => within(part('Choices')).getByText(label).parentElement as HTMLElement;
   expect(part('Armour Class').textContent).toContain('14');
   expect(part('Speed').textContent).toContain('40 ft');
+  expect(part('Speed').textContent).toContain('Size: Medium');
   expect(part('Hit Dice').textContent).toContain('5d12');
   expect(part('Proficiency Bonus').textContent).toContain('+3');
   expect(part('Strength').textContent).toMatch(/\+4.*18.*● Save \+7/);
   expect(part('Dexterity').textContent).toContain('○ Save +1');
-  expect(choice('Weapon Mastery').textContent).toContain('Handaxe, Greataxe, Maul');
+  expect(choice('Weapon Mastery').textContent).toContain('Handaxe (Mastery: Vex), Greataxe (Mastery: Cleave), Maul (Mastery: Topple)');
   expect(choice('Barbarian subclass').textContent).toContain('Path of the Berserker');
   expect(choice('Soldier ability scores').textContent).toContain('Strength +2, Constitution +1');
   expect(choice('Primal Knowledge skill').textContent).toContain('Perception');
@@ -105,6 +108,9 @@ test('proficient skills are marked without colour', () => {
 
 test('worn armour and a shield are listed', () => {
   expect(print({ armorId: 'hide', shield: true }).part('Armour worn').textContent).toContain('Hide Armor, Shield');
+  expect(print({ armorId: 'half-plate', shield: true }).part('Armour worn').textContent).toContain(
+    'Half Plate Armor (Disadvantage on Stealth), Shield',
+  );
 });
 
 test('content this version does not know says so', () => {

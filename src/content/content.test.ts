@@ -128,10 +128,19 @@ describe('Barbarian', () => {
   test('masters Simple or Martial Melee weapons', () => {
     const mastery = feature(barbarian, 'weapon-mastery').choices![0]!;
     expect(mastery).toMatchObject({ kind: 'plain', count: { 1: 2, 4: 3 } });
-    expect(mastery.options).toHaveLength(28);
-    expect(names(mastery)).toContain('Greataxe');
-    expect(names(mastery)).toContain('Handaxe');
-    expect(names(mastery)).not.toContain('Shortbow');
+    // From the Weapons table: Simple Melee, then Martial Melee.
+    expect(mastery.options.map((o) => [o.name, o.text])).toEqual(
+      [
+        ['Club', 'Slow'], ['Dagger', 'Nick'], ['Greatclub', 'Push'], ['Handaxe', 'Vex'],
+        ['Javelin', 'Slow'], ['Light Hammer', 'Nick'], ['Mace', 'Sap'], ['Quarterstaff', 'Topple'],
+        ['Sickle', 'Nick'], ['Spear', 'Sap'],
+        ['Battleaxe', 'Topple'], ['Flail', 'Sap'], ['Glaive', 'Graze'], ['Greataxe', 'Cleave'],
+        ['Greatsword', 'Graze'], ['Halberd', 'Cleave'], ['Lance', 'Topple'], ['Longsword', 'Sap'],
+        ['Maul', 'Topple'], ['Morningstar', 'Sap'], ['Pike', 'Push'], ['Rapier', 'Vex'],
+        ['Scimitar', 'Nick'], ['Shortsword', 'Vex'], ['Trident', 'Topple'], ['Warhammer', 'Push'],
+        ['War Pick', 'Sap'], ['Whip', 'Slow'],
+      ].map(([name, property]) => [name, `Mastery: ${property}`]),
+    );
   });
 
   test('has level 3 and 4 choices', () => {

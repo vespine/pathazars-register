@@ -69,7 +69,10 @@ export async function applyUpdate(): Promise<void> {
   location.reload();
 }
 
-/** Hides the offer until the app is next opened, or a still newer version arrives. */
+/**
+ * Hides the offer. The new version starts by itself once the app has been fully closed and opened
+ * again. Until then, loading the page again or a still newer version brings the offer back.
+ */
 export const putOffUpdate = (): void => offer(undefined);
 
 /** Whether to offer a new version, kept up to date. */

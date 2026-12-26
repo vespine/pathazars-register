@@ -42,6 +42,9 @@ export interface Sheet {
   ac: number | null;
   initiative: number | null;
   speed: number | null;
+  size: string | null;
+  /** From worn armour. */
+  stealthDisadvantage: boolean;
   proficiencies: { weapons: string[]; armor: string[]; tools: string[]; languages: string[] };
   equipment: string[];
   features: SheetFeature[];
@@ -160,10 +163,12 @@ export function derive(c: Character, lib: Library): Sheet {
       : null;
 
   const worn = lib.armor.find((a) => a.id === c.armorId);
+  // A shield helps only with training. Until a class is chosen, nothing rules it out.
+  const shieldAc = c.shield && (cls?.shields ?? true) ? SHIELD_AC : 0;
   const ac =
     dex === null
       ? null
-      : baseAc(mods, dex, worn, effects) + (c.shield ? SHIELD_AC : 0) + bonus('ac');
+      : baseAc(mods, dex, worn, effects) + shieldAc + bonus('ac');
 
   const proficiencies = {
     weapons: [...(cls?.weapons ?? [])],
@@ -193,6 +198,8 @@ export function derive(c: Character, lib: Library): Sheet {
     ac,
     initiative: plus(dex, bonus('initiative')),
     speed: species ? species.speed + bonus('speed') : null,
+    size: species?.size ?? null,
+    stealthDisadvantage: worn?.stealthDisadvantage ?? false,
     proficiencies,
     equipment: picksOfKind(choices, 'equipment').map((o) => o.text ?? o.name),
     features,

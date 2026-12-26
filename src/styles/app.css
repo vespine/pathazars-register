@@ -561,9 +561,14 @@ td .hint {
 .worn {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  align-items: end;
   gap: 8px var(--gap);
   margin-bottom: 12px;
+}
+
+/* Level with the drop-down, which has a label above it and may have a note below. */
+.worn .option {
+  align-self: start;
+  margin-top: calc(0.9rem * 1.45 + 4px);
 }
 
 .training {
@@ -668,6 +673,17 @@ dialog::backdrop {
 
 .dialog-content p + p {
   margin-top: 8px;
+}
+
+.clashes {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.clashes p + p {
+  margin-top: 0;
 }
 
 .dialog-content {

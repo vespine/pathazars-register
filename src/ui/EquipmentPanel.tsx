@@ -4,6 +4,7 @@ import type { Sheet } from '../rules/derive';
 import type { ClassDef } from '../rules/types';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
+import { STEALTH_NOTE } from './format';
 
 export function EquipmentPanel(p: {
   character: Character;
@@ -31,6 +32,7 @@ export function EquipmentPanel(p: {
           none="None"
           value={c.armorId}
           items={armor}
+          note={p.sheet.stealthDisadvantage && STEALTH_NOTE}
           onChange={(armorId) => onChange({ armorId })}
         />
         {(shieldTrained || c.shield) && (
