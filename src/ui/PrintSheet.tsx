@@ -3,50 +3,30 @@ import type { Character } from '../character/model';
 import { library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
-import { ABILITY_NAMES, pickedText, restNotes, signed } from './format';
+import { FeatureText } from './FeatureText';
+import { ABILITY_NAMES, contentName, pickedText, restNotes, signed } from './format';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
 
-/** Roughly how many characters of feature text fit on one page, and how many a heading displaces. */
-const ONE_PAGE = 4900;
-const HEADING = 100;
-
-const nameIn = (items: { id: string; name: string }[], id: string | null) =>
-  items.find((i) => i.id === id)?.name;
-
 /** The paper copy. Hidden on screen; print.css shows it, and nothing else, on paper. */
 export function PrintSheet({ character: c, sheet }: { character: Character; sheet: Sheet }) {
-  const made = sheet.choices.filter((a) => a.chosen.length > 0 && !SHOWN_ELSEWHERE.includes(a.choice.kind));
-  const unmade = sheet.holes.filter((h) => h.choiceKey);
+  const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
+  const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
   const trackers = sheet.features.filter((f) => f.tracker);
-  const armor = c.armorId === null ? undefined : (nameIn(library.armor, c.armorId) ?? 'Not in this version');
+  const armor = contentName(library.armor, c.armorId);
   const worn = [armor, c.shield && 'Shield'].filter(Boolean).join(', ');
-
-  // Notes take what is left of the page, or a third of the last page after longer text.
-  const long = sheet.features.reduce((sum, f) => sum + HEADING + f.feature.text.length, 0) > ONE_PAGE;
-  const end = (
-    <>
-      <section class="print-notes">
-        <h2>Notes</h2>
-        <Lines />
-      </section>
-      <footer>
-        {ATTRIBUTION} {DISCLAIMER}
-      </footer>
-    </>
-  );
 
   return (
     <article class="print-sheet" hidden>
-      <div class="print-front print-page">
+      <div class="print-front">
         <p class="print-app">Pathazar's Register of Adventurers</p>
         <header class="print-who">
           <Field label="Name" value={c.name.trim()} long={c.name.trim().length > 30} />
           <Field label="Level" value={String(c.level)} />
-          <Field label="Species" value={nameIn(library.species, c.speciesId)} />
-          <Field label="Class" value={nameIn(library.classes, c.classId)} />
-          <Field label="Background" value={nameIn(library.backgrounds, c.backgroundId)} />
+          <Field label="Species" value={contentName(library.species, c.speciesId)} />
+          <Field label="Class" value={contentName(library.classes, c.classId)} />
+          <Field label="Background" value={contentName(library.backgrounds, c.backgroundId)} />
         </header>
 
         <div class="print-abilities">
@@ -108,10 +88,12 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
             {unmade.length > 0 && (
               <section>
                 <h2>Still to choose</h2>
-                {unmade.map((h) => (
-                  <p class="print-unmade" key={h.id}>
-                    <span>{h.label}:</span>
-                    {Array.from({ length: h.missing }, (_, i) => (
+                {unmade.map((a) => (
+                  <p class="print-unmade" key={a.key}>
+                    <span>
+                      {a.choice.label}: {pickedText(a)}
+                    </span>
+                    {Array.from({ length: a.count - a.chosen.length }, (_, i) => (
                       <Blank key={i} />
                     ))}
                   </p>
@@ -141,16 +123,22 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
               {sheet.equipment.map((text) => (
                 <p key={text}>{text}</p>
               ))}
-              {/* For what is found along the way. */}
               <Lines />
             </section>
           </div>
         </div>
-        {sheet.features.length === 0 && end}
+        {/* On this page, so that they can never be alone on an extra one. */}
+        <section class="print-notes">
+          <h2>Notes</h2>
+          <Lines />
+        </section>
+        <footer>
+          {ATTRIBUTION} {DISCLAIMER}
+        </footer>
       </div>
 
       {sheet.features.length > 0 && (
-        <section class={long ? 'print-features' : 'print-features print-page'}>
+        <section class="print-features">
           <h2>Features</h2>
           <div class="print-feature-columns">
             {sheet.features.map((f) => (
@@ -158,11 +146,10 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
                 <h3>
                   {f.feature.name} <small>{f.sourceName}</small>
                 </h3>
-                <p class="print-text">{f.feature.text}</p>
+                <FeatureText text={f.feature.text} />
               </section>
             ))}
           </div>
-          {end}
         </section>
       )}
     </article>
@@ -215,13 +202,11 @@ function Uses({ feature, tracker }: Pick<SheetFeature, 'feature' | 'tracker'>) {
   );
 }
 
-/** More ruled lines than any page has room for. The stylesheet cuts them to the space there is. */
-function Lines() {
-  return (
-    <div class="print-lines">
-      {Array.from({ length: 12 }, (_, i) => (
-        <div class="rule" key={i} />
-      ))}
-    </div>
-  );
-}
+/** More ruled lines than page 1 has room for. The stylesheet cuts them to the space that is left. */
+const Lines = () => (
+  <div class="print-lines">
+    {Array.from({ length: 20 }, (_, i) => (
+      <div class="rule" key={i} />
+    ))}
+  </div>
+);

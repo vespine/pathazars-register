@@ -40,3 +40,7 @@ export const restNotes = ({ shortRest, longRest }: Tracker): string =>
   ]
     .filter(Boolean)
     .join(' ');
+
+/** The name of a chosen item, or undefined if none is chosen. */
+export const contentName = (items: { id: string; name: string }[], id: string | null): string | undefined =>
+  id === null ? undefined : (items.find((i) => i.id === id)?.name ?? 'Not in this version');

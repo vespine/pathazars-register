@@ -3,6 +3,9 @@ import { finishCharacter, signTheRegister } from './helpers';
 
 const printButton = (page: Page) => page.getByRole('button', { name: 'Print or save as PDF' });
 
+/** A4 between its margins, in CSS pixels. */
+const PRINTED_AREA = { width: 703, height: 1032 };
+
 /** Page count and page size in points, read from the PDF itself. */
 async function pdf(page: Page) {
   const text = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
@@ -24,11 +27,58 @@ test('a complete level 5 character is an A4 PDF of 2 to 4 pages', async ({ page 
   expect(Math.abs(height - 842)).toBeLessThan(2);
 });
 
-test('notes never add a page to a low level or blank character', async ({ page }) => {
+test('notes and attribution stay on page 1, whatever the level and choices', async ({ page }) => {
   await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+
+  const check = async (what: string) => {
+    for (const level of ['1', '2', '3', '4', '5']) {
+      const label = `${what}, level ${level}`;
+      await page.getByLabel('Level').selectOption(level);
+      const { pages } = await pdf(page);
+      expect(pages, label).toBeGreaterThanOrEqual(1);
+      expect(pages, label).toBeLessThanOrEqual(4);
+
+      // Page 1 is everything but the features, so without them there must be one page.
+      const hidden = await page.addStyleTag({ content: '.print-features { display: none !important }' });
+      expect((await pdf(page)).pages, label).toBe(1);
+      await hidden.evaluate((style) => (style as unknown as HTMLElement).remove());
+
+      await page.emulateMedia({ media: 'print' });
+      const front = page.locator('.print-front');
+      await expect(front.getByRole('heading', { name: 'Notes' })).toBeVisible();
+      await expect(front.getByText('This work includes material')).toBeVisible();
+      const lines = await front.locator('.print-notes .print-lines').evaluate((box) => {
+        const { bottom } = box.getBoundingClientRect();
+        return [...box.children].filter((line) => line.getBoundingClientRect().bottom <= bottom).length;
+      });
+      expect(lines, label).toBeGreaterThanOrEqual(3);
+      await page.emulateMedia({ media: null });
+    }
+  };
+
+  await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
+  await check('class only');
+  await finishCharacter(page, '5');
+  await check('complete');
+  await page.getByLabel('Background').selectOption('');
+  await check('no background');
+});
+
+test('page 1 has room for the longest name', async ({ page }) => {
+  await signTheRegister(page);
+  await finishCharacter(page, '5');
+  await page.getByLabel('Name').fill('W'.repeat(100));
+  await page.addStyleTag({ content: '.print-features { display: none !important }' });
   expect((await pdf(page)).pages).toBe(1);
-  await finishCharacter(page, '1');
-  expect((await pdf(page)).pages).toBe(2);
+  await page.setViewportSize(PRINTED_AREA);
+  await page.emulateMedia({ media: 'print' });
+  // At least 10 mm to spare, for tablets with wider letters.
+  const needed = await page.locator('.print-front').evaluate((front) => {
+    (front as HTMLElement).style.minHeight = '0';
+    return front.getBoundingClientRect().height;
+  });
+  expect(needed).toBeLessThan(PRINTED_AREA.height - 38);
 });
 
 test('only the paper copy is printed, even with a picker open', async ({ page }) => {
@@ -46,13 +96,12 @@ test('a long name with no spaces stays on the page', async ({ page }) => {
   await signTheRegister(page);
   await page.getByLabel('Name').fill('W'.repeat(60));
   await page.emulateMedia({ media: 'print' });
-  // The width of A4 between its margins.
-  await page.setViewportSize({ width: 703, height: 1032 });
+  await page.setViewportSize(PRINTED_AREA);
   await expect(page.locator('.print-sheet').getByText('W'.repeat(60))).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(703);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PRINTED_AREA.width);
   const overflowing = await page
     .locator('.print-sheet *')
-    .evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > 703).length);
+    .evaluateAll((all, width) => all.filter((e) => e.getBoundingClientRect().right > width).length, PRINTED_AREA.width);
   expect(overflowing).toBe(0);
 });
 

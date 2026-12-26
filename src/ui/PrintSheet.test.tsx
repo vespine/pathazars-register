@@ -88,11 +88,12 @@ test('Rage prints three empty boxes and its text, whatever has been used', () =>
 });
 
 test('a half-made choice prints what is chosen and a blank for the rest', () => {
-  const { part, unmade, blanks } = print({
+  const { unmade, blanks } = print({
     classId: 'barbarian',
     choices: { 'barbarian:skills': ['nature'] },
   });
-  expect(within(part('Choices')).getByText('Barbarian skills').parentElement!.textContent).toContain('Nature');
+  expect(unmade('Barbarian skills').textContent).toBe('Barbarian skills: Nature');
+  expect(screen.queryByText('Choices')).toBeNull();
   expect(blanks(unmade('Barbarian skills'))).toBe(1);
 });
 
@@ -104,6 +105,22 @@ test('proficient skills are marked without colour', () => {
 
 test('worn armour and a shield are listed', () => {
   expect(print({ armorId: 'hide', shield: true }).part('Armour worn').textContent).toContain('Hide Armor, Shield');
+});
+
+test('content this version does not know says so', () => {
+  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'plate' });
+  for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
+    expect(part(label).textContent, label).toContain('Not in this version');
+  }
+});
+
+test('feature text is printed in paragraphs, with its words unchanged', () => {
+  const { container } = print(THORA);
+  const text = library.classes[0].features[0].text;
+  const paragraphs = [...container.querySelectorAll('.feature-text')]
+    .map((of) => [...of.querySelectorAll('p')].map((p) => p.textContent).join('\n'));
+  expect(text).toContain('\n');
+  expect(paragraphs).toContain(text);
 });
 
 test('the attribution is printed', () => {

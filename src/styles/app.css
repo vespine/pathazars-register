@@ -579,7 +579,10 @@ summary {
 .feature-text {
   max-width: 70ch;
   padding-bottom: 12px;
-  white-space: pre-line;
+}
+
+.feature-text p + p {
+  margin-top: 8px;
 }
 
 .uses {

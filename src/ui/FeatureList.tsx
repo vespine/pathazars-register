@@ -1,5 +1,6 @@
 import type { SheetFeature } from '../rules/derive';
 import type { Tracker } from '../rules/types';
+import { FeatureText } from './FeatureText';
 import { restNotes } from './format';
 
 export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: string, used: number): void }) {
@@ -18,7 +19,7 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
               <div class="feature" key={key}>
                 <details>
                   <summary>{feature.name}</summary>
-                  <p class="feature-text">{feature.text}</p>
+                  <FeatureText text={feature.text} />
                 </details>
                 {feature.tracker && tracker && (
                   <Uses tracker={feature.tracker} {...tracker} onUse={(used) => p.onUse(tracker.key, used)} />

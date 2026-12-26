@@ -7,7 +7,7 @@ import { loadAll, requestPersistence, save, type Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
 import { downloadText } from './download';
-import { displayName } from './format';
+import { contentName, displayName } from './format';
 import { RestoreButton } from './ImportDialog';
 import { keep, strike, withUnsaved } from './unsaved';
 import { ABOUT_HREF, sheetHref } from './useRoute';
@@ -196,14 +196,12 @@ export function RollScreen() {
 }
 
 function Summary({ character: c }: { character: Character }) {
-  const named = (id: string | null, items: { id: string; name: string }[]) =>
-    id === null ? [] : [items.find((i) => i.id === id)?.name ?? 'Not in this version'];
   const facts = [
     `Level ${c.level}`,
-    ...named(c.speciesId, library.species),
-    ...named(c.classId, library.classes),
-    ...named(c.backgroundId, library.backgrounds),
-  ];
+    contentName(library.species, c.speciesId),
+    contentName(library.classes, c.classId),
+    contentName(library.backgrounds, c.backgroundId),
+  ].filter(Boolean);
   const holes = derive(c, library).holes.length;
   return (
     <>
