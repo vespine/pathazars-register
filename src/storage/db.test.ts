@@ -24,8 +24,8 @@ const named = (name: string, updatedAt = '2026-01-01T00:00:00.000Z'): Character 
   updatedAt,
 });
 
-/** A record the database cannot clone, so it cannot be stored. */
-const uncloneable = (): Character => ({ ...newCharacter(), name: (() => {}) as unknown as string });
+/** Passes the checks, which ignore extra fields, but the database cannot clone it. */
+const uncloneable = (): Character => ({ ...newCharacter(), extra: () => {} }) as Character;
 
 /** Writes a row as another build of the app might have, bypassing the checks. */
 async function putRaw(row: object): Promise<void> {
@@ -118,11 +118,36 @@ describe('saveMany', () => {
     await expect(db.saveMany([named('first'), uncloneable(), named('last')])).rejects.toThrow();
     expect(await names()).toEqual(['already here']);
   });
+});
 
-  it('stores nothing if the database refuses one record', async () => {
-    const noKey = { ...named('no key'), id: undefined as unknown as string };
-    await expect(db.saveMany([named('first'), noKey])).rejects.toThrow();
-    expect(await names()).toEqual([]);
+describe('records that loadAll would refuse', () => {
+  const bad: [string, Partial<Record<keyof Character, unknown>>][] = [
+    ['a negative currentHp', { currentHp: -1 }],
+    ['a NaN currentHp', { currentHp: NaN }],
+    ['a fractional currentHp', { currentHp: 2.5 }],
+    ['level 0', { level: 0 }],
+    ['no id', { id: undefined }],
+  ];
+
+  it.each(bad)('are not saved over the good copy: %s', async (_, change) => {
+    const good = named('Brunna');
+    await db.save(good);
+    await expect(db.save({ ...good, ...change } as Character)).rejects.toThrow('cannot be saved');
+    expect(await storedRows()).toEqual([expect.objectContaining({ name: 'Brunna', level: 1, currentHp: null })]);
+  });
+
+  it('stop the whole of saveMany, leaving the good copy', async () => {
+    const good = named('Brunna');
+    await db.save(good);
+    const changed = { ...good, name: 'changed' };
+    await expect(db.saveMany([changed, { ...named('bad'), level: 0 }])).rejects.toThrow('cannot be saved');
+    expect(await names()).toEqual(['Brunna']);
+  });
+
+  it('are refused by a rejected promise, not a throw', async () => {
+    const result = db.save({ ...named('bad'), level: 0 });
+    expect(result).toBeInstanceOf(Promise);
+    await expect(result).rejects.toThrow();
   });
 });
 
@@ -167,6 +192,35 @@ describe('the connection', () => {
     await db.save(named('after'));
     expect(opened).toHaveBeenCalledTimes(1);
     expect(await names()).toEqual(['after']);
+  });
+
+  it('writes with strict durability, so a finished save survives a power cut', async () => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    const c = named('Brunna');
+    await db.save(c);
+    await db.remove(c.id);
+    const writes = transaction.mock.calls.filter(([, mode]) => mode === 'readwrite');
+    expect(writes.map(([, , options]) => options)).toEqual([{ durability: 'strict' }, { durability: 'strict' }]);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['save', () => db.save(named('after'))],
+    ['loadAll', () => db.loadAll()],
+  ])('reopens during %s if it died before saying so', async (_, use) => {
+    const opened = vi.spyOn(indexedDB, 'open');
+    await db.save(named('before'));
+    // close() raises no close event, so the module still holds the dead connection.
+    (opened.mock.results[0].value as IDBOpenDBRequest).result.close();
+    await use();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a dead connection only once', async () => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('closing', 'InvalidStateError');
+    });
+    await expect(db.save(named('Brunna'))).rejects.toMatchObject({ name: 'InvalidStateError' });
+    expect(transaction).toHaveBeenCalledTimes(2);
   });
 
   it('reopens after the browser terminates it', async () => {

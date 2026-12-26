@@ -25,22 +25,39 @@ function open(): Promise<IDBPDatabase<Schema>> {
     },
     // A newer version in another tab wants to upgrade: get out of its way.
     blocking() {
-      forget();
+      forget(opening);
       void opening.then((db) => db.close());
     },
-    terminated: () => forget(),
+    terminated: () => forget(opening),
   });
-  const forget = () => {
-    if (connection === opening) connection = undefined;
-  };
-  opening.catch(forget); // so that the next call tries again
+  opening.catch(() => forget(opening)); // so that the next call tries again
   connection = opening;
   return opening;
 }
 
+/** Drops a lost connection, unless another has already taken its place. */
+function forget(lost: Promise<IDBPDatabase<Schema>>): void {
+  if (connection === lost) connection = undefined;
+}
+
+async function begin<Mode extends 'readonly' | 'readwrite'>(mode: Mode) {
+  // Strict, so that a save reported as done survives a power cut.
+  const options: IDBTransactionOptions = mode === 'readwrite' ? { durability: 'strict' } : {};
+  const used = open();
+  const db = await used;
+  try {
+    return db.transaction('characters', mode, options);
+  } catch (error) {
+    // The connection can die before its close event arrives. Reopen, once.
+    if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error;
+    forget(used);
+    return (await open()).transaction('characters', mode, options);
+  }
+}
+
 /** Runs the steps in one transaction, resolving once it has committed. */
 async function write(steps: ((store: Store) => Promise<unknown>)[]): Promise<void> {
-  const transaction = (await open()).transaction('characters', 'readwrite');
+  const transaction = await begin('readwrite');
   const results: Promise<unknown>[] = [transaction.done];
   try {
     for (const step of steps) results.push(step(transaction.store));
@@ -55,7 +72,8 @@ async function write(steps: ((store: Store) => Promise<unknown>)[]): Promise<voi
 
 /** Newest first. Rows that cannot be read are reported and left as they are. */
 export async function loadAll(): Promise<Loaded> {
-  const rows: unknown[] = await (await open()).getAll('characters');
+  const transaction = await begin('readonly');
+  const [rows] = await Promise.all([transaction.store.getAll() as Promise<unknown[]>, transaction.done]);
   const loaded: Loaded = { characters: [], unreadable: [] };
   for (const row of rows) {
     const result = parseCharacter(row);
@@ -72,8 +90,12 @@ export function save(c: Character): Promise<void> {
 }
 
 /** All of them are saved, or none. */
-export function saveMany(cs: Character[]): Promise<void> {
-  return write(cs.map((c) => (store) => store.put(c)));
+export async function saveMany(cs: Character[]): Promise<void> {
+  // A record loadAll would refuse must never replace a good copy.
+  if (!cs.every((c) => parseCharacter(c).ok)) {
+    throw new Error('A character is damaged and cannot be saved.');
+  }
+  await write(cs.map((c) => (store) => store.put(c)));
 }
 
 export function remove(id: string): Promise<void> {
