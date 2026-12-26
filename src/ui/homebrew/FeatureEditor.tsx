@@ -46,8 +46,6 @@ export function FeatureEditor(p: {
   const focusNext = useFocusNext();
   const setParts = (parts: Parts) => p.onChange(withParts(f, parts));
 
-  // A part with no name of its own goes by the feature's, on the sheet and as the placeholder here.
-
   // Effects have no ids of their own, so what is half typed in one is kept with it by a number here.
   const effectKeys = useRef<number[]>([]);
   const nextKey = useRef(0);

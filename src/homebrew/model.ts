@@ -192,6 +192,8 @@ class Reader {
   /**
    * As `oneOf`, but for a list that later versions will add to. Amounts and tracker modes are not read
    * this way: adding one must raise `schemaVersion`, or older copies of the app will call good files damaged.
+   * So must any new saved field: this parser drops the fields it doesn't know, so an older copy would
+   * save the record back without them.
    */
   private oneOfGrowing<T extends string>(raw: unknown, known: T[]): T {
     if (typeof raw === 'string' && !known.includes(raw as T)) {

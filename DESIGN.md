@@ -2,7 +2,7 @@
 
 A smart, 5e compatible character sheet.
 
-Status: stage 1 is built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md). Each later stage still needs its own plan, agreed before building starts.
+Status: stage 1 and release 1 of stage 2 are built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md) and [stage 2 plan](docs/superpowers/plans/2026-12-26-stage-2-homebrew.md). Each later stage still needs its own plan, agreed before building starts.
 
 Items marked **[proposed]** were filled in while writing this up and have not been discussed with the owner. Raise any that look wrong.
 
@@ -167,7 +167,7 @@ Owning the books doesn't allow publishing their content. He can type it in throu
 
 ### Principle
 
-A class is mostly a table from level 1 to 20. The class form is that same table, blank. Built-in and homebrew classes use the **same data format and the same code**, and appear side by side in the pickers, with a small "homebrew" label.
+A class is mostly a table from level 1 to 20. The class form is that same table, blank. Built-in and homebrew classes use the **same data format and the same code**, and appear in the same pickers, grouped under "Included" and "Homebrew".
 
 He can start blank, or **copy an existing one and tweak it**. A new idea must not need an app update: anything the app can't calculate is still written down, shown and tracked.
 
@@ -237,9 +237,9 @@ Editing homebrew updates the characters that use it. Deleting something in use n
 - Clearing Chrome's data would erase his characters. Say so plainly in the app.
 - Export everything, or one character, to a file. Import must restore it, including any homebrew the character uses.
 - Validate imported files and treat their contents as untrusted. Never render imported text as HTML.
-- Ask the browser for persistent storage. **[proposed]**
-- Remind him to export if there are changes since the last backup. **[proposed]**
-- Put a version number in saved data and exports, so later releases can migrate them. **[proposed]**
+- Ask the browser for persistent storage.
+- Remind him to export if there are changes since the last backup.
+- Put a version number in saved data and exports, so later releases can migrate them.
 - An app update must never wipe saved data.
 
 ### Privacy

@@ -54,6 +54,7 @@ Spells, the other nine classes, other SRD species and backgrounds, other General
 - Rules data comes only from SRD 5.2.1: `https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf`. Never from memory, wikis, Basic Rules or the purchased books. Do not commit the PDF.
 - Test and example homebrew is invented for the purpose: `Turnipfolk`, `Lamplighter`, `Toll Keeper`. Nothing from a published book, and none of the owner's own homebrew, goes in the repo.
 - **Characters saved by stage 1 must open unchanged.** Existing content ids, choice ids and tracker ids never change (`barbarian:rage`, `barbarian:ability-score-improvement`, and so on). `Character.schemaVersion` stays 1.
+- Any new saved field, in a character or in homebrew, must raise that record's `schemaVersion`. The parsers drop fields they don't know, so an older copy of the app would otherwise save the record back without them.
 - An app update must never wipe saved data. Homebrew never leaves the tablet except in files he saves.
 - Never render user or imported text as HTML. Do not use `dangerouslySetInnerHTML`.
 - No code may branch on a specific content id. Everything routes by `kind`, `effects` and structure.
@@ -351,6 +352,7 @@ Values to pin in tests:
 - Defense is `bonus ac 1 when armored`. Champion's second style shares `distinct: 'fighting-style'`.
 - Heavy armour: Ring Mail 14; Chain Mail 16, Str 13; Splint 17, Str 15; Plate 18, Str 15; all give Disadvantage on Stealth. Below the Strength needed, speed drops by 10.
 - Epic Boons raise a score with `max: 30` as a nested choice.
+- Choices inside a feature start at 1 (`count: { 1: 1 }`), as the feature's own level already hides them; only real steps, such as Weapon Mastery's, name later levels. Enter Fighter and Rogue the same way as Barbarian.
 - A level 5 Dwarf Fighter with Constitution 14 has 49 HP. In Chain Mail with a Shield and Defense, AC is 19.
 
 - [ ] **Step 1: Write failing tests** for the values above, for every class having text in each feature, and for a level 20 character of each class having no `NaN` and no unknown ids.

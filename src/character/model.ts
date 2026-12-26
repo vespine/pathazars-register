@@ -124,7 +124,11 @@ function parseScores(raw: unknown): Character['baseScores'] | null {
 
 type Parsed = { ok: true; value: Character } | { ok: false; reason: 'invalid' | 'newer' };
 
-/** Checks untrusted data and builds a fresh character from the fields it knows. */
+/**
+ * Checks untrusted data and builds a fresh character from the fields it knows. It drops the rest, so any
+ * new saved field must raise `schemaVersion`, or an older copy of the app would save the character back
+ * without it.
+ */
 export function parseCharacter(raw: unknown): Parsed {
   const invalid: Parsed = { ok: false, reason: 'invalid' };
   if (!isObject(raw)) return invalid;
