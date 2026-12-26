@@ -5,6 +5,7 @@ import type { Character } from '../character/model';
 import { loadAll } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { downloadText } from './download';
+import { PrintButton } from './PrintButton';
 import { SheetScreen } from './SheetScreen';
 import { hasFailed, keep, revive, unsaved } from './unsaved';
 import { useAutosave, type SaveStatus } from './useAutosave';
@@ -70,6 +71,7 @@ function OpenCharacter(p: { opened: Character; warning: ComponentChildren }) {
           <button type="button" onClick={post}>
             Post a copy (backup)
           </button>
+          <PrintButton name={character.name} />
         </nav>
       </div>
       <SheetScreen character={character} onChange={setCharacter} />

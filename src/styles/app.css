@@ -313,6 +313,22 @@ input:focus {
   margin: 0;
 }
 
+.sheet-bar .toolbar {
+  align-items: flex-start;
+}
+
+.print-option {
+  flex: 1 1 240px;
+}
+
+.print-option .note {
+  margin-top: 4px;
+}
+
+.print-option .alert {
+  margin: 8px 0 0;
+}
+
 /* Kept in the page when empty, so that screen readers hear what arrives. */
 .done {
   color: var(--accent);

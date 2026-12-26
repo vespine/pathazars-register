@@ -1,6 +1,6 @@
 import type { Character } from '../character/model';
 import type { ActiveChoice } from '../rules/derive';
-import type { Ability, Option } from '../rules/types';
+import type { Ability, Option, Tracker } from '../rules/types';
 
 export const ABILITY_NAMES: [Ability, string][] = [
   ['str', 'Strength'],
@@ -31,3 +31,12 @@ export function pickedText({ choice, chosen }: ActiveChoice): string {
   };
   return choice.options.filter((o) => chosen.includes(o.id)).map(inWords).join(', ');
 }
+
+/** What gives a tracker's uses back, such as "Long rest restores all." */
+export const restNotes = ({ shortRest, longRest }: Tracker): string =>
+  [
+    shortRest !== 0 && `Short rest restores ${shortRest}.`,
+    longRest !== 0 && `Long rest restores ${longRest}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');

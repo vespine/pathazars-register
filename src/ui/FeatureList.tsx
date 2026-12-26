@@ -1,5 +1,6 @@
 import type { SheetFeature } from '../rules/derive';
 import type { Tracker } from '../rules/types';
+import { restNotes } from './format';
 
 export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: string, used: number): void }) {
   // Features of one source arrive together.
@@ -31,14 +32,9 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
 }
 
 function Uses(p: { tracker: Tracker; max: number; used: number; onUse(used: number): void }) {
-  const { name, shortRest, longRest } = p.tracker;
-  const notes = [
-    shortRest !== 0 && `Short rest restores ${shortRest}.`,
-    longRest !== 0 && `Long rest restores ${longRest}.`,
-  ].filter(Boolean);
   return (
     <fieldset class="uses">
-      <legend>{name}</legend>
+      <legend>{p.tracker.name}</legend>
       <div class="use-boxes">
         {Array.from({ length: p.max }, (_, i) => {
           const spent = i < p.used;
@@ -55,7 +51,7 @@ function Uses(p: { tracker: Tracker; max: number; used: number; onUse(used: numb
           );
         })}
       </div>
-      <small>Tick when used. {notes.join(' ')}</small>
+      <small>Tick when used. {restNotes(p.tracker)}</small>
     </fieldset>
   );
 }

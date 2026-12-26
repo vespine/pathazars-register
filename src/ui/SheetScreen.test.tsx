@@ -35,7 +35,7 @@ const barbarian = (level = 1): Partial<Character> => ({ classId: 'barbarian', le
 test('class first: Rage appears and species stays a hole', async () => {
   const { saved } = open();
   await choose('Class', 'barbarian');
-  expect(screen.getByText('Rage')).toBeDefined();
+  expect(within(screen.getByRole('region', { name: 'Features' })).getByText('Rage')).toBeDefined();
   expect(holes().getByRole('button', { name: /Species/ })).toBeDefined();
   expect(saved().updatedAt > '2020-01-01T00:00:00.000Z').toBe(true);
 });

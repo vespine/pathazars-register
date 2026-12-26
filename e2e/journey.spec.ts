@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { signTheRegister } from './helpers';
+import { finishCharacter, signTheRegister } from './helpers';
 
 /** Everything the sheet shows: its words and what is in its fields. */
 const snapshot = (page: Page) =>
@@ -23,25 +23,8 @@ const clearDatabase = (page: Page) =>
 
 test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async ({ page }, info) => {
   await signTheRegister(page);
-  await page.getByLabel('Name').fill('Thora');
-  await page.getByLabel('Level').selectOption('5');
-  await page.getByLabel('Species').selectOption('dwarf');
-  await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
-  await page.getByLabel('Background').selectOption('soldier');
-  await page.getByRole('button', { name: 'Use standard set' }).click();
-
-  const holes = page.getByRole('region', { name: /Holes in the record/ }).getByRole('button');
+  await finishCharacter(page, '5');
   const dialog = page.getByRole('dialog');
-  const takeable = dialog.locator(
-    'input[type=checkbox]:enabled:not(:checked), .option:last-child input[type=radio]:not(:checked), [aria-label^="Add 1"]:enabled',
-  );
-  await expect(holes.first()).toBeVisible();
-  for (let left = (await holes.count()) - 1; left >= 0; left--) {
-    await holes.first().click();
-    while (await takeable.count()) await takeable.first().click();
-    await dialog.getByRole('button', { name: 'Done' }).click();
-    await expect(holes).toHaveCount(left);
-  }
   await expect(page.getByText('No holes. I hardly know what to do with myself.')).toBeVisible();
   const built = await snapshot(page);
 

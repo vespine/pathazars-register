@@ -12,6 +12,7 @@ import { ABILITY_NAMES } from './format';
 import { HeaderFields } from './HeaderFields';
 import { focusHole, HolesPanel } from './HolesPanel';
 import { NumbersPanel } from './NumbersPanel';
+import { PrintSheet } from './PrintSheet';
 import { SkillsPanel } from './SkillsPanel';
 
 interface OpenedChoice {
@@ -60,49 +61,52 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
   };
 
   return (
-    <div class="sheet">
-      <HeaderFields character={character} onChange={change} />
-      <div class="columns">
-        <div class="column">
-          <AbilityPanel
-            baseScores={character.baseScores}
-            abilities={sheet.abilities}
-            suggested={cls?.suggestedScores}
-            onChange={(baseScores) => change({ baseScores })}
-          />
-          <NumbersPanel
-            sheet={sheet}
-            onHp={(currentHp) => change({ currentHp })}
-            onRest={(kind) => change(rest(character, kind, library))}
-          />
+    <>
+      <div class="sheet">
+        <HeaderFields character={character} onChange={change} />
+        <div class="columns">
+          <div class="column">
+            <AbilityPanel
+              baseScores={character.baseScores}
+              abilities={sheet.abilities}
+              suggested={cls?.suggestedScores}
+              onChange={(baseScores) => change({ baseScores })}
+            />
+            <NumbersPanel
+              sheet={sheet}
+              onHp={(currentHp) => change({ currentHp })}
+              onRest={(kind) => change(rest(character, kind, library))}
+            />
+          </div>
+          <div class="column">
+            <HolesPanel holes={sheet.holes} choices={sheet.choices} onOpen={openHole} />
+            {otherChoices.some((a) => a.chosen.length > 0) && (
+              <section class="panel" aria-labelledby="choices-title">
+                <h2 id="choices-title">Choices made</h2>
+                <ChoiceRows choices={otherChoices} onOpen={openChoice} />
+              </section>
+            )}
+          </div>
         </div>
-        <div class="column">
-          <HolesPanel holes={sheet.holes} choices={sheet.choices} onOpen={openHole} />
-          {otherChoices.some((a) => a.chosen.length > 0) && (
-            <section class="panel" aria-labelledby="choices-title">
-              <h2 id="choices-title">Choices made</h2>
-              <ChoiceRows choices={otherChoices} onOpen={openChoice} />
-            </section>
-          )}
-        </div>
-      </div>
-      <SkillsPanel skills={sheet.skills} />
-      <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={openChoice} />
-      <FeatureList
-        features={sheet.features}
-        onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}
-      />
-      {open && opened && (
-        <ChoicePicker
-          active={open}
-          onChange={(chosen) =>
-            change({
-              choices: { ...character.choices, [open.key]: withHidden(chosen, opened.hidden, open) },
-            })
-          }
-          onClose={closeChoice}
+        <SkillsPanel skills={sheet.skills} />
+        <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={openChoice} />
+        <FeatureList
+          features={sheet.features}
+          onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}
         />
-      )}
-    </div>
+        {open && opened && (
+          <ChoicePicker
+            active={open}
+            onChange={(chosen) =>
+              change({
+                choices: { ...character.choices, [open.key]: withHidden(chosen, opened.hidden, open) },
+              })
+            }
+            onClose={closeChoice}
+          />
+        )}
+      </div>
+      <PrintSheet character={character} sheet={sheet} />
+    </>
   );
 }
