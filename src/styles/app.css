@@ -693,6 +693,11 @@ dialog {
   color: inherit;
 }
 
+/* Wide enough for its four buttons to stay in one row. */
+dialog:has(.clashes) {
+  width: min(620px, calc(100vw - 24px));
+}
+
 dialog::backdrop {
   background: var(--shade);
 }

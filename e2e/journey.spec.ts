@@ -76,10 +76,16 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
 
   // The same file can be picked again and again.
   await load(good);
+  await expect(page.getByRole('status')).toHaveText('Everything in this file is already here. Nothing was changed.');
+  await entry.getByRole('link', { name: 'Open' }).click();
+  await page.getByLabel('Name').fill('Thorin');
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+  await expect(page.getByRole('listitem', { name: 'Thorin' })).toBeVisible();
+  await load(good);
   await expect(dialog.getByRole('button', { name: 'Replace' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Keep both' }).click();
-  await expect(page.getByRole('listitem', { name: 'Thora' })).toHaveCount(2);
+  await expect(page.getByRole('listitem', { name: /^Thor(a|in)$/ })).toHaveCount(2);
   await load(good);
   await dialog.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');

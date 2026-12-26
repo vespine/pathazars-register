@@ -186,8 +186,8 @@ export function RollScreen() {
     <div class="roll">
       <ScreenHeading>The roll</ScreenHeading>
       <p class="note">
-        Characters are kept only on this device. Clearing Chrome's data erases them, so post a copy
-        (backup) regularly.
+        Characters and homebrew are kept only on this device. Clearing Chrome's data erases them, so
+        post a copy (backup) regularly.
       </p>
       <div class="toolbar">
         <button ref={signButton} type="button" class="primary" onClick={sign}>

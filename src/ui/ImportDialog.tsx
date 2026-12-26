@@ -1,15 +1,15 @@
 // Loading a backup file: the button, and the question asked when some of it is already here.
 
 import { useRef, useState } from 'preact/hooks';
-import { findClashes, mergeImport, readBackup, sameHomebrew, type Contents } from '../character/backup';
+import { findClashes, mergeImport, readBackup, sameRecord, type Contents, type OnClash } from '../character/backup';
+import type { Character } from '../character/model';
+import type { Homebrew } from '../homebrew/model';
 import { noteLoaded, saveAll } from '../storage/db';
 import { Dialog } from './Dialog';
 import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
 import { homebrewKeeper, onlyInMemory } from './heldHomebrew';
 import type { Message } from './RollScreen';
-import { forget, loadLatest } from './unsaved';
-
-type OnClash = 'replace' | 'keepBoth';
+import { forget, loadLatest, unsaved } from './unsaved';
 
 /** One line of the question. */
 interface Pair {
@@ -46,24 +46,44 @@ function pairsOf(here: Contents, incoming: Contents): Pair[] {
   ];
 }
 
-/** What to save. Homebrew that is the same here is left out, unless it is only here in memory. */
-function toSave(here: Contents, incoming: Contents, onClash: OnClash, reserved: string[]): Contents {
-  const { characters, homebrew } = mergeImport(here, incoming, onClash, reserved);
-  const written = new Set(homebrew.map((h) => h.id));
-  const unstored = here.homebrew.filter(
-    (h) => onlyInMemory(h.id) && !written.has(h.id) && incoming.homebrew.some((i) => sameHomebrew(i, h)),
-  );
-  return { characters, homebrew: [...homebrew, ...unstored] };
+/** What is in the file and is left as it is here, but is only in memory. */
+function unstored<T extends Character | Homebrew>(
+  here: T[], incoming: T[], written: T[], reserved: string[], inMemory: (id: string) => boolean,
+) {
+  // Never over a stored record that cannot be opened.
+  const taken = new Set([...reserved, ...written.map(({ id }) => id)]);
+  const left = here.filter(({ id }) => inMemory(id) && !taken.has(id) && incoming.some((i) => i.id === id));
+  const same = left.filter((r) => incoming.some((i) => sameRecord(i, r)));
+  return { same, differing: left.filter((r) => !same.includes(r)) };
 }
 
-/** Such as "1 character and 2 homebrew items loaded." */
-function inWords({ characters, homebrew }: Contents): string {
+/**
+ * What to save. `loaded` is what the file brings, with anything the same that was only in memory. `kept`
+ * is his own version of what the file has differently, if that was only in memory: he has been told
+ * that it stays, so it must not be gone when the app closes.
+ */
+function toSave(here: Contents, incoming: Contents, onClash: OnClash, reserved: string[]) {
+  const { characters, homebrew } = mergeImport(here, incoming, onClash, reserved);
+  const c = unstored(here.characters, incoming.characters, characters, reserved, (id) => unsaved(id) !== undefined);
+  const h = unstored(here.homebrew, incoming.homebrew, homebrew, reserved, onlyInMemory);
+  const loaded: Contents = { characters: [...characters, ...c.same], homebrew: [...homebrew, ...h.same] };
+  const kept: Contents =
+    onClash === 'addMissing' ? { characters: c.differing, homebrew: h.differing } : { characters: [], homebrew: [] };
+  return { loaded, kept };
+}
+
+/** Such as "1 character and 2 homebrew items loaded." `asked` is whether some of it differs from what is here. */
+function inWords({ characters, homebrew }: Contents, asked: boolean): string {
   const count = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]);
   const counts = [
     ...count(characters.length, 'character', 'characters'),
     ...count(homebrew.length, 'homebrew item', 'homebrew items'),
   ];
-  if (counts.length === 0) return 'Everything in this file is already here. Nothing was changed.';
+  if (counts.length === 0) {
+    return asked
+      ? 'Nothing in this file was missing here. Nothing was changed.'
+      : 'Everything in this file is already here. Nothing was changed.';
+  }
   return `${counts.join(' and ')} loaded.`;
 }
 
@@ -74,25 +94,31 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
   const failed = (error: unknown) => problem(error instanceof Unsafe ? UNSAFE : NOT_LOADED);
 
   const bringIn = async (incoming: Contents, onClash: OnClash) => {
+    let loaded: Contents;
     let records: Contents;
     try {
       const { here, reserved } = await lookHere(incoming);
-      records = toSave(here, incoming, onClash, reserved);
+      const saving = toSave(here, incoming, onClash, reserved);
+      loaded = saving.loaded;
+      records = {
+        characters: [...loaded.characters, ...saving.kept.characters],
+        homebrew: [...loaded.homebrew, ...saving.kept.homebrew],
+      };
       await saveAll(records);
     } catch (error) {
       return failed(error);
     }
-    // What was held in memory for a replaced record must not cover the loaded one.
+    // It is stored now. What was held in memory for a replaced record must not cover the loaded one.
     for (const c of records.characters) forget(c.id);
     for (const h of records.homebrew) homebrewKeeper.forget(h.id);
     // They keep their own dates, so the backup reminder has to be told. If that fails, they are loaded all the same.
-    const written = [...records.characters, ...records.homebrew].map(({ id }) => id);
-    if (written.length > 0) await noteLoaded(written).catch(() => {});
+    const ids = [...loaded.characters, ...loaded.homebrew].map(({ id }) => id);
+    if (ids.length > 0) await noteLoaded(ids).catch(() => {});
     await p.reload();
     // Any deleted earlier may be saved again. A sheet does this for its own character. After the
     // reload, because an older read could still have reported the deletion until then.
     for (const h of records.homebrew) homebrewKeeper.revive(h.id);
-    p.onMessage({ kind: 'done', text: inWords(records) });
+    p.onMessage({ kind: 'done', text: inWords(loaded, onClash === 'addMissing') });
   };
 
   const choose = async (file: File) => {
@@ -151,7 +177,7 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
   );
 }
 
-/** Closing it any other way than the two answers changes nothing. */
+/** Closing it any other way than the three answers changes nothing. */
 function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onClose(): void }) {
   return (
     <Dialog
@@ -167,10 +193,13 @@ function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onCl
             <button type="button" onClick={close}>
               Cancel
             </button>
+            <button type="button" class="primary" onClick={answer('addMissing')}>
+              Add only what's missing
+            </button>
             <button type="button" class="danger" onClick={answer('replace')}>
               Replace
             </button>
-            <button type="button" class="primary" onClick={answer('keepBoth')}>
+            <button type="button" onClick={answer('keepBoth')}>
               Keep both
             </button>
           </>
@@ -188,11 +217,12 @@ function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onCl
           </li>
         ))}
       </ul>
-      <p>
-        Replace overwrites the ones here with the ones in the file. Keep both leaves them as they are
-        and adds the ones in the file as extras. If homebrew is replaced, characters here that use it
-        will change to match.
-      </p>
+      <p>Add only what's missing leaves everything already here as it is, and brings in the rest.</p>
+      <p>Replace overwrites the ones here, and undoes anything done to them since the file was made.</p>
+      {p.pairs.some(({ kind }) => kind !== 'Character') && (
+        <p>If homebrew is replaced, characters here that use it will change to match.</p>
+      )}
+      <p>Keep both leaves the ones here as they are, and adds the ones in the file as extras.</p>
     </Dialog>
   );
 }

@@ -41,6 +41,7 @@ const entry = (name: string) => within(screen.getByRole('listitem', { name }));
 const entryNames = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent);
 const dialog = () => within(screen.getByRole('dialog'));
 const SIGN = 'Sign the register (new character)';
+const ADD_MISSING = "Add only what's missing";
 
 async function openRoll(...characters: Character[]) {
   if (characters.length) await db.saveMany(characters);
@@ -69,7 +70,7 @@ test('an empty roll offers to sign, and says where characters are kept', async (
   await openRoll();
   expect(
     screen.getByText(
-      "Characters are kept only on this device. Clearing Chrome's data erases them, so post a copy (backup) regularly.",
+      "Characters and homebrew are kept only on this device. Clearing Chrome's data erases them, so post a copy (backup) regularly.",
     ),
   ).toBeDefined();
   expect(button('Post a copy of everything (backup)').disabled).toBe(true);
@@ -276,7 +277,7 @@ test('a clash gives both dates for each character', async () => {
   await load(
     backupOf(
       { ...thora, name: 'Thora Stonehand', updatedAt: '2026-02-01T08:30:00.000Z' },
-      { ...dain, updatedAt: '2026-04-01T10:15:00.000Z' },
+      { ...dain, level: 2, updatedAt: '2026-04-01T10:15:00.000Z' },
       named('Bofur'),
     ),
   );
@@ -467,6 +468,7 @@ test('says when the backup cannot be saved here', async () => {
 
 test.each([
   ['Cancel', ['Changed since']],
+  [ADD_MISSING, ['Changed since', 'Dain']],
   ['Replace', ['Dain', 'Thora']],
   ['Keep both', ['Changed since', 'Dain', 'Thora']],
 ])('a clash asks once; %s', async (answer, names) => {
@@ -476,8 +478,12 @@ test.each([
   await screen.findByRole('dialog');
   expect(dialog().getByRole('heading').textContent).toBe('Some of these are already here.');
   expect(within(dialog().getByRole('listitem')).getByText('Changed since')).toBeDefined();
-  expect(dialog().getByText(/Replace overwrites the ones here/)).toBeDefined();
-  expect(dialog().getAllByRole('button')[0]!.textContent).toBe('Cancel');
+  expect(
+    dialog().getByText('Replace overwrites the ones here, and undoes anything done to them since the file was made.'),
+  ).toBeDefined();
+  expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel', ADD_MISSING, 'Replace', 'Keep both']);
+  expect(button(ADD_MISSING).className).toBe('primary');
+  expect(dialog().queryByText(/If homebrew is replaced/)).toBeNull();
   await fireEvent.click(dialog().getByRole('button', { name: answer }));
   await waitFor(() => expect(entryNames().sort()).toEqual(names));
   expect(await storedNames()).toEqual(names);
@@ -660,15 +666,16 @@ test('the question says what each thing is, and shows names as text', async () =
   );
   const same = brewed('species', 'Same');
   await db.saveAll({ characters: [], homebrew: [...homebrew, same] });
-  const thora = named('Thora');
-  await openRoll(thora);
+  const [thora, dain] = [named('Thora'), named('Dain')];
+  await openRoll(thora, dain);
   const changed = homebrew.map((h) => ({ ...h, item: { ...h.item, description: 'New' } }) as Homebrew);
-  await load(fileOf([thora], [...changed, same]));
+  await load(fileOf([{ ...thora, level: 2 }, dain], [...changed, same]));
   await screen.findByRole('dialog');
   expect(dialog().getAllByRole('listitem').map((li) => li.querySelector('.clash-name')!.textContent)).toEqual([
     'Character: Thora', 'Species: <b>species</b>', 'Background: <b>background</b>', 'Class: Unnamed class', 'Subclass: <b>subclass</b>',
   ]);
   expect(dialog().getByRole('list').querySelector('b')).toBeNull();
+  expect(dialog().getByText('If homebrew is replaced, characters here that use it will change to match.')).toBeDefined();
 });
 
 test.each([
@@ -693,6 +700,124 @@ test.each([
   expect(await speedOf('Visitor')).toMatchObject({ speed: 35 });
   expect(await speedOf('Here')).toMatchObject({ speed: answer === 'Replace' ? 35 : 25 });
   expect((await stored()).find((c) => c.name === 'Here')).toEqual(here);
+});
+
+const ALL_HERE = 'Everything in this file is already here. Nothing was changed.';
+
+test('a full backup brings back a deleted species without undoing what was done to its character since', async () => {
+  const sent = sending();
+  const folk = brewed('species', 'Turnipfolk', { speed: 25 });
+  await db.saveHomebrew(folk);
+  await openRoll({ ...named('Thora'), speciesId: folk.id }, named('Dain'));
+  await fireEvent.click(button(POST_ALL));
+  await waitFor(() => expect(sent).toHaveBeenCalled());
+  const file = sent.mock.lastCall![1];
+
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thora the Bold' } });
+  await fireEvent.click(screen.getByRole('link', { name: 'Back to the roll' }));
+  await findButton(SIGN);
+  await waitFor(async () => expect(await storedNames()).toEqual(['Dain', 'Thora the Bold']));
+  const before = await stored();
+  await homebrewKeeper.strike(folk.id);
+  await screen.findByText(/Not in the register any more/);
+
+  await load(file);
+  await screen.findByRole('dialog');
+  // Dain is just as he was, and the species is new here.
+  expect(dialog().getAllByRole('listitem')).toHaveLength(1);
+  await fireEvent.click(dialog().getByRole('button', { name: ADD_MISSING }));
+  await loaded('1 homebrew item loaded.');
+  expect(await storedHomebrew()).toEqual([folk]);
+  expect(await stored()).toEqual(before);
+  expect(entry('Thora the Bold').getByText('Level 1, Turnipfolk')).toBeDefined();
+  expect((await db.readMeta()).loadedSince).toEqual([folk.id]);
+});
+
+test('a file with nothing new or different says so without asking', async () => {
+  const [thora, folk] = [named('Thora'), brewed('species', 'Turnipfolk')];
+  await db.saveHomebrew(folk);
+  await openRoll(thora);
+  await load(fileOf([{ ...thora, updatedAt: LATER }], [folk]));
+  await loaded(ALL_HERE);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await stored()).toEqual([thora]);
+  expect((await db.readMeta()).loadedSince).toEqual([]);
+});
+
+test('says so when nothing in the file was missing', async () => {
+  const thora = named('Thora');
+  await openRoll(thora);
+  await load(backupOf({ ...thora, level: 2 }));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: ADD_MISSING }));
+  await loaded('Nothing in this file was missing here. Nothing was changed.');
+  expect(await stored()).toEqual([thora]);
+  expect((await db.readMeta()).loadedSince).toEqual([]);
+});
+
+test.each(['after a wipe', 'after a failed save'])('adding what is missing stores what is only in memory %s, as it is here', async (how) => {
+  const older = brewed('species', 'Turnipfolk', { speed: 25 });
+  const newer = { ...older, item: { ...older.item, speed: 35 } } as Homebrew;
+  if (how === 'after a wipe') await db.saveHomebrew(newer);
+  await openRoll();
+  if (how === 'after a wipe') await deleteDB('pathazar');
+  else {
+    const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+    await homebrewKeeper.keep(newer).catch(() => {});
+    save.mockRestore();
+  }
+  const visitor = { ...named('Visitor'), speciesId: older.id };
+  await load(fileOf([visitor], [older]));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: ADD_MISSING }));
+  // His own version did not come from the file.
+  await loaded('1 character loaded.');
+  expect(await storedHomebrew()).toEqual([newer]);
+  expect(await stored()).toEqual([visitor]);
+  expect((await db.readMeta()).loadedSince).toEqual([visitor.id]);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('adding what is missing stores a character change that could not be saved', async () => {
+  const thora = named('Thora');
+  await failToSaveThorin(thora);
+  await toTheRoll();
+  await findButton(SIGN);
+  await load(backupOf(thora, named('Dain')));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: ADD_MISSING }));
+  await loaded('1 character loaded.');
+  expect(await storedNames()).toEqual(['Dain', 'Thorin']);
+  expect(alerts()).toEqual([]);
+});
+
+test('a character only in memory is stored by loading the same from a file', async () => {
+  await failToSaveThorin(named('Thora'));
+  await toTheRoll();
+  await findButton(SIGN);
+  await load(backupOf((await loadLatest()).characters[0]!));
+  await loaded('1 character loaded.');
+  expect(await storedNames()).toEqual(['Thorin']);
+  expect(alerts()).toEqual([]);
+});
+
+test('what is in memory is never stored over a record that cannot be opened', async () => {
+  const folk = brewed('species', 'Turnipfolk');
+  await openRoll();
+  const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+  await homebrewKeeper.keep(folk).catch(() => {});
+  save.mockRestore();
+  const raw = await openDB('pathazar');
+  const unreadable = { ...folk, schemaVersion: 2 };
+  await raw.put('homebrew', unreadable);
+  raw.close();
+  await load(fileOf([], [folk]));
+  await loaded('1 homebrew item loaded.');
+  const after = await openDB('pathazar');
+  const found = await after.get('homebrew', folk.id);
+  after.close();
+  expect(found).toEqual(unreadable);
 });
 
 test('homebrew deleted in this window and brought back saves its changes again', async () => {

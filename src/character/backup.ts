@@ -115,13 +115,19 @@ function readEach<T>(raw: unknown[], parse: (raw: unknown) => Parsed<T>): T[] | 
 }
 
 /** Everything but the dates, with each object's keys in one order. */
-const essence = ({ kind, item }: Homebrew): string =>
-  JSON.stringify([kind, item], (_, value: unknown) =>
+const essence = (record: Character | Homebrew): string =>
+  JSON.stringify({ ...record, createdAt: '', updatedAt: '' }, (_, value: unknown) =>
     isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
   );
 
-/** Whether two homebrew items differ at most in their dates. */
-export const sameHomebrew = (a: Homebrew, b: Homebrew): boolean => essence(a) === essence(b);
+/** Whether two records differ at most in their dates. */
+export const sameRecord = <T extends Character | Homebrew>(a: T, b: T): boolean => essence(a) === essence(b);
+
+/**
+ * What to do with what is here in another version. 'addMissing' leaves it as it is, and what comes in
+ * uses it.
+ */
+export type OnClash = 'addMissing' | 'replace' | 'keepBoth';
 
 /** A record here, and the one in the file that would write over it. */
 export interface Clash<T> {
@@ -129,19 +135,41 @@ export interface Clash<T> {
   inFile: T;
 }
 
-function clashesOf<T extends { id: string }>(existing: T[], incoming: T[], same: (a: T, b: T) => boolean): Clash<T>[] {
+function clashesOf<T extends Character | Homebrew>(existing: T[], incoming: T[]): Clash<T>[] {
   const byId = new Map(existing.map((record) => [record.id, record]));
   return incoming.flatMap((inFile) => {
     const here = byId.get(inFile.id);
-    return here && !same(here, inFile) ? [{ here, inFile }] : [];
+    return here && !sameRecord(here, inFile) ? [{ here, inFile }] : [];
   });
 }
 
-/** What he must be asked about: any character already here, and homebrew that is here but differs. */
+/** What he must be asked about: whatever is here but differs by more than its dates. */
 export const findClashes = (existing: Contents, incoming: Contents) => ({
-  characters: clashesOf(existing.characters, incoming.characters, () => false),
-  homebrew: clashesOf(existing.homebrew, incoming.homebrew, sameHomebrew),
+  characters: clashesOf(existing.characters, incoming.characters),
+  homebrew: clashesOf(existing.homebrew, incoming.homebrew),
 });
+
+/** What becomes of each incoming record: not saved, saved under its own id, or saved under a new one. */
+function fates<T extends Character | Homebrew>(
+  existing: T[], incoming: T[], onClash: OnClash, reserved: Set<string>,
+): ('leave' | 'keepId' | 'newId')[] {
+  const here = new Set(existing.map(({ id }) => id));
+  const clashing = new Set(clashesOf(existing, incoming).map((c) => c.inFile));
+  const seen = new Set<string>();
+  /** Ids here that the file writes over. */
+  const replaced = new Set<string>();
+  return incoming.map((r) => {
+    const { id } = r;
+    const repeated = seen.has(id);
+    seen.add(id);
+    if (reserved.has(id)) return 'newId';
+    const stays = here.has(id) && (onClash === 'addMissing' || !clashing.has(r));
+    if (stays && !replaced.has(id)) return 'leave';
+    if (repeated || (clashing.has(r) && onClash === 'keepBoth')) return 'newId';
+    if (clashing.has(r)) replaced.add(id);
+    return 'keepId';
+  });
+}
 
 /** Puts new ids in place of old ones. */
 type Moved = ReadonlyMap<string, string>;
@@ -184,17 +212,17 @@ function moveItem(h: Homebrew, id: string, moved: Moved): Homebrew {
 function mergeHomebrew(
   existing: Homebrew[],
   incoming: Homebrew[],
-  clashing: Set<Homebrew>,
-  onClash: 'replace' | 'keepBoth',
+  onClash: OnClash,
   reserved: Set<string>,
   freshId: () => string,
 ): { homebrew: Homebrew[]; moved: Moved } {
   const here = new Set(existing.map((h) => h.id));
   const moved = new Map<string, string>();
   const firsts = new Map<string, Homebrew>();
-  const entries = incoming.map((h) => {
+  const fate = fates(existing, incoming, onClash, reserved);
+  const entries = incoming.map((h, i) => {
     if (!firsts.has(h.id)) firsts.set(h.id, h);
-    return { h, id: h.id, same: here.has(h.id) && !clashing.has(h) };
+    return { h, id: h.id, fate: fate[i]! };
   });
   type Entry = (typeof entries)[number];
   const move = (entry: Entry) => {
@@ -202,17 +230,7 @@ function mergeHomebrew(
     // If an id is repeated in the file, whatever refers to it means the first.
     if (firsts.get(entry.h.id) === entry.h) moved.set(entry.h.id, entry.id);
   };
-
-  /** Ids here that the file writes over. */
-  const replaced = new Set<string>();
-  for (const entry of entries) {
-    const { h, same } = entry;
-    const repeated = firsts.get(h.id) !== h;
-    if (reserved.has(h.id)) move(entry);
-    else if (same && !replaced.has(h.id)) continue;
-    else if (repeated || (clashing.has(h) && onClash === 'keepBoth')) move(entry);
-    else if (clashing.has(h)) replaced.add(h.id);
-  }
+  for (const entry of entries) if (entry.fate === 'newId') move(entry);
 
   // An item whose class has moved must follow it, but the one here belongs to the class here, so this
   // is another item. Moving a class can in turn move what refers to that.
@@ -227,30 +245,26 @@ function mergeHomebrew(
   }
 
   return {
-    homebrew: entries.filter(({ h, id, same }) => !same || id !== h.id).map(({ h, id }) => moveItem(h, id, moved)),
+    homebrew: entries.filter(({ h, id, fate }) => fate !== 'leave' || id !== h.id).map(({ h, id }) => moveItem(h, id, moved)),
     moved,
   };
 }
 
 /**
- * The records to save for an import. Neither input is changed. Homebrew that is already here, dates
- * aside, is left out. What gets a new id is still used by the incoming characters and homebrew that
+ * The records to save for an import. Neither input is changed. What is already here, dates aside, is
+ * left out. What gets a new id is still used by the incoming characters and homebrew that
  * used it, and by nothing else.
  * `reservedIds` belong to stored records the app cannot open, so they are never written over.
  */
 export function mergeImport(
   existing: Contents,
   incoming: Contents,
-  onClash: 'replace' | 'keepBoth',
+  onClash: OnClash,
   reservedIds: string[],
 ): Contents {
-  const clashes = findClashes(existing, incoming);
-  const clashingCharacters = new Set(clashes.characters.map((c) => c.inFile));
-  const clashingHomebrew = new Set(clashes.homebrew.map((c) => c.inFile));
   const reserved = new Set(reservedIds);
   const everything = [existing.characters, existing.homebrew, incoming.characters, incoming.homebrew];
   const taken = new Set([...reserved, ...everything.flatMap((records) => records.map(({ id }) => id))]);
-  const seen = new Set<string>();
 
   const fresh = (make: () => string): string => {
     let id = make();
@@ -260,13 +274,12 @@ export function mergeImport(
   };
 
   const { homebrew, moved } = mergeHomebrew(
-    existing.homebrew, incoming.homebrew, clashingHomebrew, onClash, reserved, () => fresh(newHomebrewId),
+    existing.homebrew, incoming.homebrew, onClash, reserved, () => fresh(newHomebrewId),
   );
-  const characters = incoming.characters.map((c) => {
-    const needsNewId =
-      reserved.has(c.id) || seen.has(c.id) || (onClash === 'keepBoth' && clashingCharacters.has(c));
-    seen.add(c.id);
-    return { ...repoint(c, moved), id: needsNewId ? fresh(() => crypto.randomUUID()) : c.id };
+  const fate = fates(existing.characters, incoming.characters, onClash, reserved);
+  const characters = incoming.characters.flatMap((c, i) => {
+    if (fate[i] === 'leave') return [];
+    return [{ ...repoint(c, moved), id: fate[i] === 'newId' ? fresh(() => crypto.randomUUID()) : c.id }];
   });
   return { characters, homebrew };
 }
