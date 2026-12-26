@@ -1,4 +1,5 @@
 import type { Character } from '../character/model';
+import type { Homebrew, HomebrewKind } from '../homebrew/model';
 import { pickedOptions } from '../rules/choices';
 import type { ActiveChoice, SheetFeature } from '../rules/derive';
 import type { Ability, Option, Tracker } from '../rules/types';
@@ -14,9 +15,18 @@ export const ABILITY_NAMES: [Ability, string][] = [
 
 export const displayName = (c: Character): string => c.name.trim() || 'Unnamed';
 
-/** When the character was last changed, as this device writes dates and times. */
-export const lastChanged = (c: Character): string =>
-  new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const KIND_NAMES: Record<HomebrewKind, string> = {
+  species: 'Species',
+  background: 'Background',
+  class: 'Class',
+  subclass: 'Subclass',
+};
+
+export const homebrewName = ({ kind, item }: Homebrew): string => item.name.trim() || `Unnamed ${kind}`;
+
+/** When the character or homebrew was last changed, as this device writes dates and times. */
+export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
+  new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export const STEALTH_NOTE = 'Disadvantage on Stealth';
 

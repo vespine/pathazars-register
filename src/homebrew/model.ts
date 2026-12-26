@@ -55,7 +55,9 @@ const CHOICE_KINDS: Choice['kind'][] = [
   'skill', 'expertise', 'abilityBoost', 'subclass', 'equipment', 'language', 'tool', 'plain',
 ];
 
-const newId = (): string => `hb-${crypto.randomUUID()}`;
+export const isHomebrewId = (id: string): boolean => HOMEBREW_ID.test(id);
+
+export const newHomebrewId = (): string => `hb-${crypto.randomUUID()}`;
 
 function wrap(kind: HomebrewKind, id: string, item: ContentItem): Homebrew {
   const now = new Date().toISOString();
@@ -63,7 +65,7 @@ function wrap(kind: HomebrewKind, id: string, item: ContentItem): Homebrew {
 }
 
 export function newHomebrew(kind: HomebrewKind): Homebrew {
-  const id = newId();
+  const id = newHomebrewId();
   const blank: ContentItem = { id, name: '', edition: '5.5e', source: 'homebrew', features: [], choices: [] };
   const rest = {
     species: { creatureType: 'Humanoid', size: 'Medium', speed: 30 },
@@ -76,7 +78,7 @@ export function newHomebrew(kind: HomebrewKind): Homebrew {
 
 /** Inner ids are kept, so that a character moved to the copy could keep its picks. */
 export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
-  const id = newId();
+  const id = newHomebrewId();
   const suffix = ' (copy)';
   const copy: ContentItem & { subclassesFrom?: string } = {
     ...structuredClone(item),

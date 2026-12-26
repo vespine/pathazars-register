@@ -10,6 +10,10 @@ let stored: Homebrew[] = [];
 /** The characters could be read, but no homebrew ever has been. If neither could, the screen says that instead. */
 let unopened = false;
 let everRead = false;
+/** The last read that got the characters did not get the homebrew. */
+let failed = false;
+/** Ids in `stored` that the database has since lost, so that this window has the only copies. */
+let lost = new Set<string>();
 /** Goes up each time this window stores or deletes some. */
 let changes = 0;
 const listeners = new Set<() => void>();
@@ -24,6 +28,7 @@ export const homebrewKeeper = createKeeper<Homebrew>({
   async save(h) {
     await saveHomebrew(h);
     stored = [...without(h.id), h];
+    lost.delete(h.id);
     changes++;
   },
   async remove(id) {
@@ -44,9 +49,12 @@ export function takeIn(loaded: Loaded): void {
       ...loaded.homebrew.map((h) => h.id), ...loaded.unreadableHomebrew.map((u) => u.id), ...loaded.goneHomebrew,
     ]);
     // Missing but not deleted: the database was wiped, and these are the only copies.
-    stored = [...loaded.homebrew, ...stored.filter((h) => !accounted.has(h.id))];
+    const onlyHere = stored.filter((h) => !accounted.has(h.id));
+    lost = new Set(onlyHere.map((h) => h.id));
+    stored = [...loaded.homebrew, ...onlyHere];
     everRead = true;
   }
+  failed = loaded.homebrewFailed;
   unopened = !everRead;
   homebrewKeeper.deletedElsewhere(loaded.goneHomebrew);
   tell();
@@ -56,9 +64,14 @@ export interface HeldHomebrew {
   /** Newest first, with unsaved changes on top. */
   items: Homebrew[];
   unopened: boolean;
+  /** Some may be missing or out of date, because the last try at reading them failed. */
+  failed: boolean;
 }
 
-export const heldHomebrew = (): HeldHomebrew => ({ items: homebrewKeeper.withUnsaved(stored), unopened });
+export const heldHomebrew = (): HeldHomebrew => ({ items: homebrewKeeper.withUnsaved(stored), unopened, failed });
+
+/** Whether this window has the only copy, or the only copy of its latest version. */
+export const onlyInMemory = (id: string): boolean => lost.has(id) || homebrewKeeper.unsaved(id) !== undefined;
 
 /** Has `listener` called whenever `heldHomebrew` may have changed. */
 export function onHomebrew(listener: () => void): () => void {
@@ -70,5 +83,6 @@ export function onHomebrew(listener: () => void): () => void {
 export function resetHomebrew(): void {
   homebrewKeeper.reset();
   stored = [];
-  unopened = everRead = false;
+  unopened = everRead = failed = false;
+  lost.clear();
 }

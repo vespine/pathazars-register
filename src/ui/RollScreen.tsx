@@ -5,9 +5,10 @@ import { requestPersistence, save, type Loaded, type Unreadable } from '../stora
 import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
 import { contentName, displayName, lastChanged } from './format';
+import { heldHomebrew } from './heldHomebrew';
 import { RestoreButton } from './ImportDialog';
 import { useLibrary } from './LibraryContext';
-import { postCopy } from './postCopy';
+import { postCharacter, postEverything } from './postCopy';
 import { ScreenHeading } from './ScreenHeading';
 import { keep, loadLatest, strike, withUnsaved } from './unsaved';
 import { useOnReturn } from './useOnReturn';
@@ -43,7 +44,7 @@ export function RollScreen() {
   useOnReturn(() => void refresh().catch(() => {}));
 
   // Every time, because the browser may refuse at first and agree once the app is used more.
-  const anyHere = typeof roll === 'object' && roll.characters.length > 0;
+  const anyHere = typeof roll === 'object' && roll.characters.length + roll.homebrew.length > 0;
   useEffect(() => {
     if (anyHere) void requestPersistence();
   }, [anyHere]);
@@ -54,6 +55,14 @@ export function RollScreen() {
     (document.querySelector<HTMLElement>('[data-focus] a') ?? signButton.current)?.focus();
     setFocus(null);
   }, [focus]);
+
+  const problem = message?.kind === 'problem' && (
+    <p class="alert" role="alert">
+      {message.text}
+    </p>
+  );
+  /** Says what the file lacks, if anything. */
+  const say = (lacking: string | null) => setMessage(lacking === null ? null : { kind: 'problem', text: lacking });
 
   if (roll === 'loading') return null;
   if (roll === 'failed') {
@@ -67,6 +76,7 @@ export function RollScreen() {
             void reload();
           }}
         />
+        {problem}
         <ul class="entries">
           {held.map((c, i) => (
             <li key={c.id} class="panel" aria-labelledby={`held-${i}`}>
@@ -75,7 +85,7 @@ export function RollScreen() {
                 <a class="button primary" href={sheetHref(c.id)}>
                   Open
                 </a>
-                <button type="button" onClick={() => postCopy([c], 'one')}>
+                <button type="button" onClick={() => say(postCharacter(c))}>
                   Post a copy (backup)
                 </button>
               </div>
@@ -106,13 +116,13 @@ export function RollScreen() {
   const postAll = async () => {
     setMessage(null);
     const all = await refresh().catch(() => characters);
-    if (all.length > 0) postCopy(all, 'all');
+    if (all.length + heldHomebrew().items.length > 0) say(postEverything(all));
   };
   const postOne = async (listed: Character) => {
     setMessage(null);
     const c = (await refresh().catch(() => characters)).find(({ id }) => id === listed.id);
     if (!c) return sayGone(listed);
-    postCopy([c], 'one');
+    say(postCharacter(c));
   };
 
   const copy = async (listed: Character) => {
@@ -161,15 +171,11 @@ export function RollScreen() {
           Sign the register (new character)
         </button>
         <RestoreButton onMessage={setMessage} reload={reload} />
-        <button type="button" disabled={characters.length === 0} onClick={postAll}>
+        <button type="button" disabled={!anyHere} onClick={postAll}>
           Post a copy of everything (backup)
         </button>
       </div>
-      {message?.kind === 'problem' && (
-        <p class="alert" role="alert">
-          {message.text}
-        </p>
-      )}
+      {problem}
       <p class="done" role="status">
         {message?.kind === 'done' && message.text}
       </p>

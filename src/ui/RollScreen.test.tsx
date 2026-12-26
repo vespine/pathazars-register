@@ -1,14 +1,17 @@
 import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
-import { openDB } from 'idb';
+import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { makeBackup, readBackup } from '../character/backup';
 import { newCharacter, type Character } from '../character/model';
+import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import * as db from '../storage/db';
 import { App } from './App';
 import * as download from './download';
-import { keep, reset, strike, unsaved } from './unsaved';
+import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
+import { postHomebrew } from './postCopy';
+import { keep, loadLatest, reset, strike, unsaved } from './unsaved';
 
 beforeEach(async () => {
   reset();
@@ -16,6 +19,7 @@ beforeEach(async () => {
   await db.loadAll(); // creates the store
   const raw = await openDB('pathazar');
   await raw.clear('characters');
+  await raw.clear('homebrew');
   raw.close();
 });
 afterEach(() => {
@@ -57,7 +61,7 @@ function load(text: string | (() => Promise<string>)) {
   const read = typeof text === 'string' ? () => Promise.resolve(text) : text;
   return fireEvent.change(fileInput(), { target: { files: [{ text: read }] } });
 }
-const backupOf = (...cs: Character[]) => makeBackup(cs, new Date(), 'all').text;
+const backupOf = (...cs: Character[]) => makeBackup({ characters: cs, homebrew: [] }, new Date(), 'all').text;
 
 test('an empty roll offers to sign, and says where characters are kept', async () => {
   await openRoll();
@@ -278,8 +282,8 @@ test('a clash gives both dates for each character', async () => {
   const { lastChanged } = await import('./format');
   const rows = dialog().getAllByRole('listitem').map((li) => li.textContent);
   expect(rows).toEqual([
-    `ThoraHere: last changed ${lastChanged(thora)}In the file: last changed ${lastChanged({ ...thora, updatedAt: '2026-02-01T08:30:00.000Z' })}`,
-    `DainHere: last changed ${lastChanged(dain)}In the file: last changed ${lastChanged({ ...dain, updatedAt: '2026-04-01T10:15:00.000Z' })}`,
+    `Character: ThoraHere: last changed ${lastChanged(thora)}In the file: last changed ${lastChanged({ ...thora, updatedAt: '2026-02-01T08:30:00.000Z' })}`,
+    `Character: DainHere: last changed ${lastChanged(dain)}In the file: last changed ${lastChanged({ ...dain, updatedAt: '2026-04-01T10:15:00.000Z' })}`,
   ]);
 });
 
@@ -434,7 +438,7 @@ test('loads a backup straight away when nothing clashes, more than once', async 
 
 test.each([
   ['not a backup', 'hello', "This isn't a Pathazar backup file. Nothing was changed."],
-  ['empty', backupOf(), 'This backup has no characters in it. Nothing was changed.'],
+  ['empty', backupOf(), 'This backup is empty. Nothing was changed.'],
 ])('refuses a file that is %s', async (_, text, message) => {
   await openRoll(named('Thora'));
   await load(text);
@@ -450,12 +454,12 @@ test('a file that cannot be read gets a plain message', async () => {
   );
 });
 
-test('says when the characters cannot be saved', async () => {
+test('says when the backup cannot be saved here', async () => {
   await openRoll();
-  vi.spyOn(db, 'saveMany').mockRejectedValue(new Error('disk full'));
+  vi.spyOn(db, 'saveAll').mockRejectedValue(new Error('disk full'));
   await load(backupOf(named('Thora')));
   expect((await screen.findByRole('alert')).textContent).toBe(
-    "The characters couldn't be saved. Nothing was changed.",
+    "The backup couldn't be loaded. Nothing was changed.",
   );
 });
 
@@ -468,7 +472,7 @@ test.each([
   await openRoll({ ...thora, name: 'Changed since' });
   await load(backupOf(thora, named('Dain')));
   await screen.findByRole('dialog');
-  expect(dialog().getByRole('heading').textContent).toBe('Some of these characters are already here.');
+  expect(dialog().getByRole('heading').textContent).toBe('Some of these are already here.');
   expect(within(dialog().getByRole('listitem')).getByText('Changed since')).toBeDefined();
   expect(dialog().getByText(/Replace overwrites the ones here/)).toBeDefined();
   expect(dialog().getAllByRole('button')[0]!.textContent).toBe('Cancel');
@@ -523,4 +527,234 @@ test('the about page gives the attribution and disclaimer', async () => {
     'https://creativecommons.org/licenses/by/4.0/legalcode',
     '#/',
   ]);
+});
+
+const brewed = (kind: HomebrewKind, name: string, change: object = {}): Homebrew => {
+  const h = newHomebrew(kind);
+  return { ...h, updatedAt: '2026-01-01T00:00:00.000Z', item: { ...h.item, name, ...change } } as Homebrew;
+};
+const fileOf = (characters: Character[], homebrew: Homebrew[]) =>
+  makeBackup({ characters, homebrew }, new Date(), 'all').text;
+const storedHomebrew = async () => (await db.loadAll()).homebrew;
+const status = () => screen.getByRole('status').textContent;
+const loaded = (text: string) => waitFor(() => expect(status()).toBe(text));
+const sending = () => vi.spyOn(download, 'downloadText').mockImplementation(() => {});
+async function sentFile(sent: ReturnType<typeof sending>) {
+  await waitFor(() => expect(sent).toHaveBeenCalled());
+  const [filename, text] = sent.mock.lastCall!;
+  sent.mockClear();
+  const read = readBackup(text);
+  if (!read.ok) throw new Error(read.message);
+  return { filename, characters: read.characters.map((c) => c.name), homebrew: read.homebrew.map((h) => h.item.name) };
+}
+const POST_ALL = 'Post a copy of everything (backup)';
+const POST_ONE = 'Post a copy (backup)';
+
+/** Makes only the homebrew impossible to read. */
+function breakHomebrew() {
+  const getAll = IDBObjectStore.prototype.getAll;
+  return vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore) {
+    if (this.name === 'homebrew') throw new DOMException('damaged', 'DataError');
+    return getAll.call(this);
+  });
+}
+
+test('everything means unused homebrew too, and one character brings only what it uses', async () => {
+  const sent = sending();
+  const [used, unused] = [brewed('species', 'Turnipfolk'), brewed('background', 'Lamplighter')];
+  await db.saveAll({ characters: [], homebrew: [used, unused] });
+  await openRoll({ ...named('Thora'), speciesId: used.id });
+  await fireEvent.click(button(POST_ALL));
+  const all = await sentFile(sent);
+  expect(all).toMatchObject({ filename: expect.stringMatching(/^pathazar-backup-/), characters: ['Thora'] });
+  expect(all.homebrew.sort()).toEqual(['Lamplighter', 'Turnipfolk']);
+  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  expect(await sentFile(sent)).toMatchObject({
+    filename: expect.stringMatching(/^thora-/), characters: ['Thora'], homebrew: ['Turnipfolk'],
+  });
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(await findButton(POST_ONE));
+  expect(await sentFile(sent)).toMatchObject({ characters: ['Thora'], homebrew: ['Turnipfolk'] });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('homebrew can be backed up when there are no characters', async () => {
+  const sent = sending();
+  await db.saveHomebrew(brewed('species', 'Turnipfolk'));
+  await openRoll();
+  await fireEvent.click(button(POST_ALL));
+  expect(await sentFile(sent)).toMatchObject({ characters: [], homebrew: ['Turnipfolk'] });
+});
+
+test('one homebrew item can be posted alone, and a subclass brings its class', async () => {
+  const sent = sending();
+  const toll = brewed('class', 'Toll Keeper');
+  const collector = brewed('subclass', 'Collector', { classId: toll.id });
+  await db.saveAll({ characters: [named('Thora')], homebrew: [toll, collector, brewed('species', 'Turnipfolk')] });
+  await loadLatest();
+  postHomebrew(toll);
+  expect(await sentFile(sent)).toMatchObject({ filename: expect.stringMatching(/^toll-keeper-/), characters: [], homebrew: ['Toll Keeper'] });
+  postHomebrew(collector);
+  expect(await sentFile(sent)).toMatchObject({ filename: expect.stringMatching(/^collector-/), homebrew: ['Collector', 'Toll Keeper'] });
+});
+
+test('a backup says so when homebrew could not be read', async () => {
+  const sent = sending();
+  const folk = brewed('species', 'Turnipfolk');
+  await db.saveHomebrew(folk);
+  breakHomebrew();
+  await openRoll({ ...named('Thora'), speciesId: folk.id }, named('Dain'));
+  await fireEvent.click(button(POST_ALL));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Your homebrew couldn't be read, so it is not in the file you just posted.",
+  );
+  expect(await sentFile(sent)).toMatchObject({ homebrew: [] });
+  await fireEvent.click(entry('Dain').getByRole('button', { name: POST_ONE }));
+  await sentFile(sent);
+  expect(screen.queryByRole('alert')).toBeNull();
+  const missing = "Thora uses homebrew that is not in the file you just posted, because it couldn't be read or has been deleted.";
+  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  expect((await screen.findByRole('alert')).textContent).toBe(missing);
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await screen.findByLabelText('Name');
+  await fireEvent.click(button(POST_ONE));
+  expect((await screen.findByRole('alert')).textContent).toBe(missing);
+});
+
+test('homebrew read earlier still goes in the file when it cannot be read now', async () => {
+  const sent = sending();
+  await db.saveHomebrew(brewed('species', 'Turnipfolk'));
+  await openRoll(named('Thora'));
+  breakHomebrew();
+  await fireEvent.click(button(POST_ALL));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Your homebrew couldn't be read just now. The file you just posted has only what was read before, so some may be missing or out of date.",
+  );
+  expect(await sentFile(sent)).toMatchObject({ homebrew: ['Turnipfolk'] });
+});
+
+test('loads homebrew with characters or without, and counts both', async () => {
+  await openRoll();
+  const folk = brewed('species', 'Turnipfolk');
+  const toll = brewed('class', 'Toll Keeper');
+  await load(fileOf([{ ...named('Thora'), speciesId: folk.id }], [folk, toll]));
+  await loaded('1 character and 2 homebrew items loaded.');
+  // At once, without coming back to the screen.
+  expect(screen.getByText('Level 1, Turnipfolk')).toBeDefined();
+  await load(fileOf([], [brewed('background', 'Lamplighter')]));
+  await loaded('1 homebrew item loaded.');
+  expect((await storedHomebrew()).map((h) => h.item.name).sort()).toEqual(['Lamplighter', 'Toll Keeper', 'Turnipfolk']);
+  await load(fileOf([], [{ ...folk, updatedAt: '2026-02-02T00:00:00.000Z' }]));
+  await loaded('Everything in this file is already here. Nothing was changed.');
+});
+
+test('the question says what each thing is, and shows names as text', async () => {
+  const homebrew = (['species', 'background', 'class', 'subclass'] as const).map((kind) =>
+    brewed(kind, kind === 'class' ? '' : `<b>${kind}</b>`),
+  );
+  const same = brewed('species', 'Same');
+  await db.saveAll({ characters: [], homebrew: [...homebrew, same] });
+  const thora = named('Thora');
+  await openRoll(thora);
+  const changed = homebrew.map((h) => ({ ...h, item: { ...h.item, description: 'New' } }) as Homebrew);
+  await load(fileOf([thora], [...changed, same]));
+  await screen.findByRole('dialog');
+  expect(dialog().getAllByRole('listitem').map((li) => li.querySelector('.clash-name')!.textContent)).toEqual([
+    'Character: Thora', 'Species: <b>species</b>', 'Background: <b>background</b>', 'Class: Unnamed class', 'Subclass: <b>subclass</b>',
+  ]);
+  expect(dialog().getByRole('list').querySelector('b')).toBeNull();
+});
+
+test.each([
+  ['Replace', [35]],
+  ['Keep both', [25, 35]],
+])('homebrew that differs is asked about; %s', async (answer, speeds) => {
+  const mine = brewed('species', 'Turnipfolk', { speed: 25 });
+  const theirs = { ...mine, item: { ...mine.item, speed: 35 } } as Homebrew;
+  await db.saveHomebrew(mine);
+  const here = { ...named('Here'), speciesId: mine.id };
+  await openRoll(here);
+  await load(fileOf([{ ...named('Visitor'), speciesId: mine.id }], [theirs]));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: answer }));
+  await loaded('1 character and 1 homebrew item loaded.');
+  const all = await storedHomebrew();
+  expect(all.map((h) => (h.item as { speed: number }).speed).sort()).toEqual(speeds);
+  const speedOf = async (name: string) => {
+    const c = (await stored()).find((o) => o.name === name)!;
+    return all.find((h) => h.id === c.speciesId)!.item;
+  };
+  expect(await speedOf('Visitor')).toMatchObject({ speed: 35 });
+  expect(await speedOf('Here')).toMatchObject({ speed: answer === 'Replace' ? 35 : 25 });
+  expect((await stored()).find((c) => c.name === 'Here')).toEqual(here);
+});
+
+test('homebrew deleted in this window and brought back saves its changes again', async () => {
+  const folk = brewed('species', 'Turnipfolk');
+  await db.saveHomebrew(folk);
+  await openRoll();
+  await homebrewKeeper.strike(folk.id);
+  await load(fileOf([], [folk]));
+  await loaded('1 homebrew item loaded.');
+  await homebrewKeeper.keep({ ...folk, item: { ...folk.item, name: 'Swedefolk' } } as Homebrew);
+  expect((await storedHomebrew()).map((h) => h.item.name)).toEqual(['Swedefolk']);
+});
+
+test('Replace wins over a homebrew change that could not be saved', async () => {
+  const folk = brewed('species', 'Turnipfolk');
+  await db.saveHomebrew(folk);
+  await openRoll();
+  const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+  await homebrewKeeper.keep({ ...folk, item: { ...folk.item, name: 'Swedefolk' } } as Homebrew).catch(() => {});
+  save.mockRestore();
+  await load(fileOf([], [folk]));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: 'Replace' }));
+  await loaded('1 homebrew item loaded.');
+  expect(heldHomebrew().items.map((h) => h.item.name)).toEqual(['Turnipfolk']);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each(['after a wipe', 'after a failed save'])('homebrew only in memory %s is stored by loading the same from a file', async (how) => {
+  const folk = brewed('species', 'Turnipfolk');
+  if (how === 'after a wipe') await db.saveHomebrew(folk);
+  await openRoll();
+  if (how === 'after a wipe') await deleteDB('pathazar');
+  else {
+    const save = vi.spyOn(db, 'saveHomebrew').mockRejectedValue(new Error('disk full'));
+    await homebrewKeeper.keep(folk).catch(() => {});
+    save.mockRestore();
+  }
+  await load(fileOf([], [folk]));
+  await loaded('1 homebrew item loaded.');
+  expect((await storedHomebrew()).map((h) => h.item.name)).toEqual(['Turnipfolk']);
+});
+
+test('homebrew that cannot be opened is never written over', async () => {
+  const folk = brewed('species', 'Turnipfolk');
+  await openRoll();
+  const raw = await openDB('pathazar');
+  const unreadable = { ...folk, schemaVersion: 2 };
+  await raw.put('homebrew', unreadable);
+  await load(fileOf([{ ...named('Thora'), speciesId: folk.id }], [folk]));
+  await loaded('1 character and 1 homebrew item loaded.');
+  expect(await raw.get('homebrew', folk.id)).toEqual(unreadable);
+  raw.close();
+  expect(screen.getByText('Level 1, Turnipfolk')).toBeDefined();
+});
+
+test('a file with homebrew is refused while the homebrew here cannot be read, as it might write over some', async () => {
+  const folk = brewed('species', 'Turnipfolk', { speed: 25 });
+  await db.saveHomebrew(folk);
+  const broken = breakHomebrew();
+  await openRoll();
+  await load(fileOf([named('Thora')], [copyOf('species', folk.item as never), { ...folk, item: { ...folk.item, speed: 5 } } as Homebrew]));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "This file has homebrew in it, and the homebrew already here couldn't be read, so loading it might write over some. Nothing was changed.",
+  );
+  expect(await storedNames()).toEqual([]);
+  await load(backupOf(named('Dain')));
+  await loaded('1 character loaded.');
+  broken.mockRestore();
+  expect(await storedHomebrew()).toEqual([folk]);
 });

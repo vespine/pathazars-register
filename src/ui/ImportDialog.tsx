@@ -1,53 +1,99 @@
-// Loading a backup file: the button, and the question asked when characters are already here.
+// Loading a backup file: the button, and the question asked when some of it is already here.
 
 import { useRef, useState } from 'preact/hooks';
-import { mergeImport, readBackup } from '../character/backup';
-import type { Character } from '../character/model';
-import { saveMany } from '../storage/db';
+import { mergeImport, readBackup, sameHomebrew, type Contents } from '../character/backup';
+import { saveAll } from '../storage/db';
 import { Dialog } from './Dialog';
-import { displayName, lastChanged } from './format';
+import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
+import { homebrewKeeper, onlyInMemory } from './heldHomebrew';
 import type { Message } from './RollScreen';
 import { forget, loadLatest } from './unsaved';
 
 type OnClash = 'replace' | 'keepBoth';
 
+/** Something that is both here and in the file, and not known to be the same. */
 interface Pair {
-  here: Character;
-  inFile: Character;
+  kind: string;
+  name: string;
+  here: { updatedAt: string };
+  inFile: { updatedAt: string };
 }
 
 interface Clash {
-  incoming: Character[];
-  /** Each character that is both here and in the file. */
+  incoming: Contents;
   pairs: Pair[];
 }
 
-const NOT_SAVED = "The characters couldn't be saved. Nothing was changed.";
+const NOT_LOADED = "The backup couldn't be loaded. Nothing was changed.";
+const UNSAFE =
+  "This file has homebrew in it, and the homebrew already here couldn't be read, so loading it might write over some. Nothing was changed.";
+
+class Unsafe extends Error {}
+
+/** Reads the database now, so nothing is judged by an old list. */
+async function lookHere(incoming: Contents): Promise<{ here: Contents; reserved: string[] }> {
+  const { characters, unreadable, homebrew, unreadableHomebrew, homebrewFailed } = await loadLatest();
+  if (homebrewFailed && incoming.homebrew.length > 0) throw new Unsafe();
+  return { here: { characters, homebrew }, reserved: [...unreadable, ...unreadableHomebrew].map((u) => u.id) };
+}
+
+function pairsOf(here: Contents, incoming: Contents): Pair[] {
+  const characters = incoming.characters.flatMap((inFile) => {
+    const match = here.characters.find((c) => c.id === inFile.id);
+    return match ? [{ kind: 'Character', name: displayName(match), here: match, inFile }] : [];
+  });
+  const homebrew = incoming.homebrew.flatMap((inFile) => {
+    const match = here.homebrew.find((h) => h.id === inFile.id);
+    if (!match || sameHomebrew(match, inFile)) return [];
+    return [{ kind: KIND_NAMES[match.kind], name: homebrewName(match), here: match, inFile }];
+  });
+  return [...characters, ...homebrew];
+}
+
+/** What to save. Homebrew that is the same here is left out, unless it is only here in memory. */
+function toSave(here: Contents, incoming: Contents, onClash: OnClash, reserved: string[]): Contents {
+  const { characters, homebrew } = mergeImport(here, incoming, onClash, reserved);
+  const written = new Set(homebrew.map((h) => h.id));
+  const unstored = here.homebrew.filter(
+    (h) => onlyInMemory(h.id) && !written.has(h.id) && incoming.homebrew.some((i) => sameHomebrew(i, h)),
+  );
+  return { characters, homebrew: [...homebrew, ...unstored] };
+}
+
+/** Such as "1 character and 2 homebrew items loaded." */
+function inWords({ characters, homebrew }: Contents): string {
+  const count = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]);
+  const counts = [
+    ...count(characters.length, 'character', 'characters'),
+    ...count(homebrew.length, 'homebrew item', 'homebrew items'),
+  ];
+  if (counts.length === 0) return 'Everything in this file is already here. Nothing was changed.';
+  return `${counts.join(' and ')} loaded.`;
+}
 
 export function RestoreButton(p: { onMessage(m: Message | null): void; reload(): Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
   const [clash, setClash] = useState<Clash | null>(null);
   const problem = (text: string) => p.onMessage({ kind: 'problem', text });
+  const failed = (error: unknown) => problem(error instanceof Unsafe ? UNSAFE : NOT_LOADED);
 
-  /** Reads the database now, so nothing is judged by an old list. */
-  const here = async () => {
-    const { characters, unreadable } = await loadLatest();
-    return { characters, reserved: unreadable.map((u) => u.id) };
-  };
-
-  const bringIn = async (incoming: Character[], onClash: OnClash) => {
+  const bringIn = async (incoming: Contents, onClash: OnClash) => {
+    let records: Contents;
     try {
-      const { characters, reserved } = await here();
-      const records = mergeImport(characters, incoming, onClash, reserved);
-      await saveMany(records);
-      // What was held in memory for a replaced character must not cover the loaded one.
-      for (const c of records) forget(c.id);
-    } catch {
-      return problem(NOT_SAVED);
+      const { here, reserved } = await lookHere(incoming);
+      records = toSave(here, incoming, onClash, reserved);
+      await saveAll(records);
+    } catch (error) {
+      return failed(error);
     }
+    // What was held in memory for a replaced record must not cover the loaded one.
+    for (const c of records.characters) forget(c.id);
+    for (const h of records.homebrew) homebrewKeeper.forget(h.id);
     await p.reload();
-    const n = incoming.length;
-    p.onMessage({ kind: 'done', text: `${n} ${n === 1 ? 'character' : 'characters'} loaded.` });
+    // Any deleted earlier may be saved again. A sheet does this for its own character. After the
+    // reload, because an older read could still have reported the deletion until then.
+    for (const h of records.homebrew) homebrewKeeper.revive(h.id);
+    p.onMessage({ kind: 'done', text: inWords(records) });
   };
 
   const choose = async (file: File) => {
@@ -60,22 +106,20 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
     }
     const read = readBackup(text);
     if (!read.ok) return problem(read.message);
-    if (read.characters.length === 0) {
-      return problem('This backup has no characters in it. Nothing was changed.');
+    const { characters, homebrew } = read;
+    const incoming = { characters, homebrew };
+    if (characters.length + homebrew.length === 0) {
+      return problem('This backup is empty. Nothing was changed.');
     }
     let pairs: Pair[];
     try {
-      const { characters } = await here();
-      pairs = read.characters.flatMap((inFile) => {
-        const match = characters.find((c) => c.id === inFile.id);
-        return match ? [{ here: match, inFile }] : [];
-      });
-    } catch {
-      return problem(NOT_SAVED);
+      pairs = pairsOf((await lookHere(incoming)).here, incoming);
+    } catch (error) {
+      return failed(error);
     }
-    if (pairs.length > 0) return setClash({ incoming: read.characters, pairs });
+    if (pairs.length > 0) return setClash({ incoming, pairs });
     // If one has turned up since, keeping both overwrites nothing.
-    await bringIn(read.characters, 'keepBoth');
+    await bringIn(incoming, 'keepBoth');
   };
 
   return (
@@ -112,7 +156,7 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
 function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onClose(): void }) {
   return (
     <Dialog
-      title="Some of these characters are already here."
+      title="Some of these are already here."
       onClose={p.onClose}
       buttons={(close) => {
         const answer = (onClash: OnClash) => () => {
@@ -135,9 +179,11 @@ function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onCl
       }}
     >
       <ul class="clashes">
-        {p.pairs.map(({ here, inFile }, i) => (
+        {p.pairs.map(({ kind, name, here, inFile }, i) => (
           <li key={i}>
-            <strong>{displayName(here)}</strong>
+            <p class="clash-name">
+              {kind}: <strong>{name}</strong>
+            </p>
             <p>Here: last changed {lastChanged(here)}</p>
             <p>In the file: last changed {lastChanged(inFile)}</p>
           </li>
@@ -145,7 +191,8 @@ function ImportDialog(p: { pairs: Pair[]; onAnswer(onClash: OnClash): void; onCl
       </ul>
       <p>
         Replace overwrites the ones here with the ones in the file. Keep both leaves them as they are
-        and adds the ones in the file as extra characters.
+        and adds the ones in the file as extras. If homebrew is replaced, characters here that use it
+        will change to match.
       </p>
     </Dialog>
   );

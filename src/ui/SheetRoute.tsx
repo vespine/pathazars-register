@@ -4,7 +4,7 @@ import type { Character } from '../character/model';
 import type { Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { displayName } from './format';
-import { postCopy } from './postCopy';
+import { postCharacter } from './postCopy';
 import { PrintButton } from './PrintButton';
 import { ScreenHeading } from './ScreenHeading';
 import { SheetScreen } from './SheetScreen';
@@ -79,6 +79,8 @@ function OpenCharacter(p: {
   const [character, setCharacter] = useState(p.opened);
   const [start] = useState<SaveStatus>(() => (hasFailed(id) ? 'failed' : unsaved(id) ? 'saving' : 'saved'));
   const { flush, settled, isLatest } = useAutosave(character, keep, start);
+  /** What a posted copy lacks. */
+  const [lacking, setLacking] = useState<string | null>(null);
   const open = useRef(true);
   useLayoutEffect(() => {
     const stop = onSaveEverything(flush);
@@ -119,11 +121,16 @@ function OpenCharacter(p: {
           <a class="button" href={ROLL_HREF}>
             Back to the roll
           </a>
-          <button type="button" onClick={() => postCopy([character], 'one')}>
+          <button type="button" onClick={() => setLacking(postCharacter(character))}>
             Post a copy (backup)
           </button>
           <PrintButton name={character.name} />
         </nav>
+        {lacking && (
+          <p class="alert" role="alert">
+            {lacking}
+          </p>
+        )}
       </div>
       <SheetScreen character={character} onChange={setCharacter} />
     </>

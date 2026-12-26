@@ -31,7 +31,7 @@ export interface Character {
 const HIGHEST_STORED_LEVEL = 20;
 
 /** A record with no prototype, so keys like `__proto__` and `constructor` are just keys. */
-function record<T>(entries: [string, T][] = []): Record<string, T> {
+export function record<T>(entries: [string, T][] = []): Record<string, T> {
   const result: Record<string, T> = Object.create(null);
   for (const [key, value] of entries) result[key] = value;
   return result;
