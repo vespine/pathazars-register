@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'preact/hooks';
 import { findClashes, mergeImport, readBackup, sameHomebrew, type Contents } from '../character/backup';
-import { saveAll } from '../storage/db';
+import { noteLoaded, saveAll } from '../storage/db';
 import { Dialog } from './Dialog';
 import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
 import { homebrewKeeper, onlyInMemory } from './heldHomebrew';
@@ -85,6 +85,9 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
     // What was held in memory for a replaced record must not cover the loaded one.
     for (const c of records.characters) forget(c.id);
     for (const h of records.homebrew) homebrewKeeper.forget(h.id);
+    // They keep their own dates, so the backup reminder has to be told. If that fails, they are loaded all the same.
+    const written = [...records.characters, ...records.homebrew].map(({ id }) => id);
+    if (written.length > 0) await noteLoaded(written).catch(() => {});
     await p.reload();
     // Any deleted earlier may be saved again. A sheet does this for its own character. After the
     // reload, because an older read could still have reported the deletion until then.

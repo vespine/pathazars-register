@@ -850,16 +850,18 @@ test('the reminder counts characters and homebrew changed since the last full ba
 test('a change made while the file is being posted still counts', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime('2026-05-01T00:00:00.000Z');
-  let saved: Promise<void> | undefined;
-  vi.spyOn(download, 'downloadText').mockImplementation(() => {
-    vi.setSystemTime('2026-05-01T00:00:01.000Z');
-    saved = db.save(named('Dain', new Date().toISOString()));
-    vi.setSystemTime('2026-05-01T00:00:02.000Z');
-  });
+  sending();
   await openRoll(named('Thora'));
+  const real = db.loadAll;
+  vi.spyOn(db, 'loadAll').mockImplementationOnce(async () => {
+    const loaded = await real();
+    vi.setSystemTime('2026-05-01T00:00:01.000Z');
+    await db.save(named('Dain', new Date().toISOString()));
+    vi.setSystemTime('2026-05-01T00:00:02.000Z');
+    return loaded;
+  });
   await postAll();
   await screen.findByText(CHECK);
-  await saved;
   window.dispatchEvent(new Event('focus'));
   await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
 });
@@ -929,4 +931,75 @@ test('the reminder is brought up to date on return, after another window posts a
   await backedUp('2026-02-01T00:00:00.000Z');
   window.dispatchEvent(new Event('focus'));
   await waitFor(() => expect(reminder()).toBeNull());
+});
+
+const LATER = '2026-06-01T00:00:00.000Z';
+
+test('older homebrew loaded after a full backup counts, until the next full backup', async () => {
+  sending();
+  await backedUp(LATER);
+  await openRoll();
+  await load(fileOf([], [brewed('species', 'Turnipfolk')]));
+  await loaded('1 homebrew item loaded.');
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+  expect(await lastBackup()).toBe(LATER);
+  expect((await storedHomebrew())[0]!.updatedAt).toBe('2026-01-01T00:00:00.000Z');
+  await postAll();
+  await screen.findByText(CHECK);
+  await waitFor(() => expect(reminder()).toBeNull());
+  expect((await db.readMeta()).loadedSince).toEqual([]);
+});
+
+test.each(['Replace', 'Keep both'])('%s with an older version of a character counts once', async (answer) => {
+  const thora = named('Thora');
+  await backedUp(LATER);
+  await openRoll({ ...thora, name: 'Thorin', updatedAt: '2026-02-01T00:00:00.000Z' });
+  await load(backupOf(thora));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: answer }));
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+});
+
+test('a loaded item that has been deleted does not count', async () => {
+  await backedUp(LATER);
+  await openRoll();
+  await load(backupOf(named('Thora')));
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+  await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(reminder()).toBeNull());
+});
+
+test('a load succeeds as usual when the list of what was loaded cannot be saved', async () => {
+  const note = vi.spyOn(db, 'noteLoaded').mockRejectedValue(new Error('disk full'));
+  await openRoll();
+  await load(backupOf(named('Thora')));
+  await loaded('1 character loaded.');
+  expect(note).toHaveBeenCalled();
+  expect(await storedNames()).toEqual(['Thora']);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each(['a new item', 'a newer load of one in the file'])('%s loaded while the backup is posted still counts', async (what) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime('2026-05-01T00:00:00.000Z');
+  sending();
+  await backedUp('2026-04-01T00:00:00.000Z');
+  const thora = named('Thora');
+  await openRoll(thora);
+  await db.noteLoaded([thora.id]);
+  const other = what === 'a new item' ? named('Dain') : thora;
+  const real = db.loadAll;
+  vi.spyOn(db, 'loadAll').mockImplementationOnce(async () => {
+    const read = await real();
+    vi.setSystemTime('2026-05-01T00:00:01.000Z');
+    await db.save(other);
+    await db.noteLoaded([other.id]);
+    return read;
+  });
+  await postAll();
+  await screen.findByText(CHECK);
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+  expect((await db.readMeta()).loadedSince).toEqual([other.id]);
 });

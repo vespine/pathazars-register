@@ -34,3 +34,10 @@ test('with no full backup yet, everything counts', () => {
   expect(changedSince(null, loaded([BEFORE, AFTER], [BEFORE]))).toBe(3);
   expect(changedSince(null, loaded([], []))).toBe(0);
 });
+
+test('what was loaded from a file counts however old, once each, and only if still stored', () => {
+  const all = loaded([BEFORE, AFTER], [BEFORE]);
+  const ids = [...all.characters, ...all.homebrew].map((record) => record.id);
+  expect(changedSince(LAST, all, [...ids, 'deleted since'])).toBe(3);
+  expect(changedSince(LAST, loaded([], []), ['deleted since'])).toBe(0);
+});

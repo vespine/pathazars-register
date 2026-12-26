@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
 import { derive } from '../rules/derive';
-import { readMeta, requestPersistence, save, writeMeta, type Loaded } from '../storage/db';
+import { readMeta, requestPersistence, save, writeMeta, type Loaded, type Meta } from '../storage/db';
 import { CouldNotOpen, LoadFailed } from './Alerts';
 import { reminder } from './backupReminder';
 import { Dialog } from './Dialog';
@@ -25,23 +25,19 @@ export function RollScreen() {
   const [roll, setRoll] = useState<Loaded | 'loading' | 'failed'>('loading');
   const [message, setMessage] = useState<Message | null>(null);
   const [doomed, setDoomed] = useState<Character | null>(null);
-  /** When the last full backup was made: null if never, undefined while that isn't known. */
-  const [backedUp, setBackedUp] = useState<string | null>();
+  /** What is known of the last full backup, once it has been read. */
+  const [meta, setMeta] = useState<Meta>();
   /** The entry to move the focus to, or the sign button if it has no id or isn't there. */
   const [focus, setFocus] = useState<{ id?: string } | null>(null);
   const signButton = useRef<HTMLButtonElement>(null);
   const signing = useRef(false);
 
   /** If it can't be read, what was last known stands, and the rest of the roll carries on. */
-  const readBackupDate = () =>
-    readMeta().then(
-      ({ lastFullBackup }) => setBackedUp(lastFullBackup),
-      () => {},
-    );
+  const readBackupMeta = () => readMeta().then(setMeta, () => {});
 
   /** Reads the database again and shows it. If that fails, the list stays as it was. */
   const refresh = async (): Promise<Character[]> => {
-    const [loaded] = await Promise.all([loadLatest(), readBackupDate()]);
+    const [loaded] = await Promise.all([loadLatest(), readBackupMeta()]);
     setRoll(loaded);
     return loaded.characters;
   };
@@ -107,7 +103,7 @@ export function RollScreen() {
   }
 
   const { characters, unreadable, unreadableHomebrew } = roll;
-  const overdue = backedUp === undefined ? null : reminder(backedUp, roll);
+  const overdue = meta === undefined ? null : reminder(meta, roll);
 
   const sign = async () => {
     if (signing.current) return;
@@ -130,7 +126,9 @@ export function RollScreen() {
     const readAt = new Date().toISOString();
     const latest = await refresh().catch(() => null);
     const all = latest ?? characters;
-    if (all.length + heldHomebrew().items.length === 0) return;
+    // Just what `postEverything` puts in the file.
+    const inFile = [...all, ...heldHomebrew().items].map(({ id }) => id);
+    if (inFile.length === 0) return;
     let posted: ReturnType<typeof postEverything>;
     try {
       posted = postEverything(all, latest !== null);
@@ -140,10 +138,7 @@ export function RollScreen() {
     if (!posted.complete) return say(posted.warning);
     setMessage({ kind: 'done', text: 'Check that the file is in your Downloads.' });
     // If this fails, the reminder stays.
-    await writeMeta({ lastFullBackup: readAt }).then(
-      () => setBackedUp(readAt),
-      () => {},
-    );
+    await writeMeta({ lastFullBackup: readAt, inFile }).then(readBackupMeta, () => {});
   };
   const postOne = async (listed: Character) => {
     setMessage(null);

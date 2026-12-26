@@ -429,15 +429,27 @@ describe('saveAll', () => {
 
 describe('the last full backup', () => {
   it('is null until it is written, and is remembered', async () => {
-    expect(await db.readMeta()).toEqual({ lastFullBackup: null });
+    expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
     await db.writeMeta({ lastFullBackup: '2026-01-01T00:00:00.000Z' });
     await db.writeMeta({ lastFullBackup: '2026-02-02T00:00:00.000Z' });
-    expect(await db.readMeta()).toEqual({ lastFullBackup: '2026-02-02T00:00:00.000Z' });
+    expect(await db.readMeta()).toEqual({ lastFullBackup: '2026-02-02T00:00:00.000Z', loadedSince: [] });
+  });
+
+  it('lists what was loaded until a full backup with it in the file', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2026-01-01T00:00:00.000Z');
+    await Promise.all([db.noteLoaded(['a', 'b']), db.noteLoaded(['c'])]);
+    vi.setSystemTime('2026-01-03T00:00:00.000Z');
+    await db.noteLoaded(['b']);
+    expect((await db.readMeta()).loadedSince.sort()).toEqual(['a', 'b', 'c']);
+    await db.writeMeta({ lastFullBackup: '2026-01-02T00:00:00.000Z', inFile: ['a', 'b'] });
+    expect((await db.readMeta()).loadedSince.sort()).toEqual(['b', 'c']);
+    vi.useRealTimers();
   });
 
   it('is null if what is stored is not a date', async () => {
     await db.writeMeta({ lastFullBackup: 'yesterday' });
-    expect(await db.readMeta()).toEqual({ lastFullBackup: null });
+    expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
   });
 });
 

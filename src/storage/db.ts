@@ -24,8 +24,8 @@ export interface Loaded {
 interface Schema extends DBSchema {
   characters: { key: string; value: Character };
   homebrew: { key: string; value: Homebrew };
-  /** Single values, by name. */
-  meta: { key: 'lastFullBackup'; value: string };
+  /** Single values, by name. `loadedSince` is when each id was last loaded from a file. */
+  meta: { key: 'lastFullBackup' | 'loadedSince'; value: string | Map<string, string> };
 }
 
 type StoreName = StoreNames<Schema>;
@@ -215,15 +215,52 @@ export const remove = (id: string): Promise<void> => removeFrom('characters', id
 
 export const removeHomebrew = (id: string): Promise<void> => removeFrom('homebrew', id);
 
-/** null if there has been no full backup. */
-export async function readMeta(): Promise<{ lastFullBackup: string | null }> {
-  const transaction = await begin(['meta'], 'readonly');
-  const [date] = await Promise.all([transaction.objectStore('meta').get('lastFullBackup'), transaction.done]);
-  return { lastFullBackup: isDate(date) ? date : null };
+export interface Meta {
+  /** null if there has been no full backup. */
+  lastFullBackup: string | null;
+  /** Ids loaded from a file that no full backup has taken in since. Some may no longer be stored. */
+  loadedSince: string[];
 }
 
-export async function writeMeta({ lastFullBackup }: { lastFullBackup: string }): Promise<void> {
-  await write(['meta'], [(t) => t.objectStore('meta').put(lastFullBackup, 'lastFullBackup')]);
+const loadTimes = (value: unknown): Map<string, string> => new Map(value instanceof Map ? value : []);
+
+export async function readMeta(): Promise<Meta> {
+  const transaction = await begin(['meta'], 'readonly');
+  const store = transaction.objectStore('meta');
+  const [date, loaded] = await Promise.all([store.get('lastFullBackup'), store.get('loadedSince'), transaction.done]);
+  return { lastFullBackup: isDate(date) ? date : null, loadedSince: [...loadTimes(loaded).keys()] };
+}
+
+/** Reads the list of what was loaded and writes it back in one transaction, so no other window can come between. */
+async function changeLoaded(change: (loaded: Map<string, string>, t: Writing) => Promise<unknown>[]): Promise<void> {
+  const transaction = await begin(['meta'], 'readwrite');
+  const store = transaction.objectStore('meta');
+  const loaded = loadTimes(await store.get('loadedSince'));
+  await Promise.all([...change(loaded, transaction), store.put(loaded, 'loadedSince'), transaction.done]);
+}
+
+/** These have just been loaded from a file, so no earlier full backup has them as they are now. */
+export async function noteLoaded(ids: string[]): Promise<void> {
+  const now = new Date().toISOString();
+  await changeLoaded((loaded) => {
+    ids.forEach((id) => loaded.set(id, now));
+    return [];
+  });
+}
+
+/**
+ * A full backup was made, of what was stored at `lastFullBackup`, with these ids in it. Any of them
+ * loaded since then stays listed, as the file may not have that version.
+ */
+export async function writeMeta(backup: { lastFullBackup: string; inFile?: string[] }): Promise<void> {
+  const { lastFullBackup, inFile = [] } = backup;
+  await changeLoaded((loaded, t) => {
+    for (const id of inFile) {
+      const at = loaded.get(id);
+      if (at !== undefined && at <= lastFullBackup) loaded.delete(id);
+    }
+    return [t.objectStore('meta').put(lastFullBackup, 'lastFullBackup')];
+  });
 }
 
 /** Asks the browser not to clear the database to free space. */
