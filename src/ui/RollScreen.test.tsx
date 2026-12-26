@@ -20,9 +20,11 @@ beforeEach(async () => {
   const raw = await openDB('pathazar');
   await raw.clear('characters');
   await raw.clear('homebrew');
+  await raw.clear('meta');
   raw.close();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -810,4 +812,121 @@ test('a copy of everything is complete only if all of it was read just now', asy
   breakHomebrew();
   await loadLatest();
   expect(postEverything([], true).complete).toBe(false);
+});
+
+const NEVER = "You haven't made a full backup yet.";
+const ONE_CHANGE = '1 thing has changed since your last full backup.';
+const CHECK = 'Check that the file is in your Downloads.';
+const reminder = () => screen.queryByText(/full backup/)?.textContent ?? null;
+const lastBackup = async () => (await db.readMeta()).lastFullBackup;
+const backedUp = (at: string) => db.writeMeta({ lastFullBackup: at });
+const postAll = () => fireEvent.click(button(POST_ALL));
+
+test('there is no backup reminder while nothing has been made', async () => {
+  await openRoll();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(reminder()).toBeNull();
+});
+
+test('posting everything resets the reminder and says to check Downloads', async () => {
+  const sent = sending();
+  await db.saveHomebrew(brewed('species', 'Turnipfolk'));
+  await openRoll(named('Thora'));
+  await waitFor(() => expect(reminder()).toBe(NEVER));
+  await postAll();
+  await sentFile(sent);
+  await screen.findByText(CHECK);
+  await waitFor(() => expect(reminder()).toBeNull());
+  expect(await lastBackup()).not.toBeNull();
+});
+
+test('the reminder counts characters and homebrew changed since the last full backup', async () => {
+  await backedUp('2026-02-01T00:00:00.000Z');
+  await db.saveHomebrew({ ...brewed('species', 'Turnipfolk'), updatedAt: '2026-03-01T00:00:00.000Z' });
+  await openRoll(named('Thora', '2026-03-01T00:00:00.000Z'), named('Dain'), named('Bram'));
+  await waitFor(() => expect(reminder()).toBe('2 things have changed since your last full backup.'));
+});
+
+test('a change made while the file is being posted still counts', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime('2026-05-01T00:00:00.000Z');
+  let saved: Promise<void> | undefined;
+  vi.spyOn(download, 'downloadText').mockImplementation(() => {
+    vi.setSystemTime('2026-05-01T00:00:01.000Z');
+    saved = db.save(named('Dain', new Date().toISOString()));
+    vi.setSystemTime('2026-05-01T00:00:02.000Z');
+  });
+  await openRoll(named('Thora'));
+  await postAll();
+  await screen.findByText(CHECK);
+  await saved;
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+});
+
+test('a copy of one character does not reset the reminder', async () => {
+  const sent = sending();
+  await openRoll(named('Thora'));
+  await waitFor(() => expect(reminder()).toBe(NEVER));
+  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await sentFile(sent);
+  expect(reminder()).toBe(NEVER);
+  expect(await lastBackup()).toBeNull();
+});
+
+test('a download that fails to start does not reset the reminder', async () => {
+  vi.spyOn(download, 'downloadText').mockImplementation(() => {
+    throw new Error('blocked');
+  });
+  await openRoll(named('Thora'));
+  await postAll();
+  expect((await screen.findByRole('alert')).textContent).toBe("The backup couldn't be posted. Nothing was changed.");
+  expect(screen.queryByText(CHECK)).toBeNull();
+  expect(reminder()).toBe(NEVER);
+  expect(await lastBackup()).toBeNull();
+});
+
+test('a full copy that may be incomplete does not reset the reminder', async () => {
+  const sent = sending();
+  await openRoll(named('Thora'));
+  await waitFor(() => expect(reminder()).toBe(NEVER));
+  vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
+  await postAll();
+  await sentFile(sent);
+  await screen.findByRole('alert');
+  expect(screen.queryByText(CHECK)).toBeNull();
+  expect(reminder()).toBe(NEVER);
+  expect(await lastBackup()).toBeNull();
+});
+
+test('the roll and the backup work when the backup date cannot be read', async () => {
+  const sent = sending();
+  vi.spyOn(db, 'readMeta').mockRejectedValue(new Error('broken'));
+  await openRoll(named('Thora'));
+  expect(entryNames()).toEqual(['Thora']);
+  expect(reminder()).toBeNull();
+  await postAll();
+  await sentFile(sent);
+  await screen.findByText(CHECK);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('the reminder stays when the backup date cannot be saved', async () => {
+  const sent = sending();
+  const write = vi.spyOn(db, 'writeMeta').mockRejectedValue(new Error('disk full'));
+  await openRoll(named('Thora'));
+  await postAll();
+  await sentFile(sent);
+  await screen.findByText(CHECK);
+  await waitFor(() => expect(write).toHaveBeenCalled());
+  expect(reminder()).toBe(NEVER);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('the reminder is brought up to date on return, after another window posts a backup', async () => {
+  await openRoll(named('Thora'));
+  await waitFor(() => expect(reminder()).toBe(NEVER));
+  await backedUp('2026-02-01T00:00:00.000Z');
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(reminder()).toBeNull());
 });

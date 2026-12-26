@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
 import { derive } from '../rules/derive';
-import { requestPersistence, save, type Loaded } from '../storage/db';
+import { readMeta, requestPersistence, save, writeMeta, type Loaded } from '../storage/db';
 import { CouldNotOpen, LoadFailed } from './Alerts';
+import { reminder } from './backupReminder';
 import { Dialog } from './Dialog';
 import { contentName, displayName, lastChanged } from './format';
 import { heldHomebrew } from './heldHomebrew';
@@ -24,14 +25,23 @@ export function RollScreen() {
   const [roll, setRoll] = useState<Loaded | 'loading' | 'failed'>('loading');
   const [message, setMessage] = useState<Message | null>(null);
   const [doomed, setDoomed] = useState<Character | null>(null);
+  /** When the last full backup was made: null if never, undefined while that isn't known. */
+  const [backedUp, setBackedUp] = useState<string | null>();
   /** The entry to move the focus to, or the sign button if it has no id or isn't there. */
   const [focus, setFocus] = useState<{ id?: string } | null>(null);
   const signButton = useRef<HTMLButtonElement>(null);
   const signing = useRef(false);
 
+  /** If it can't be read, what was last known stands, and the rest of the roll carries on. */
+  const readBackupDate = () =>
+    readMeta().then(
+      ({ lastFullBackup }) => setBackedUp(lastFullBackup),
+      () => {},
+    );
+
   /** Reads the database again and shows it. If that fails, the list stays as it was. */
   const refresh = async (): Promise<Character[]> => {
-    const loaded = await loadLatest();
+    const [loaded] = await Promise.all([loadLatest(), readBackupDate()]);
     setRoll(loaded);
     return loaded.characters;
   };
@@ -97,6 +107,7 @@ export function RollScreen() {
   }
 
   const { characters, unreadable, unreadableHomebrew } = roll;
+  const overdue = backedUp === undefined ? null : reminder(backedUp, roll);
 
   const sign = async () => {
     if (signing.current) return;
@@ -115,9 +126,24 @@ export function RollScreen() {
   // now, a copy of what is on screen is far better than none.
   const postAll = async () => {
     setMessage(null);
+    // Taken before the read, so that a change made from now on still counts.
+    const readAt = new Date().toISOString();
     const latest = await refresh().catch(() => null);
     const all = latest ?? characters;
-    if (all.length + heldHomebrew().items.length > 0) say(postEverything(all, latest !== null).warning);
+    if (all.length + heldHomebrew().items.length === 0) return;
+    let posted: ReturnType<typeof postEverything>;
+    try {
+      posted = postEverything(all, latest !== null);
+    } catch {
+      return setMessage({ kind: 'problem', text: "The backup couldn't be posted. Nothing was changed." });
+    }
+    if (!posted.complete) return say(posted.warning);
+    setMessage({ kind: 'done', text: 'Check that the file is in your Downloads.' });
+    // If this fails, the reminder stays.
+    await writeMeta({ lastFullBackup: readAt }).then(
+      () => setBackedUp(readAt),
+      () => {},
+    );
   };
   const postOne = async (listed: Character) => {
     setMessage(null);
@@ -179,6 +205,7 @@ export function RollScreen() {
         <button type="button" disabled={!anyHere} onClick={postAll}>
           Post a copy of everything (backup)
         </button>
+        {overdue && <p class="note backup-note">{overdue}</p>}
       </div>
       {problem}
       <p class="done" role="status">

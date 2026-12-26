@@ -38,12 +38,19 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   await expect(entry).toContainText('Level 5, Dwarf, Barbarian, Soldier');
   await expect(entry).toContainText('No holes in the record');
 
+  await expect(page.getByText("You haven't made a full backup yet.")).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Post a copy of everything (backup)' }).click();
   const file = await download;
+  await expect(page.getByRole('status')).toHaveText('Check that the file is in your Downloads.');
   expect(file.suggestedFilename()).toMatch(/^pathazar-backup-\d{4}-\d\d-\d\d\.pathazar\.json$/);
   const good = info.outputPath('good.pathazar.json');
   await file.saveAs(good);
+
+  // The date of the backup is kept.
+  await page.reload();
+  await expect(entry).toBeVisible();
+  await expect(page.getByText(/full backup/)).toHaveCount(0);
 
   await clearDatabase(page);
   await page.reload();

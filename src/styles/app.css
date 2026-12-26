@@ -320,6 +320,12 @@ textarea:focus {
   gap: 8px 12px;
 }
 
+/* Level with the backup button it stands beside. */
+.backup-note {
+  align-self: center;
+  margin: 0;
+}
+
 .sheet-bar {
   margin-bottom: var(--gap);
 }
