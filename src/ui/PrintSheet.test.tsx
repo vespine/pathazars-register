@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { afterEach, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { library } from '../content';
+import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { derive } from '../rules/derive';
 import type { Library, Tracker } from '../rules/types';

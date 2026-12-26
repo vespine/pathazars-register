@@ -1,5 +1,6 @@
 import { AboutScreen } from './AboutScreen';
 import { NotSaved } from './Alerts';
+import { HomebrewNotice, LibraryProvider } from './LibraryContext';
 import { RollScreen } from './RollScreen';
 import { SheetRoute } from './SheetRoute';
 import { useAnyFailed } from './unsaved';
@@ -24,9 +25,12 @@ export function App() {
       <UpdatePrompt />
       {/* The sheet puts it beside its backup button. */}
       {route.screen !== 'sheet' && warning}
-      {route.screen === 'roll' && <RollScreen />}
-      {route.screen === 'about' && <AboutScreen />}
-      {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
+      {route.screen !== 'about' && <HomebrewNotice />}
+      <LibraryProvider>
+        {route.screen === 'roll' && <RollScreen />}
+        {route.screen === 'about' && <AboutScreen />}
+        {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
+      </LibraryProvider>
     </main>
   );
 }

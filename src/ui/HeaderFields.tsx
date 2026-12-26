@@ -1,12 +1,14 @@
 import type { Character } from '../character/model';
-import { library, MAX_LEVEL } from '../content';
+import { MAX_LEVEL } from '../content';
 import { ContentSelect } from './ContentSelect';
+import { useLibrary } from './LibraryContext';
 
 const LEVELS = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1);
 
 /** The field ids are `field-` and the id of the matching hole. */
 export function HeaderFields(p: { character: Character; onChange(patch: Partial<Character>): void }) {
   const { character: c, onChange } = p;
+  const library = useLibrary();
   // A character from a later version keeps its level until he changes it.
   const levels = LEVELS.includes(c.level) ? LEVELS : [...LEVELS, c.level];
   return (

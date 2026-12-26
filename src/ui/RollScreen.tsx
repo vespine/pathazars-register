@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
-import { library } from '../content';
 import { derive } from '../rules/derive';
-import { requestPersistence, save, type Loaded } from '../storage/db';
+import { requestPersistence, save, type Loaded, type Unreadable } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import { Dialog } from './Dialog';
 import { contentName, displayName, lastChanged } from './format';
 import { RestoreButton } from './ImportDialog';
+import { useLibrary } from './LibraryContext';
 import { postCopy } from './postCopy';
 import { ScreenHeading } from './ScreenHeading';
 import { keep, loadLatest, strike, withUnsaved } from './unsaved';
@@ -86,7 +86,7 @@ export function RollScreen() {
     );
   }
 
-  const { characters, unreadable } = roll;
+  const { characters, unreadable, unreadableHomebrew } = roll;
 
   const sign = async () => {
     if (signing.current) return;
@@ -173,7 +173,10 @@ export function RollScreen() {
       <p class="done" role="status">
         {message?.kind === 'done' && message.text}
       </p>
-      {unreadable.length > 0 && <Unreadable records={unreadable} />}
+      {unreadable.length > 0 && <CouldNotOpen records={unreadable} one="character" many="characters" />}
+      {unreadableHomebrew.length > 0 && (
+        <CouldNotOpen records={unreadableHomebrew} one="homebrew item" many="homebrew items" />
+      )}
       {characters.length === 0 && unreadable.length === 0 && <p>No names in the register yet.</p>}
       <ul class="entries">
         {characters.map((c, i) => (
@@ -230,6 +233,7 @@ export function RollScreen() {
 }
 
 function Summary({ character: c }: { character: Character }) {
+  const library = useLibrary();
   const facts = [
     `Level ${c.level}`,
     contentName(library.species, c.speciesId),
@@ -248,13 +252,13 @@ function Summary({ character: c }: { character: Character }) {
   );
 }
 
-function Unreadable({ records }: { records: Loaded['unreadable'] }) {
+function CouldNotOpen({ records, one, many }: { records: Unreadable[]; one: string; many: string }) {
   const n = records.length;
   return (
     <p class="notice">
       {n === 1
-        ? "1 character couldn't be opened. It has not been deleted."
-        : `${n} characters couldn't be opened. They have not been deleted.`}
+        ? `1 ${one} couldn't be opened. It has not been deleted.`
+        : `${n} ${many} couldn't be opened. They have not been deleted.`}
       {records.some((r) => r.reason === 'newer') && ' Updating the app may help.'}
       {` Copies you post won't include ${n === 1 ? 'it' : 'them'}.`}
     </p>

@@ -1,21 +1,26 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { afterEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { library } from '../content';
-import type { Feature, Species } from '../rules/types';
+import { builtIn } from '../content';
+import type { ClassDef, Feature, Library, Species } from '../rules/types';
+import { LibraryContext } from './LibraryContext';
 import { SheetScreen } from './SheetScreen';
 
 const SCORES = { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 };
 const ABILITIES = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
 
 /** Renders the screen with a host that keeps its changes, as the app does. */
-function open(start: Partial<Character> = {}) {
+function open(start: Partial<Character> = {}, library: Library = builtIn) {
   let current: Character = { ...newCharacter(), updatedAt: '2020-01-01T00:00:00.000Z', ...start };
   function Host() {
     const [character, setCharacter] = useState(current);
     current = character;
-    return <SheetScreen character={character} onChange={setCharacter} />;
+    return (
+      <LibraryContext.Provider value={library}>
+        <SheetScreen character={character} onChange={setCharacter} />
+      </LibraryContext.Provider>
+    );
   }
   const { container } = render(<Host />);
   return { container, saved: () => current };
@@ -290,33 +295,30 @@ test('a finished record has no holes', () => {
   expect(holes().queryAllByRole('button')).toEqual([]);
 });
 
+/** A class with no training in armour or shields. */
+const UNTRAINED: ClassDef = { ...builtIn.classes[0]!, id: 'untrained', armor: [], shields: false };
+const withUntrained: Library = { ...builtIn, classes: [...builtIn.classes, UNTRAINED] };
+
 test('worn armour changes AC, and is kept when the training goes', async () => {
-  // No class yet, so nothing is ruled out. Then a class with no training at all.
-  const { saved } = open({ baseScores: SCORES });
+  // No class yet, so nothing is ruled out.
+  const { saved } = open({ baseScores: SCORES }, withUntrained);
   await choose('Armour worn', 'hide');
   await fireEvent.click(input('Shield'));
   expect(saved()).toMatchObject({ armorId: 'hide', shield: true });
   expect(screen.getByRole('group', { name: 'Armour Class' }).textContent).toContain('15');
 
-  const untrained = { ...library.classes[0], id: 'untrained', armor: [], shields: false };
-  library.classes.push(untrained);
-  try {
-    await choose('Species', 'dwarf'); // draws the new class in the list
-    await choose('Class', 'untrained');
-    expect(saved()).toMatchObject({ classId: 'untrained', armorId: 'hide', shield: true });
-    const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
-    expect([...worn.options].map((o) => o.textContent)).toEqual(['None', 'Hide Armor (not trained)']);
-    expect(worn.value).toBe('hide');
-    expect(input('Shield (not trained)').checked).toBe(true);
-    expect(screen.getByRole('group', { name: 'Armour Class' }).textContent).toContain('13');
+  await choose('Class', 'untrained');
+  expect(saved()).toMatchObject({ classId: 'untrained', armorId: 'hide', shield: true });
+  const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
+  expect([...worn.options].map((o) => o.textContent)).toEqual(['None', 'Hide Armor (not trained)']);
+  expect(worn.value).toBe('hide');
+  expect(input('Shield (not trained)').checked).toBe(true);
+  expect(screen.getByRole('group', { name: 'Armour Class' }).textContent).toContain('13');
 
-    await choose('Armour worn', '');
-    await fireEvent.click(input('Shield (not trained)'));
-    expect(saved()).toMatchObject({ armorId: null, shield: false });
-    expect(screen.queryByLabelText(/Shield/)).toBeNull();
-  } finally {
-    library.classes.splice(library.classes.indexOf(untrained), 1);
-  }
+  await choose('Armour worn', '');
+  await fireEvent.click(input('Shield (not trained)'));
+  expect(saved()).toMatchObject({ armorId: null, shield: false });
+  expect(screen.queryByLabelText(/Shield/)).toBeNull();
 });
 
 test('size and a Stealth penalty from worn armour are shown', async () => {
@@ -337,18 +339,16 @@ test('content this version does not know stays selected', () => {
 
 const features = () => within(screen.getByRole('region', { name: 'Features' }));
 
-/** Adds a species with this one trait to the library, until the test ends. */
-function turnipfolk(trait: Partial<Feature>): Partial<Character> {
-  const species: Species = {
-    ...library.species[0], id: 'turnipfolk', name: 'Turnipfolk', choices: [],
+const TURNIP: Partial<Character> = { speciesId: 'turnipfolk', baseScores: SCORES };
+
+/** A library with a species that has only this trait. */
+function withTrait(trait: Partial<Feature>, library: Library = builtIn): Library {
+  const turnipfolk: Species = {
+    ...builtIn.species[0]!, id: 'turnipfolk', name: 'Turnipfolk', choices: [],
     features: [{ id: 'trait', name: 'Deep Roots', level: 1, text: 'Roots.', ...trait }],
   };
-  library.species.push(species);
-  return { speciesId: 'turnipfolk', baseScores: SCORES };
+  return { ...library, species: [...library.species, turnipfolk] };
 }
-afterEach(() => {
-  library.species.splice(1);
-});
 
 test('a column’s value is beside its feature’s name', () => {
   open(barbarian());
@@ -365,7 +365,7 @@ test('chosen options with text are under their feature', async () => {
 });
 
 test('a counter goes up and down, takes a typed number, and is cleared by a rest', async () => {
-  const { saved } = open(turnipfolk({
+  const { saved } = open(TURNIP, withTrait({
     tracker: { id: 'water', name: 'Water', mode: 'counter', max: null, shortRest: 0, longRest: 'all' },
   }));
   const stored = () => saved().trackersUsed['turnipfolk:water'];
@@ -388,12 +388,9 @@ test('a counter goes up and down, takes a typed number, and is cleared by a rest
 });
 
 test('a counter past its limit is left alone, and can only go down', async () => {
-  const { saved } = open({
-    ...turnipfolk({
-      tracker: { id: 'water', name: 'Water', mode: 'counter', max: 5, shortRest: 0, longRest: 0 },
-    }),
-    trackersUsed: { 'turnipfolk:water': 9 },
-  });
+  const { saved } = open({ ...TURNIP, trackersUsed: { 'turnipfolk:water': 9 } }, withTrait({
+    tracker: { id: 'water', name: 'Water', mode: 'counter', max: 5, shortRest: 0, longRest: 0 },
+  }));
   expect(input('Water').value).toBe('9');
   expect(input('Water').getAttribute('aria-invalid')).toBe('false');
   expect(input('Water').closest('.uses')!.textContent).toContain('of 5');
@@ -403,7 +400,7 @@ test('a counter past its limit is left alone, and can only go down', async () =>
 });
 
 test.each([[12, 12], [13, 0]])('a tracker with %i uses has %i boxes', async (max, boxes) => {
-  const { saved } = open(turnipfolk({
+  const { saved } = open(TURNIP, withTrait({
     tracker: { id: 'seeds', name: 'Seeds', max, shortRest: 1, longRest: 'all' },
   }));
   expect(features().queryAllByRole('checkbox')).toHaveLength(boxes);
@@ -416,12 +413,9 @@ test.each([[12, 12], [13, 0]])('a tracker with %i uses has %i boxes', async (max
 });
 
 test('uses that follow a missing score can still be counted', async () => {
-  const { container, saved } = open({
-    ...turnipfolk({
-      tracker: { id: 'seeds', name: 'Seeds', max: { ability: 'cha', min: 1 }, shortRest: 0, longRest: 'all' },
-    }),
-    baseScores: { ...SCORES, cha: null },
-  });
+  const { container, saved } = open({ ...TURNIP, baseScores: { ...SCORES, cha: null } }, withTrait({
+    tracker: { id: 'seeds', name: 'Seeds', max: { ability: 'cha', min: 1 }, shortRest: 0, longRest: 'all' },
+  }));
   expect(input('Seeds used').closest('.uses')!.textContent).toContain('of —');
   await fireEvent.click(button('Add 1 to Seeds used'));
   expect(saved().trackersUsed['turnipfolk:seeds']).toBe(1);
@@ -429,17 +423,14 @@ test('uses that follow a missing score can still be counted', async () => {
 });
 
 test('armour a species is trained in is offered to its class', () => {
-  const start = turnipfolk({ effects: [{ kind: 'training', training: { armor: ['light'], shields: true } }] });
-  const untrained = { ...library.classes[0], id: 'untrained', armor: [], shields: false };
-  library.classes.push(untrained);
-  try {
-    open({ ...start, classId: 'untrained' });
-    const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
-    expect([...worn.options].map((o) => o.textContent)).toEqual([
-      'None', 'Padded Armor', 'Leather Armor', 'Studded Leather Armor',
-    ]);
-    expect(input('Shield')).toBeDefined();
-  } finally {
-    library.classes.splice(library.classes.indexOf(untrained), 1);
-  }
+  const lib = withTrait(
+    { effects: [{ kind: 'training', training: { armor: ['light'], shields: true } }] },
+    withUntrained,
+  );
+  open({ ...TURNIP, classId: 'untrained' }, lib);
+  const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
+  expect([...worn.options].map((o) => o.textContent)).toEqual([
+    'None', 'Padded Armor', 'Leather Armor', 'Studded Leather Armor',
+  ]);
+  expect(input('Shield')).toBeDefined();
 });

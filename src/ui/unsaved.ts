@@ -1,35 +1,68 @@
 // Changes to characters that are not yet known to be stored. The sheet saves through `keep`; screens
-// read through `unsaved` and `withUnsaved`. keeper.ts has the workings.
+// read through `unsaved` and `withUnsaved`. keeper.ts has the workings, and heldHomebrew.ts is the same
+// for homebrew. What concerns both kinds is here.
 
 import { useEffect, useState } from 'preact/hooks';
 import type { Character } from '../character/model';
 import { loadAll, remove, save, type Loaded } from '../storage/db';
+import { changesStored, heldHomebrew, homebrewKeeper, readFailed, resetHomebrew, takeIn } from './heldHomebrew';
 import { createKeeper } from './keeper';
 
 const characters = createKeeper<Character>({ save: (c) => save(c), remove: (id) => remove(id) });
 
 export const {
-  keep, onSaveEverything, saveEverything, unsaved, hasFailed, withUnsaved, forget, revive, strike, reset,
+  keep, onSaveEverything, unsaved, hasFailed, withUnsaved, forget, revive, strike,
 } = characters;
+
+/** Saves every change of either kind on every screen. Rejects if any cannot be saved. */
+export async function saveEverything(): Promise<void> {
+  await Promise.all([characters.saveEverything(), homebrewKeeper.saveEverything()]);
+}
+
+let reads = 0;
+let newestTakenIn = 0;
 
 /**
  * Reads the database, with the unsaved changes on top. A deletion in another window beats a change
- * held here, so that change is dropped and never saved back.
+ * held here, so that change is dropped and never saved back. Homebrew read here goes to the library too.
  */
 export async function loadLatest(): Promise<Loaded> {
-  const loaded = await loadAll();
+  const read = ++reads;
+  const before = changesStored();
+  let loaded: Loaded;
+  try {
+    loaded = await loadAll();
+  } catch (error) {
+    readFailed();
+    throw error;
+  }
+  // Homebrew stored here meanwhile may not be in what was read.
+  if (changesStored() !== before) return loadLatest();
   characters.deletedElsewhere(loaded.gone);
-  return { ...loaded, characters: withUnsaved(loaded.characters) };
+  // Reads can finish out of order.
+  if (read > newestTakenIn) {
+    newestTakenIn = read;
+    takeIn(loaded);
+  }
+  return { ...loaded, characters: withUnsaved(loaded.characters), homebrew: heldHomebrew().items };
 }
 
-/** Whether any change has failed to save, kept up to date. */
+const anyFailed = () => characters.anyFailed() || homebrewKeeper.anyFailed();
+
+/** Whether any change of either kind has failed to save, kept up to date. */
 export function useAnyFailed(): boolean {
-  const [any, setAny] = useState(characters.anyFailed);
+  const [any, setAny] = useState(anyFailed);
   useEffect(() => {
-    const listener = () => setAny(characters.anyFailed());
-    const stop = characters.listen(listener);
+    const listener = () => setAny(anyFailed());
+    const stops = [characters.listen(listener), homebrewKeeper.listen(listener)];
     listener();
-    return stop;
+    return () => stops.forEach((stop) => stop());
   }, []);
   return any;
+}
+
+/** For tests, which share this module. */
+export function reset(): void {
+  characters.reset();
+  resetHomebrew();
 }

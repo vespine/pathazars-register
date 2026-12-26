@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { library } from '../content';
+import { builtIn as library } from '../content';
 import { derive, rest } from './derive';
 import type { Armor, Choice, Effect, Feature, Library, Tracker } from './types';
 

@@ -1,9 +1,9 @@
 import type { Character } from '../character/model';
-import { library } from '../content';
 import type { Sheet } from '../rules/derive';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
 import { STEALTH_NOTE } from './format';
+import { useLibrary } from './LibraryContext';
 
 export function EquipmentPanel(p: {
   character: Character;
@@ -12,6 +12,7 @@ export function EquipmentPanel(p: {
   onOpenChoice(key: string): void;
 }) {
   const { character: c, onChange } = p;
+  const library = useLibrary();
   const { proficiencies, trained } = p.sheet;
   // Something worn without training stays on show, so that he can take it off.
   const armor = library.armor

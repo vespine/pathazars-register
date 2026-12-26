@@ -89,7 +89,7 @@ export function parseScore(input: string): number | null {
   return isScore(score) ? score : null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isId = (v: unknown): v is string | null => v === null || isString(v);

@@ -1,17 +1,18 @@
 import type { ComponentChildren } from 'preact';
 import type { Character } from '../character/model';
-import { library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet } from '../rules/derive';
 import type { Tracker } from '../rules/types';
 import { FeatureText, PickTexts } from './FeatureText';
 import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
+import { useLibrary } from './LibraryContext';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
 
 /** The paper copy. Hidden on screen; print.css shows it, and nothing else, on paper. */
 export function PrintSheet({ character: c, sheet }: { character: Character; sheet: Sheet }) {
+  const library = useLibrary();
   const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
   const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
   const trackers = sheet.features.flatMap(({ key, feature, tracker }) =>

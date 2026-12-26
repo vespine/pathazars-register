@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
-import { library } from '../content';
 import { hiddenPicks, withHidden } from '../rules/choices';
 import { derive, rest, type Hole } from '../rules/derive';
 import { AbilityPanel, scoreFieldId } from './AbilityPanel';
@@ -11,6 +10,7 @@ import { FeatureList } from './FeatureList';
 import { ABILITY_NAMES } from './format';
 import { HeaderFields } from './HeaderFields';
 import { focusHole, HolesPanel } from './HolesPanel';
+import { useLibrary } from './LibraryContext';
 import { NumbersPanel } from './NumbersPanel';
 import { PrintSheet } from './PrintSheet';
 import { SkillsPanel } from './SkillsPanel';
@@ -27,6 +27,7 @@ interface OpenedChoice {
 /** The whole sheet. Whoever renders it keeps the character and saves it. */
 export function SheetScreen(p: { character: Character; onChange(c: Character): void }) {
   const { character } = p;
+  const library = useLibrary();
   const [opened, setOpened] = useState<OpenedChoice | null>(null);
 
   const sheet = derive(character, library);

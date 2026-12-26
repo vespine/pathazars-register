@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { newCharacter } from '../character/model';
+import { copyOf, newHomebrew, type Homebrew } from '../homebrew/model';
+import { derive } from '../rules/derive';
 import { valueAt, type Choice, type ContentItem } from '../rules/types';
 import { ATTRIBUTION, DISCLAIMER } from './attribution';
-import { library, MAX_LEVEL } from './index';
+import { buildLibrary, builtIn as library, MAX_LEVEL } from './index';
 
 const items: ContentItem[] = [
   ...library.species,
@@ -221,5 +224,46 @@ describe('armour', () => {
       ['breastplate', 'medium', 14, 2, false],
       ['half-plate', 'medium', 15, 2, true],
     ]);
+  });
+});
+
+describe('buildLibrary', () => {
+  const named = <H extends Homebrew>(h: H, name: string): H => ({ ...h, item: { ...h.item, name } });
+
+  test('without homebrew is the built-in content', () => {
+    expect(buildLibrary([])).toEqual(library);
+  });
+
+  test('puts homebrew after the built-in items, by name, and leaves those alone', () => {
+    const species = ['turnipfolk', 'Bogfolk', 'Émberfolk'].map((name) => named(newHomebrew('species'), name));
+    const lib = buildLibrary([
+      ...species, named(newHomebrew('class'), 'Lamplighter'), named(newHomebrew('background'), 'Toll Keeper'),
+    ]);
+    expect(lib.species.map((s) => s.name)).toEqual(['Dwarf', 'Bogfolk', 'Émberfolk', 'turnipfolk']);
+    expect(lib.classes.map((c) => c.name)).toEqual(['Barbarian', 'Lamplighter']);
+    expect(lib.backgrounds.map((b) => b.name)).toEqual(['Soldier', 'Toll Keeper']);
+    expect(library.species).toEqual([dwarf]);
+  });
+
+  test('a homebrew species counts on the sheet', () => {
+    const h = copyOf('species', { ...dwarf, name: 'Turnipfolk' });
+    const sheet = derive({ ...newCharacter(), speciesId: h.id }, buildLibrary([h]));
+    expect(sheet.speed).toBe(30);
+    expect(sheet.features.map((f) => f.key)).toContain(`${h.id}:darkvision`);
+    expect(sheet.holes.map((x) => x.id)).not.toContain('species');
+  });
+
+  test('a copied Barbarian can be a Berserker, and so can a copy of the copy', () => {
+    const first = copyOf('class', barbarian);
+    const second = copyOf('class', first.item);
+    for (const h of [first, second]) {
+      const c = {
+        ...newCharacter(), level: 3, classId: h.id, choices: { [`${h.id}:subclass`]: ['berserker'] },
+        trackersUsed: { [`${h.id}:rage`]: 1 },
+      };
+      const { features } = derive(c, buildLibrary([first, second]));
+      expect(features.map((f) => f.feature.name)).toContain('Frenzy');
+      expect(features.find((f) => f.feature.id === 'rage')!.tracker).toMatchObject({ max: 3, used: 1 });
+    }
   });
 });
