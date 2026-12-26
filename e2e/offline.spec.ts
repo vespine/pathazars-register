@@ -178,7 +178,7 @@ test.describe('a new version', () => {
     await expect(page.getByLabel('Name')).toHaveValue('Thora Stonehand');
   });
 
-  test('can be put off until the app is next opened', async ({ page }) => {
+  test('put off with Later, is offered again when the page is loaded again', async ({ page }) => {
     await startCharacter(page);
     await publishSecondVersion();
     await comeBack(page);

@@ -11,7 +11,7 @@ Live address: <https://vespine.github.io/pathazars-register/>
 2. In Chrome's menu, choose **Install app** or **Add to Home screen**.
 3. Open it from its icon. From then on it needs no connection.
 
-When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters. **Later** hides the message until the app is next opened.
+When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters. **Later** hides the message; the new version starts by itself once the app has been fully closed and opened again.
 
 ## Backup and PDF are different things
 

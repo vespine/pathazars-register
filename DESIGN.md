@@ -2,7 +2,7 @@
 
 A smart, 5e compatible character sheet.
 
-Status: draft for the owner's approval. Plan from this document; do not start building until the plan is agreed.
+Status: stage 1 is built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md). Each later stage still needs its own plan, agreed before building starts.
 
 Items marked **[proposed]** were filled in while writing this up and have not been discussed with the owner. Raise any that look wrong.
 
