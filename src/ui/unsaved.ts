@@ -12,6 +12,8 @@ const striking = new Map<string, Promise<void>>();
 /** Deleted ids, so that a save arriving late cannot bring one back. */
 const struck = new Set<string>();
 const listeners = new Set<() => void>();
+/** Saves what an open sheet has not handed to `keep` yet. */
+const flushes = new Set<() => Promise<void>>();
 
 const tell = () => listeners.forEach((listener) => listener());
 
@@ -35,6 +37,18 @@ export function keep(c: Character): Promise<void> {
     () => settle(false),
   );
   return done;
+}
+
+/** Has `flush` called by `saveEverything`, until the returned function is called. */
+export function onSaveEverything(flush: () => Promise<void>): () => void {
+  flushes.add(flush);
+  return () => void flushes.delete(flush);
+}
+
+/** Saves every change on every screen, trying failed ones again. Rejects if any cannot be saved. */
+export async function saveEverything(): Promise<void> {
+  await Promise.all([...flushes].map((flush) => flush()));
+  await Promise.all([...pending.values()].map(keep));
 }
 
 /** The version still waiting to be stored, if there is one. */
@@ -96,4 +110,5 @@ export function reset(): void {
   failed.clear();
   striking.clear();
   struck.clear();
+  flushes.clear();
 }

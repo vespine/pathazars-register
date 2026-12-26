@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter } from '../character/model';
 import * as db from '../storage/db';
 import { App } from './App';
-import { reset } from './unsaved';
+import { reset, saveEverything } from './unsaved';
 
 beforeEach(async () => {
   reset();
@@ -56,6 +56,29 @@ test('says plainly when saving fails', async () => {
   await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toBe('Not saved. Keep the app open and post a copy (backup) now.');
+});
+
+test('saving everything stores a change that was only just typed', async () => {
+  await onSheet();
+  render(<App />);
+  await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
+  await saveEverything();
+  expect((await db.loadAll()).characters[0]!.name).toBe('Thora');
+});
+
+test('saving everything reports a failure, and tries again from any screen', async () => {
+  await onSheet();
+  const save = vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
+  render(<App />);
+  await fireEvent.input(await nameField(), { target: { value: 'Thora' } });
+  await expect(saveEverything()).rejects.toThrow('disk full');
+  location.hash = '#/about';
+  await screen.findByRole('heading', { name: /About/ });
+  await expect(saveEverything()).rejects.toThrow('disk full');
+  save.mockRestore();
+  await saveEverything();
+  expect((await db.loadAll()).characters[0]!.name).toBe('Thora');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('says plainly when a sheet cannot be loaded, and tries again', async () => {

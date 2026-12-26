@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { makeBackup } from '../character/backup';
 import type { Character } from '../character/model';
 import { loadAll } from '../storage/db';
@@ -7,7 +7,7 @@ import { LoadFailed } from './Alerts';
 import { downloadText } from './download';
 import { PrintButton } from './PrintButton';
 import { SheetScreen } from './SheetScreen';
-import { hasFailed, keep, revive, unsaved } from './unsaved';
+import { hasFailed, keep, onSaveEverything, revive, unsaved } from './unsaved';
 import { useAutosave, type SaveStatus } from './useAutosave';
 import { ROLL_HREF } from './useRoute';
 
@@ -54,7 +54,8 @@ function OpenCharacter(p: { opened: Character; warning: ComponentChildren }) {
   const [start] = useState<SaveStatus>(() =>
     hasFailed(p.opened.id) ? 'failed' : unsaved(p.opened.id) ? 'saving' : 'saved',
   );
-  useAutosave(character, keep, start);
+  const { flush } = useAutosave(character, keep, start);
+  useLayoutEffect(() => onSaveEverything(flush), []);
   const post = () => {
     const { filename, text } = makeBackup([character], new Date(), 'one');
     downloadText(filename, text);
