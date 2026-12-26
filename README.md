@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters are kept only on the device they were made on. So far it covers levels 1 to 5 of one species (Dwarf), background (Soldier) and class (Barbarian). `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 5 of one species (Dwarf), background (Soldier) and class (Barbarian). You can also make your own species and backgrounds under **Homebrew**; your own classes come later. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -11,21 +11,26 @@ Live address: <https://vespine.github.io/pathazars-register/>
 2. In Chrome's menu, choose **Install app** or **Add to Home screen**.
 3. Open it from its icon. From then on it needs no connection.
 
-When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters. **Later** hides the message; the new version starts by itself once the app has been fully closed and opened again.
+When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters and homebrew. **Later** hides the message; the new version starts by itself once the app has been fully closed and opened again.
 
 ## Backup and PDF are different things
 
-- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another.
+- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another. **Post a copy of everything** takes all the characters and homebrew. A copy of one character brings the homebrew it uses.
 - **Print or save as PDF** makes a copy for paper. A PDF cannot be loaded back in.
 
-Clearing Chrome's data erases the characters, so post a copy regularly.
+Clearing Chrome's data erases the characters and homebrew, so post a copy of everything regularly.
+
+Files made from purchased books are for private use. Never put them in this repository, which is public.
 
 ## Check it on the tablet
 
 - [ ] Install it as above.
 - [ ] Turn on aeroplane mode, open the app from its icon and build a character.
-- [ ] Tap **Print or save as PDF** from the installed app and save a PDF. If the print screen doesn't open, report it.
-- [ ] Post a copy, delete the character and load the copy back.
+- [ ] Tap **Homebrew**, then **Make a new species**. Give it a name, a speed and a trait, using the on-screen keyboard. The keyboard shouldn't hide what you are typing.
+- [ ] Go back to the roll, open the character and pick the new species. Its speed and trait should be on the sheet.
+- [ ] Tap **Print or save as PDF** from the installed app and save a PDF. The new species should be in it. If the print screen doesn't open, report it.
+- [ ] On the roll, tap **Post a copy of everything (backup)** and check that the file is in Downloads.
+- [ ] Delete the character and the species, then tap **Load a copy (restore)** and pick that file. Both should be back.
 - [ ] Try it in portrait and landscape.
 
 ## Run it locally

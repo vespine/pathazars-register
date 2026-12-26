@@ -169,30 +169,44 @@ Owning the books doesn't allow publishing their content. He can type it in throu
 
 A class is mostly a table from level 1 to 20. The class form is that same table, blank. Built-in and homebrew classes use the **same data format and the same code**, and appear side by side in the pickers, with a small "homebrew" label.
 
-He can start blank, or **copy an existing class and tweak it**.
+He can start blank, or **copy an existing one and tweak it**. A new idea must not need an app update: anything the app can't calculate is still written down, shown and tracked.
 
-### Class form
+### Nothing is required
 
-- Name and description
-- Hit die
-- Saving throw proficiencies
-- Weapon and armour proficiencies
-- Skills: how many, and from which list
-- Features, each with a level
-- Spellcasting: none, or ability, slot progression and spell list
-- Custom trackers: a name, and how many uses at each level
-- Subclass level (3 by default in 5.5e)
+A form saves as he types, like the sheet. A blank name shows as "Unnamed species", "Unnamed background" and so on, and a blank class starts with a d8 Hit Die. Nothing is refused for balance: the limits are only there to stop mistakes and damaged files.
 
-Only a name and hit die are needed to save. Everything else can be added later. **[proposed]**
+### The forms
 
-### Feature types
+The species and background forms come first. The class and subclass forms follow (see section 10).
 
-| Type | Example | What the sheet does |
+- **Species:** name, description, creature type, size, speed and traits
+- **Background:** name, description, three ability scores, two skills, tool, feat and choices of starting equipment
+- **Subclass:** name, parent class, and features by level. It can be attached to any class, built-in or homebrew
+- **Class**, on a level 1 to 20 table:
+  - Name and description
+  - Hit die
+  - Saving throw proficiencies
+  - Weapon and armour proficiencies
+  - Skills: how many, and from which list
+  - Features, each with a level
+  - Custom trackers: a name, and how many uses at each level
+  - Spellcasting: written as text, with counters for spell slots, until spells are added
+  - Subclass level (3 by default in 5.5e)
+
+### Building blocks
+
+A trait, feat or feature is a name and a description, with any of these added:
+
+| Block | Example | What the sheet does |
 |---|---|---|
-| Always on | Unarmored Defense | Applies it if it is a supported number effect, otherwise shows text |
-| Limited use | Rage | Shows tick boxes and what a short or long rest restores |
-| A choice | Fighting Style | Adds it to "still to choose" |
-| Text only | Anything unusual | Shows the description |
+| Limited uses | Rage | Shows tick boxes and what a short or long rest restores |
+| A counter | Points that build up in a fight | A number to move up and down |
+| A number bonus | +1 Armour Class while wearing no armour | Works it into the number |
+| Training | A skill, saving throw, armour, weapon, tool or language | Marks him as proficient |
+| A pick from a list | Fighting Style | Adds it to "still to choose" |
+| Something that grows with level | 1d6, then 2d6 at level 5 | Shows the value for his level beside the name |
+
+With nothing added, it is just the text.
 
 ### How clever it gets
 
@@ -204,15 +218,9 @@ Start basic:
 
 Don't build a scripting language or a general rules engine. Built-in features that need a special formula can use a small fixed set of named effects. **[proposed]**
 
-### Other forms
-
-- **Subclass:** name, parent class, and features by level
-- **Species:** name, size, speed and traits
-- **Background:** name, ability score options, skills, tool, feat and equipment
-
 ### Editing and deleting
 
-Editing homebrew updates the characters that use it. Warn before deleting something in use, and never break the character. **[proposed]**
+Editing homebrew updates the characters that use it. Deleting something in use names the characters and asks first. They keep everything else they chose, that part shows as missing, and it comes back if the homebrew is restored from a backup.
 
 ## 7. Platform, hosting and storage
 
@@ -323,9 +331,11 @@ The owner last played in the AD&D days, so use current terms and explain them br
 Each stage should be usable, and tried on the actual tablet.
 
 1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, simple export and import, printing (or saving as PDF), install and offline use.
-2. **Homebrew class form:** build this early, because it proves the shared data format before all the content is entered.
-3. **Full 5.5e SRD content:** all classes, levels 1-20, and spells.
-4. **Remaining forms:** subclass, species and background. Finish overrides, export and import.
+2. **Homebrew,** in two releases, because it proves the shared data format before all the content is entered:
+   - **Release 1:** species and background forms.
+   - **Release 2:** Fighter and Rogue, levels up to 20, and class and subclass forms.
+3. **The rest of the 5.5e SRD content:** the other classes, spells, species and backgrounds.
+4. **Overrides and other General feats.**
 5. **2014 rules:** SRD 5.1 content and the edition selector.
 
 Export and import must work before he relies on the app for a real character.
@@ -358,3 +368,17 @@ Export and import must work before he relies on the app for a real character.
 ## 13. First message for Claude Code
 
 > Read DESIGN.md. Ask me about anything unclear, especially the [proposed] items, then write an implementation plan for stage 1 only. Don't write code until I approve the plan.
+
+## 14. Later ideas
+
+Not planned or built yet.
+
+### AI features
+
+Help with homebrew ideas and balance, and a portrait for a character. If they are ever added:
+
+- They work online only. Everything else still works offline.
+- They are optional.
+- It is clear what is sent.
+- They need a key or a small server.
+- Age rules for the service used must be checked first.

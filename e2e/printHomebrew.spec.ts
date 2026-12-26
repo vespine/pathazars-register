@@ -133,6 +133,19 @@ test('names as long as the top of the page takes in full', async ({ page }) => {
   await expect(page.locator('.print-front')).toContainText('W'.repeat(60));
 });
 
+test('long trait text prints in full, after page 1', async ({ page }) => {
+  const paragraphs = [words(1500), words(3000), 'W'.repeat(1000)];
+  const longest = words(15_000);
+  const trait = (id: string, name: string, text: string) => ({ id, name, level: 1, text });
+  await openBram(page, {
+    traits: [trait('rooted', 'Rooted', paragraphs.join('\n\n')), trait('leafy', 'Leafy', longest)],
+    equipment: words(200),
+  });
+  // Page 1 is as it would be without them, and every word of them is on the paper.
+  await expectToFit(page, ['Rooted', 'Leafy', ...paragraphs, longest, words(200)]);
+  await expect(page.locator('.print-front')).not.toContainText('Turnip500');
+});
+
 test('the longest names, tools and picks', async ({ page }) => {
   const wide = 'W'.repeat(200);
   const options = Array.from({ length: 30 }, (_, i) => ({ id: `o${i}`, name: `Option ${i}`, text: '' }));

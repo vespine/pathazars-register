@@ -70,6 +70,52 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await expect(ticks(page).nth(0)).toBeChecked();
 });
 
+test('a copy of everything brings a character and their species back after the data is cleared', async ({ page, context }) => {
+  await page.goto('');
+  await page.getByRole('link', { name: 'Homebrew' }).click();
+  await page.getByRole('button', { name: 'Make a new species' }).click();
+  const about = page.getByRole('region', { name: 'About the species' });
+  await about.getByLabel('Name').fill('Turnipfolk');
+  await about.getByLabel('Speed in feet', { exact: true }).fill('25');
+  await page.getByRole('button', { name: 'Add a trait' }).click();
+  await page.keyboard.type('Rooted');
+  await page.getByLabel('What it does').fill('Nothing moves you.');
+  await page.getByRole('link', { name: 'Back to homebrew' }).click();
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+  await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+  await page.getByLabel('Name').fill('Bram');
+  await page.getByLabel('Species').selectOption('Turnipfolk');
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Post a copy of everything (backup)' }).click();
+  const file = await (await download).path();
+
+  // As "Clear browsing data" does. The app is left first, so that nothing of it is still running.
+  const origin = new URL(page.url()).origin;
+  await page.goto('about:blank');
+  const browser = await context.newCDPSession(page);
+  await browser.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
+  await page.goto('');
+  await expect(page.getByText('No names in the register yet.')).toBeVisible();
+  await page.getByRole('link', { name: 'Homebrew' }).click();
+  await expect(page.getByRole('heading', { name: 'Homebrew', exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+
+  await page.getByLabel('Backup file').setInputFiles(file);
+  await expect(page.getByRole('status')).toHaveText('1 character and 1 homebrew item loaded.');
+  const bram = page.getByRole('listitem', { name: 'Bram' });
+  await expect(bram).toContainText('Turnipfolk');
+  await bram.getByRole('link', { name: 'Open' }).click();
+  await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
+  await expect(stat(page, 'Speed')).toContainText('25 ft');
+  await expect(page.locator('summary', { hasText: 'Rooted' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to the roll' }).click();
+  await page.getByRole('link', { name: 'Homebrew' }).click();
+  await expect(page.getByRole('listitem', { name: 'Turnipfolk' })).toBeVisible();
+});
+
 for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
   test(`on a ${width} by ${height} screen everything fits and is big enough to touch`, async ({ page }) => {
     await page.setViewportSize({ width, height });
