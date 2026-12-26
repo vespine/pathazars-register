@@ -89,7 +89,7 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
           </div>
         </div>
         <SkillsPanel skills={sheet.skills} />
-        <EquipmentPanel character={character} sheet={sheet} cls={cls} onChange={change} onOpenChoice={openChoice} />
+        <EquipmentPanel character={character} sheet={sheet} onChange={change} onOpenChoice={openChoice} />
         <FeatureList
           features={sheet.features}
           onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}

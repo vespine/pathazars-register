@@ -240,6 +240,10 @@
     padding: 0.8mm 0;
   }
 
+  .print-count .blank {
+    width: 16mm;
+  }
+
   .tick-boxes {
     display: flex;
     gap: 2mm;
@@ -322,6 +326,13 @@
 
   .print-sheet h3 {
     font-size: 11pt;
+  }
+
+  .print-sheet h3 strong {
+    margin-left: 1mm;
+    font-family: system-ui, sans-serif;
+    font-size: 9pt;
+    font-weight: 700;
   }
 
   .print-sheet h3 small {

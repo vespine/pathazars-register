@@ -521,7 +521,7 @@ td .hint {
   border-top: 1px solid var(--line);
 }
 
-.hit-points label {
+.number-stepper label {
   font-weight: 600;
 }
 
@@ -594,6 +594,10 @@ dt {
   border-bottom: 1px solid var(--line);
 }
 
+summary small {
+  margin-left: 8px;
+}
+
 summary {
   min-height: var(--touch);
   padding: 11px 0;
@@ -619,6 +623,11 @@ summary {
 .uses legend {
   padding: 0;
   font-size: 0.9rem;
+}
+
+/* Counters go up to 999999. */
+.uses input.number {
+  width: 96px;
 }
 
 .use-boxes {

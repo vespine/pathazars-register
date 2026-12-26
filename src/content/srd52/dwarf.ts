@@ -5,6 +5,7 @@ export const dwarf: Species = {
   name: 'Dwarf',
   edition: '5.5e',
   source: 'srd',
+  creatureType: 'Humanoid',
   size: 'Medium',
   speed: 30,
   choices: [],

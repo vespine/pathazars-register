@@ -78,7 +78,7 @@ describe('Barbarian', () => {
   test('core traits', () => {
     expect(barbarian).toMatchObject({
       id: 'barbarian', hitDie: 12, fixedHp: 7, saves: ['str', 'con'],
-      weapons: ['Simple weapons', 'Martial weapons'], armor: ['light', 'medium'], shields: true,
+      weapons: ['Simple weapons', 'Martial weapons'], armor: ['light', 'medium'], shields: true, tools: [],
       suggestedScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
     });
   });
@@ -112,8 +112,9 @@ describe('Barbarian', () => {
     });
   });
 
-  test('states the Rage Damage bonus from the features table', () => {
-    expect(feature(barbarian, 'rage').text.split('\n').at(-1)).toBe('Rage Damage: +2 (Barbarian levels 1–8).');
+  test('has the Rage Damage column of the features table', () => {
+    expect(feature(barbarian, 'rage').column).toEqual({ name: 'Rage Damage', values: { 1: '+2', 9: '+3', 16: '+4' } });
+    expect(feature(barbarian, 'rage').text).not.toContain('+2');
   });
 
   test('applies Unarmored Defense and Fast Movement', () => {
@@ -121,7 +122,7 @@ describe('Barbarian', () => {
       { kind: 'unarmoredAc', abilities: ['dex', 'con'] },
     ]);
     expect(feature(barbarian, 'fast-movement').effects).toEqual([
-      { kind: 'bonus', target: 'speed', value: 10 },
+      { kind: 'bonus', target: 'speed', value: 10, when: 'notHeavy' },
     ]);
   });
 
@@ -161,7 +162,7 @@ describe('Barbarian', () => {
 
 describe('Dwarf', () => {
   test('traits', () => {
-    expect(dwarf).toMatchObject({ id: 'dwarf', size: 'Medium', speed: 30 });
+    expect(dwarf).toMatchObject({ id: 'dwarf', creatureType: 'Humanoid', size: 'Medium', speed: 30 });
     expect(dwarf.features.map((f) => f.name)).toEqual([
       'Darkvision', 'Dwarven Resilience', 'Dwarven Toughness', 'Stonecunning',
     ]);

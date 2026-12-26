@@ -6,9 +6,9 @@ export type Edition = '5.5e' | '2014';
 /** Steps by level: {1: 2, 3: 3} is 2, then 3 from level 3. */
 export type ByLevel = Record<number, number>;
 
-/** The value of the latest step reached; 0 before the first. */
-export function valueAt(table: ByLevel, level: number): number {
-  let value = 0;
+/** The latest step reached, or undefined before the first. */
+export function stepAt<T>(table: Record<number, T>, level: number): T | undefined {
+  let value: T | undefined;
   // Integer keys are always listed in ascending order.
   for (const [from, step] of Object.entries(table)) {
     if (Number(from) <= level) value = step;
@@ -16,16 +16,54 @@ export function valueAt(table: ByLevel, level: number): number {
   return value;
 }
 
+/** The value of the latest step reached; 0 before the first. */
+export const valueAt = (table: ByLevel, level: number): number => stepAt(table, level) ?? 0;
+
+/** A fixed number, steps by level, or one that follows the character. */
+export type Amount =
+  | number
+  | { byLevel: ByLevel }
+  | { proficiencyBonus: true }
+  /** The ability's modifier, but never less than `min`. */
+  | { ability: Ability; min: number }
+  | { perLevel: number };
+
+/** What must be worn for a bonus to count. */
+export type When = 'always' | 'armored' | 'unarmored' | 'notHeavy';
+
+/** Skills are ids. Weapons, tools and languages are names, as the sheet shows them. */
+export interface Training {
+  skills?: string[];
+  saves?: Ability[];
+  weapons?: string[];
+  armor?: Armor['category'][];
+  shields?: boolean;
+  tools?: string[];
+  languages?: string[];
+}
+
 export type Effect =
-  | { kind: 'bonus'; target: 'ac' | 'speed' | 'initiative' | 'hpMax' | 'hpPerLevel'; value: number }
-  /** 10 + these modifiers; a shield is allowed. */
-  | { kind: 'unarmoredAc'; abilities: Ability[] };
+  | {
+      kind: 'bonus';
+      target: 'ac' | 'speed' | 'initiative' | 'hpMax' | 'hpPerLevel';
+      value: Amount;
+      /** 'always' when missing. */
+      when?: When;
+    }
+  /** `base` (10 when missing) + these modifiers. A shield adds to it unless `shield` is false. */
+  | { kind: 'unarmoredAc'; abilities: Ability[]; base?: number; shield?: boolean }
+  | { kind: 'training'; training: Training }
+  /** Raises a score, though never past `max`. */
+  | { kind: 'ability'; ability: Ability; value: number; max: number };
 
 export interface Tracker {
   id: string;
   name: string;
-  max: ByLevel | 'proficiencyBonus';
-  /** Uses restored by the rest. */
+  /** 'uses' is spent and restored. 'counter' starts at 0 and moves freely. 'uses' when missing. */
+  mode?: 'uses' | 'counter';
+  /** null: a counter with no limit. */
+  max: ByLevel | 'proficiencyBonus' | Amount | null;
+  /** Uses restored by the rest, or taken off a counter. 'all' sets either to 0. */
   shortRest: number | 'all';
   longRest: number | 'all';
 }
@@ -34,17 +72,30 @@ export interface Option {
   id: string;
   name: string;
   text?: string;
+  effects?: Effect[];
+  /** Active while the option is chosen. One level deep only. */
+  choices?: Choice[];
 }
 
 export interface Choice {
   id: string;
   label: string;
   count: ByLevel;
-  /** Empty for a subclass choice: the options are the class's subclasses in the library. */
+  /**
+   * Empty for a subclass choice, whose options are the class's subclasses in the library, and for an
+   * expertise choice, whose options are the skills the character is proficient in.
+   */
   options: Option[];
-  kind: 'skill' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'plain';
-  /** abilityBoost only. */
+  kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'plain';
+  /** abilityBoost only: the most that one ability can be raised by. */
   maxEach?: number;
+  /** abilityBoost only: the highest a score can be raised to. 20 when missing. */
+  max?: number;
+  /**
+   * An option taken in one choice is unavailable in the others with the same name here. Skill,
+   * language and expertise choices do this among their own kind without it.
+   */
+  distinct?: string;
 }
 
 export interface Feature {
@@ -52,6 +103,8 @@ export interface Feature {
   name: string;
   level: number;
   text: string;
+  /** A value by level from the class's table, such as Rage Damage. */
+  column?: { name: string; values: Record<number, string> };
   effects?: Effect[];
   tracker?: Tracker;
   choices?: Choice[];
@@ -62,11 +115,13 @@ export interface ContentItem {
   name: string;
   edition: Edition;
   source: 'srd' | 'homebrew';
+  description?: string;
   features: Feature[];
   choices: Choice[];
 }
 
 export interface Species extends ContentItem {
+  creatureType: string;
   size: string;
   speed: number;
 }
@@ -83,7 +138,10 @@ export interface ClassDef extends ContentItem {
   weapons: string[];
   armor: Armor['category'][];
   shields: boolean;
-  suggestedScores: Record<Ability, number>;
+  tools: string[];
+  suggestedScores?: Record<Ability, number>;
+  /** The class this was copied from, whose subclasses it also offers. */
+  subclassesFrom?: string;
 }
 
 export interface Subclass extends ContentItem {
@@ -98,6 +156,8 @@ export interface Armor {
   /** null means the whole Dexterity modifier. */
   maxDex: number | null;
   stealthDisadvantage: boolean;
+  /** The Strength score it asks for. */
+  strength?: number;
 }
 
 export interface Library {

@@ -1,5 +1,6 @@
 import type { Character } from '../character/model';
-import type { ActiveChoice } from '../rules/derive';
+import { pickedOptions } from '../rules/choices';
+import type { ActiveChoice, SheetFeature } from '../rules/derive';
 import type { Ability, Option, Tracker } from '../rules/types';
 
 export const ABILITY_NAMES: [Ability, string][] = [
@@ -29,7 +30,8 @@ export const signed = (n: number | null): string =>
 export const copiesOf = (id: string, picks: string[]): number => picks.filter((p) => p === id).length;
 
 /** The picks of a choice in words, such as "Strength +2, Constitution +1". */
-export function pickedText({ choice, chosen }: ActiveChoice): string {
+export function pickedText(active: ActiveChoice): string {
+  const { choice, chosen } = active;
   const inWords = (o: Option) => {
     if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
     // An equipment package is only called "A" or "B".
@@ -37,17 +39,28 @@ export function pickedText({ choice, chosen }: ActiveChoice): string {
     // Needed in play, such as a weapon's mastery.
     return choice.kind === 'plain' && o.text ? `${o.name} (${o.text})` : o.name;
   };
-  return choice.options.filter((o) => chosen.includes(o.id)).map(inWords).join(', ');
+  return pickedOptions(active).map(inWords).join(', ');
 }
 
-/** What gives a tracker's uses back, such as "Long rest restores all." */
-export const restNotes = ({ shortRest, longRest }: Tracker): string =>
-  [
-    shortRest !== 0 && `Short rest restores ${shortRest}.`,
-    longRest !== 0 && `Long rest restores ${longRest}.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+/** What each rest does to a tracker, such as "Long rest restores all." */
+export function restNotes({ mode, shortRest, longRest }: Tracker): string {
+  const note = (rest: string, amount: number | 'all') => {
+    if (amount === 0) return [];
+    if (mode !== 'counter') return [`${rest} restores ${amount}.`];
+    return [amount === 'all' ? `${rest} sets it to 0.` : `${rest} takes off ${amount}.`];
+  };
+  return [...note('Short rest', shortRest), ...note('Long rest', longRest)].join(' ');
+}
+
+/** The most uses drawn as boxes to tick. */
+const MOST_BOXES = 12;
+
+/** Whether a tracker is boxes to tick. If not, it is a number. */
+export const hasBoxes = ({ mode }: Tracker, max: number | null): max is number =>
+  mode !== 'counter' && max !== null && max <= MOST_BOXES;
+
+/** A value from the class's table, such as "Rage Damage: +2". */
+export const columnText = ({ name, value }: NonNullable<SheetFeature['column']>): string => `${name}: ${value}`;
 
 /** The name of a chosen item, or undefined if none is chosen. */
 export const contentName = (items: { id: string; name: string }[], id: string | null): string | undefined =>

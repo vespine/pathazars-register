@@ -1,7 +1,12 @@
+import { useId } from 'preact/hooks';
 import type { SheetFeature } from '../rules/derive';
 import type { Tracker } from '../rules/types';
-import { FeatureText } from './FeatureText';
-import { restNotes } from './format';
+import { FeatureText, PickTexts } from './FeatureText';
+import { columnText, hasBoxes, restNotes, shown } from './format';
+import { NumberStepper } from './NumberStepper';
+
+/** As far as a counter with no limit goes. */
+const HIGHEST_COUNT = 999_999;
 
 export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: string, used: number): void }) {
   // Features of one source arrive together.
@@ -15,11 +20,15 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
           <h3>{source}</h3>
           {p.features
             .filter((f) => f.sourceName === source)
-            .map(({ key, feature, tracker }) => (
+            .map(({ key, feature, column, picks, tracker }) => (
               <div class="feature" key={key}>
                 <details>
-                  <summary>{feature.name}</summary>
+                  <summary>
+                    {feature.name}
+                    {column && <> <small>{columnText(column)}</small></>}
+                  </summary>
                   <FeatureText text={feature.text} />
+                  <PickTexts picks={picks} />
                 </details>
                 {feature.tracker && tracker && (
                   <Uses tracker={feature.tracker} {...tracker} onUse={(used) => p.onUse(tracker.key, used)} />
@@ -32,12 +41,21 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
   );
 }
 
-function Uses(p: { tracker: Tracker; max: number; used: number; onUse(used: number): void }) {
+interface UsesProps {
+  tracker: Tracker;
+  max: number | null;
+  used: number;
+  onUse(used: number): void;
+}
+
+function Uses(p: UsesProps) {
+  const { max } = p;
+  if (!hasBoxes(p.tracker, max)) return <Count {...p} />;
   return (
     <fieldset class="uses">
       <legend>{p.tracker.name}</legend>
       <div class="use-boxes">
-        {Array.from({ length: p.max }, (_, i) => {
+        {Array.from({ length: max }, (_, i) => {
           const spent = i < p.used;
           // Boxes fill from the left, so each tap spends or restores exactly one use.
           return (
@@ -54,5 +72,25 @@ function Uses(p: { tracker: Tracker; max: number; used: number; onUse(used: numb
       </div>
       <small>Tick when used. {restNotes(p.tracker)}</small>
     </fieldset>
+  );
+}
+
+/** Too many uses for boxes, or a counter. */
+function Count({ tracker, max, used, onUse }: UsesProps) {
+  const label = tracker.mode === 'counter' ? tracker.name : `${tracker.name} used`;
+  return (
+    <div class="uses">
+      <NumberStepper
+        id={useId()}
+        label={label}
+        less={`Take 1 from ${label}`}
+        more={`Add 1 to ${label}`}
+        current={used}
+        max={max ?? HIGHEST_COUNT}
+        total={tracker.max === null ? undefined : shown(max)}
+        onChange={onUse}
+      />
+      <small>{restNotes(tracker)}</small>
+    </div>
   );
 }

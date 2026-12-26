@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { library } from '../content';
+import type { Feature, Species } from '../rules/types';
 import { SheetScreen } from './SheetScreen';
 
 const SCORES = { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 };
@@ -332,4 +333,113 @@ test('content this version does not know stays selected', () => {
   expect(screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0].textContent).toBe('Not in this version');
   expect(screen.getByLabelText<HTMLSelectElement>('Armour worn').selectedOptions[0].textContent).toBe('Not in this version');
   expect(saved().speciesId).toBe('gnoll');
+});
+
+const features = () => within(screen.getByRole('region', { name: 'Features' }));
+
+/** Adds a species with this one trait to the library, until the test ends. */
+function turnipfolk(trait: Partial<Feature>): Partial<Character> {
+  const species: Species = {
+    ...library.species[0], id: 'turnipfolk', name: 'Turnipfolk', choices: [],
+    features: [{ id: 'trait', name: 'Deep Roots', level: 1, text: 'Roots.', ...trait }],
+  };
+  library.species.push(species);
+  return { speciesId: 'turnipfolk', baseScores: SCORES };
+}
+afterEach(() => {
+  library.species.splice(1);
+});
+
+test('a column’s value is beside its feature’s name', () => {
+  open(barbarian());
+  expect(features().getByText('Rage').closest('summary')!.textContent).toBe('Rage Rage Damage: +2');
+  expect(features().getByText('Unarmored Defense').textContent).toBe('Unarmored Defense');
+});
+
+test('chosen options with text are under their feature', async () => {
+  open({ ...barbarian(), choices: { 'barbarian:weapon-mastery': ['handaxe'], 'barbarian:equipment': ['b'] } });
+  const mastery = features().getByText('Weapon Mastery').closest('details')!;
+  expect(within(mastery).getByText('Handaxe.')).toBeDefined();
+  expect(within(mastery).getByText('Mastery: Vex')).toBeDefined();
+  expect(mastery.textContent).not.toContain('Greataxe.');
+});
+
+test('a counter goes up and down, takes a typed number, and is cleared by a rest', async () => {
+  const { saved } = open(turnipfolk({
+    tracker: { id: 'water', name: 'Water', mode: 'counter', max: null, shortRest: 0, longRest: 'all' },
+  }));
+  const stored = () => saved().trackersUsed['turnipfolk:water'];
+  expect(features().queryByRole('checkbox')).toBeNull();
+  expect(input('Water').value).toBe('0');
+  expect(button('Take 1 from Water').disabled).toBe(true);
+  await fireEvent.click(button('Add 1 to Water'));
+  expect(stored()).toBe(1);
+  await type('Water', '250');
+  expect(stored()).toBe(250);
+  await fireEvent.click(button('Take 1 from Water'));
+  expect(input('Water').value).toBe('249');
+  expect(features().getByText('Long rest sets it to 0.')).toBeDefined();
+  await type('Water', '99999999999999999999');
+  expect(features().getByText('Use a whole number from 0 to 999999')).toBeDefined();
+  expect(stored()).toBe(249);
+  await fireEvent.blur(input('Water'));
+  await fireEvent.click(button('Long rest'));
+  expect(input('Water').value).toBe('0');
+});
+
+test('a counter past its limit is left alone, and can only go down', async () => {
+  const { saved } = open({
+    ...turnipfolk({
+      tracker: { id: 'water', name: 'Water', mode: 'counter', max: 5, shortRest: 0, longRest: 0 },
+    }),
+    trackersUsed: { 'turnipfolk:water': 9 },
+  });
+  expect(input('Water').value).toBe('9');
+  expect(input('Water').getAttribute('aria-invalid')).toBe('false');
+  expect(input('Water').closest('.uses')!.textContent).toContain('of 5');
+  expect(button('Add 1 to Water').disabled).toBe(true);
+  await fireEvent.click(button('Take 1 from Water'));
+  expect(saved().trackersUsed['turnipfolk:water']).toBe(8);
+});
+
+test.each([[12, 12], [13, 0]])('a tracker with %i uses has %i boxes', async (max, boxes) => {
+  const { saved } = open(turnipfolk({
+    tracker: { id: 'seeds', name: 'Seeds', max, shortRest: 1, longRest: 'all' },
+  }));
+  expect(features().queryAllByRole('checkbox')).toHaveLength(boxes);
+  if (boxes > 0) return;
+  expect(input('Seeds used').closest('.uses')!.textContent).toContain('of 13');
+  await type('Seeds used', '13');
+  expect(button('Add 1 to Seeds used').disabled).toBe(true);
+  await fireEvent.click(button('Short rest'));
+  expect(saved().trackersUsed['turnipfolk:seeds']).toBe(12);
+});
+
+test('uses that follow a missing score can still be counted', async () => {
+  const { container, saved } = open({
+    ...turnipfolk({
+      tracker: { id: 'seeds', name: 'Seeds', max: { ability: 'cha', min: 1 }, shortRest: 0, longRest: 'all' },
+    }),
+    baseScores: { ...SCORES, cha: null },
+  });
+  expect(input('Seeds used').closest('.uses')!.textContent).toContain('of —');
+  await fireEvent.click(button('Add 1 to Seeds used'));
+  expect(saved().trackersUsed['turnipfolk:seeds']).toBe(1);
+  expect(container.textContent).not.toMatch(/NaN|null|undefined/);
+});
+
+test('armour a species is trained in is offered to its class', () => {
+  const start = turnipfolk({ effects: [{ kind: 'training', training: { armor: ['light'], shields: true } }] });
+  const untrained = { ...library.classes[0], id: 'untrained', armor: [], shields: false };
+  library.classes.push(untrained);
+  try {
+    open({ ...start, classId: 'untrained' });
+    const worn = screen.getByLabelText<HTMLSelectElement>('Armour worn');
+    expect([...worn.options].map((o) => o.textContent)).toEqual([
+      'None', 'Padded Armor', 'Leather Armor', 'Studded Leather Armor',
+    ]);
+    expect(input('Shield')).toBeDefined();
+  } finally {
+    library.classes.splice(library.classes.indexOf(untrained), 1);
+  }
 });

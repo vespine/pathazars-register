@@ -2,9 +2,10 @@ import type { ComponentChildren } from 'preact';
 import type { Character } from '../character/model';
 import { library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
-import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
-import { FeatureText } from './FeatureText';
-import { ABILITY_NAMES, contentName, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
+import type { ActiveChoice, Sheet } from '../rules/derive';
+import type { Tracker } from '../rules/types';
+import { FeatureText, PickTexts } from './FeatureText';
+import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
@@ -13,7 +14,11 @@ const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'languag
 export function PrintSheet({ character: c, sheet }: { character: Character; sheet: Sheet }) {
   const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
   const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
-  const trackers = sheet.features.filter((f) => f.tracker);
+  const trackers = sheet.features.flatMap(({ key, feature, tracker }) =>
+    feature.tracker && tracker ? [{ key, tracker: feature.tracker, max: tracker.max }] : [],
+  );
+  const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
+  const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
   const worn = [armor && sheet.stealthDisadvantage ? `${armor} (${STEALTH_NOTE})` : armor, c.shield && 'Shield'].filter(Boolean).join(', ');
 
@@ -79,11 +84,30 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
           </section>
 
           <div>
-            {trackers.length > 0 && (
+            {boxes.length > 0 && (
               <section>
                 <h2>Tick when used</h2>
-                {trackers.map((f) => (
-                  <Uses key={f.key} feature={f.feature} tracker={f.tracker} />
+                {boxes.map(({ key, tracker, max }) => (
+                  <Uses key={key} tracker={tracker}>
+                    <span class="tick-boxes">
+                      {Array.from({ length: max ?? 0 }, (_, i) => (
+                        <span class="tick-box" key={i} />
+                      ))}
+                    </span>
+                  </Uses>
+                ))}
+              </section>
+            )}
+            {counts.length > 0 && (
+              <section>
+                <h2>Keep count</h2>
+                {counts.map(({ key, tracker, max }) => (
+                  <Uses key={key} tracker={tracker}>
+                    <span class="print-count">
+                      <Blank />
+                      {tracker.max !== null && <> of {max ?? <Blank />}</>}
+                    </span>
+                  </Uses>
                 ))}
               </section>
             )}
@@ -146,9 +170,11 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
             {sheet.features.map((f) => (
               <section key={f.key}>
                 <h3>
-                  {f.feature.name} <small>{f.sourceName}</small>
+                  {f.feature.name} {f.column && <><strong>{columnText(f.column)}</strong> </>}
+                  <small>{f.sourceName}</small>
                 </h3>
                 <FeatureText text={f.feature.text} />
+                <PickTexts picks={f.picks} />
               </section>
             ))}
           </div>
@@ -190,17 +216,12 @@ function Line(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-function Uses({ feature, tracker }: Pick<SheetFeature, 'feature' | 'tracker'>) {
-  if (!feature.tracker || !tracker) return null;
+function Uses({ tracker, children }: { tracker: Tracker; children: ComponentChildren }) {
   return (
     <div class="print-uses">
-      <strong>{feature.tracker.name}</strong>
-      <span class="tick-boxes">
-        {Array.from({ length: tracker.max }, (_, i) => (
-          <span class="tick-box" key={i} />
-        ))}
-      </span>
-      <small>{restNotes(feature.tracker)}</small>
+      <strong>{tracker.name}</strong>
+      {children}
+      <small>{restNotes(tracker)}</small>
     </div>
   );
 }

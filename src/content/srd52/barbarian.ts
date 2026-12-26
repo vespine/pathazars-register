@@ -37,6 +37,7 @@ export const barbarian: ClassDef = {
   weapons: ['Simple weapons', 'Martial weapons'],
   armor: ['light', 'medium'],
   shields: true,
+  tools: [],
   suggestedScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
   choices: [skillChoice, equipmentChoice],
   features: [
@@ -57,9 +58,8 @@ export const barbarian: ClassDef = {
         '• Force an enemy to make a saving throw.',
         '• Take a Bonus Action to extend your Rage.',
         'Each time the Rage is extended, it lasts until the end of your next turn. You can maintain a Rage for up to 10 minutes.',
-        // From the Barbarian Features table, which the sheet does not show.
-        'Rage Damage: +2 (Barbarian levels 1–8).',
       ].join('\n'),
+      column: { name: 'Rage Damage', values: { 1: '+2', 9: '+3', 16: '+4' } },
       tracker: { id: 'rage', name: 'Rages', max: { 1: 2, 3: 3 }, shortRest: 1, longRest: 'all' },
     },
     {
@@ -163,7 +163,7 @@ export const barbarian: ClassDef = {
       name: 'Fast Movement',
       level: 5,
       text: 'Your speed increases by 10 feet while you aren’t wearing Heavy armor.',
-      effects: [{ kind: 'bonus', target: 'speed', value: 10 }],
+      effects: [{ kind: 'bonus', target: 'speed', value: 10, when: 'notHeavy' }],
     },
   ],
 };
