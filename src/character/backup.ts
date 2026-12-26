@@ -1,6 +1,6 @@
 // Backup files. Anything read from one is untrusted: every character goes through parseCharacter.
 
-import { parseCharacter, type Character } from './model';
+import { isDate, parseCharacter, type Character } from './model';
 
 export interface BackupFile {
   format: 'pathazar-backup';
@@ -61,13 +61,6 @@ export function makeBackup(
 type Read = { ok: true; characters: Character[] } | { ok: false; message: string };
 
 const refuse = (message: string): Read => ({ ok: false, message });
-
-/** Exactly as toISOString writes it. */
-function isDate(v: unknown): boolean {
-  if (typeof v !== 'string') return false;
-  const date = new Date(v);
-  return !Number.isNaN(date.getTime()) && date.toISOString() === v;
-}
 
 /** All or nothing: one bad character refuses the whole file. */
 export function readBackup(text: string): Read {

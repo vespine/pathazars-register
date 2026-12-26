@@ -96,7 +96,7 @@ const isId = (v: unknown): v is string | null => v === null || isString(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** Exactly as toISOString writes it, because lists sort these as text. */
-const isDate = (v: unknown): v is string => {
+export const isDate = (v: unknown): v is string => {
   if (!isString(v)) return false;
   const date = new Date(v);
   // toISOString throws on an invalid date.
