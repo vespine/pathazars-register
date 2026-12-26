@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { afterEach, expect, test, vi } from 'vitest';
+import { newCharacter, type Character } from '../character/model';
+import { library } from '../content';
+import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
+import { derive } from '../rules/derive';
+import { PrintButton } from './PrintButton';
+import { PrintSheet } from './PrintSheet';
+
+afterEach(() => void vi.restoreAllMocks());
+
+const THORA: Partial<Character> = {
+  name: 'Thora',
+  level: 5,
+  speciesId: 'dwarf',
+  classId: 'barbarian',
+  backgroundId: 'soldier',
+  baseScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
+  choices: {
+    'common:languages': ['dwarvish', 'giant'],
+    'barbarian:skills': ['nature', 'survival'],
+    'barbarian:equipment': ['a'],
+    'barbarian:weapon-mastery': ['greataxe', 'handaxe', 'maul'],
+    'barbarian:subclass': ['berserker'],
+    'barbarian:primal-knowledge': ['perception'],
+    'barbarian:ability-score-improvement': ['str', 'con'],
+    'soldier:ability-scores': ['str', 'str', 'con'],
+    'soldier:gaming-set': ['dice'],
+    'soldier:equipment': ['b'],
+  },
+};
+
+function print(start: Partial<Character> = {}) {
+  const character = { ...newCharacter(), ...start };
+  const view = render(<PrintSheet character={character} sheet={derive(character, library)} />);
+  const container = view.container as HTMLElement;
+  /** The smallest box or row that holds this label. */
+  const part = (label: string) => within(container).getByText(label).parentElement as HTMLElement;
+  /** The row of a choice still to be made. */
+  const unmade = (label: string) =>
+    within(part('Still to choose')).getByText(label, { exact: false }).parentElement!;
+  return { container, part, unmade, blanks: (of: HTMLElement = container) => of.querySelectorAll('.blank').length };
+}
+
+test('is hidden except on paper', () => {
+  expect(print().container.firstElementChild!.hasAttribute('hidden')).toBe(true);
+});
+
+test('a blank character prints ruled blanks to write on', () => {
+  const { container, part, unmade, blanks } = print();
+  expect(container.textContent).not.toMatch(/null|undefined|NaN|—|Unnamed/);
+  for (const label of ['Name', 'Species', 'Class', 'Background', 'Armour Class', 'Initiative']) {
+    expect(blanks(part(label)), label).toBe(1);
+  }
+  // The speed and the size.
+  expect(blanks(part('Speed'))).toBe(2);
+  // The score, the modifier and the save.
+  expect(blanks(part('Strength'))).toBe(3);
+  // One blank for each language still to choose.
+  expect(blanks(unmade('Languages'))).toBe(2);
+  expect(container.textContent).not.toMatch(/shan't|patient|Holes/);
+});
+
+test('a finished level 5 Barbarian has every number and choice filled in', () => {
+  const { container, part } = print(THORA);
+  const choice = (label: string) => within(part('Choices')).getByText(label).parentElement as HTMLElement;
+  expect(part('Armour Class').textContent).toContain('14');
+  expect(part('Speed').textContent).toContain('40 ft');
+  expect(part('Speed').textContent).toContain('Size: Medium');
+  expect(part('Hit Dice').textContent).toContain('5d12');
+  expect(part('Proficiency Bonus').textContent).toContain('+3');
+  expect(part('Strength').textContent).toMatch(/\+4.*18.*● Save \+7/);
+  expect(part('Dexterity').textContent).toContain('○ Save +1');
+  expect(choice('Weapon Mastery').textContent).toContain('Handaxe (Mastery: Vex), Greataxe (Mastery: Cleave), Maul (Mastery: Topple)');
+  expect(choice('Barbarian subclass').textContent).toContain('Path of the Berserker');
+  expect(choice('Soldier ability scores').textContent).toContain('Strength +2, Constitution +1');
+  expect(choice('Primal Knowledge skill').textContent).toContain('Perception');
+  expect(container.textContent).toContain('Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP');
+  expect(container.textContent).not.toContain('Still to choose');
+});
+
+test('Rage prints three empty boxes and its text, whatever has been used', () => {
+  const { container, part } = print({ ...THORA, trackersUsed: { 'barbarian:rage': 2 }, currentHp: 3 });
+  const rages = part('Rages');
+  expect(rages.querySelectorAll('.tick-box')).toHaveLength(3);
+  expect(rages.textContent).toContain('Short rest restores 1. Long rest restores all.');
+  expect(container.textContent).toContain('You can imbue yourself with a primal power called Rage');
+  // Current hit points change at the table, so they are written in.
+  expect(part('Hit Points').textContent).toMatch(/Maximum 60Current $/);
+  expect(part('Hit Points').querySelectorAll('.write-in')).toHaveLength(1);
+});
+
+test('a half-made choice prints what is chosen and a blank for the rest', () => {
+  const { unmade, blanks } = print({
+    classId: 'barbarian',
+    choices: { 'barbarian:skills': ['nature'] },
+  });
+  expect(unmade('Barbarian skills').textContent).toBe('Barbarian skills: Nature');
+  expect(screen.queryByText('Choices')).toBeNull();
+  expect(blanks(unmade('Barbarian skills'))).toBe(1);
+});
+
+test('proficient skills are marked without colour', () => {
+  const { part } = print(THORA);
+  expect(part('Athletics').textContent).toContain('●');
+  expect(part('Stealth').textContent).toContain('○');
+});
+
+test('worn armour and a shield are listed', () => {
+  expect(print({ armorId: 'hide', shield: true }).part('Armour worn').textContent).toContain('Hide Armor, Shield');
+  expect(print({ armorId: 'half-plate', shield: true }).part('Armour worn').textContent).toContain(
+    'Half Plate Armor (Disadvantage on Stealth), Shield',
+  );
+});
+
+test('content this version does not know says so', () => {
+  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'plate' });
+  for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
+    expect(part(label).textContent, label).toContain('Not in this version');
+  }
+});
+
+test('feature text is printed in paragraphs, with its words unchanged', () => {
+  const { container } = print(THORA);
+  const text = library.classes[0].features[0].text;
+  const paragraphs = [...container.querySelectorAll('.feature-text')]
+    .map((of) => [...of.querySelectorAll('p')].map((p) => p.textContent).join('\n'));
+  expect(text).toContain('\n');
+  expect(paragraphs).toContain(text);
+});
+
+test('the attribution is printed', () => {
+  const { container } = print();
+  expect(container.textContent).toContain(`${ATTRIBUTION} ${DISCLAIMER}`);
+});
+
+test('a name containing HTML is only text', () => {
+  const { container } = print({ name: '<img src=x>' });
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.textContent).toContain('<img src=x>');
+});
+
+const printButton = () => screen.getByRole('button', { name: 'Print or save as PDF' });
+
+test('the button opens the print screen, and says what a PDF is not for', async () => {
+  const open = vi.spyOn(window, 'print').mockImplementation(() => {});
+  render(<PrintButton name="Thora" />);
+  expect(
+    screen.getByText('For paper or a PDF. To be able to load a character again, post a copy (backup).'),
+  ).toBeDefined();
+  await fireEvent.click(printButton());
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('says plainly when there is no print screen', async () => {
+  const open = vi.spyOn(window, 'print').mockImplementation(() => {
+    throw new Error('not allowed');
+  });
+  render(<PrintButton name="Thora" />);
+  await fireEvent.click(printButton());
+  expect(screen.getByRole('alert').textContent).toBe("This device couldn't open its print screen.");
+  open.mockImplementation(() => {});
+  await fireEvent.click(printButton());
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each([
+  ['Thora', 'Thora'],
+  ['  ', 'Unnamed character'],
+  ['???', 'Unnamed character'],
+  ['Thora: "Axe" <1/2>\\|*?', 'Thora Axe 12'],
+])('while printing, the page title for the name %j is %j', (name, title) => {
+  document.title = 'The app';
+  const { unmount } = render(<PrintButton name={name} />);
+  fireEvent(window, new Event('beforeprint'));
+  expect(document.title).toBe(title);
+  fireEvent(window, new Event('afterprint'));
+  expect(document.title).toBe('The app');
+  fireEvent(window, new Event('beforeprint'));
+  unmount();
+  expect(document.title).toBe('The app');
+});

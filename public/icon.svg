@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>A frog looking out of a hollow fence post</title>
+  <rect id="ground" width="512" height="512" rx="96" fill="#2c5f41"/>
+  <g id="artwork" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Rails -->
+    <path d="M34 330h444v58H34z" fill="#8a6238" stroke="#3a2614" stroke-width="12"/>
+    <!-- Post -->
+    <path d="M98 122 256 36l158 86v354H98z" fill="#c89455" stroke="#3a2614" stroke-width="14"/>
+    <path d="M98 122 256 36l158 86-158 26z" fill="#e5bd83" stroke="#3a2614" stroke-width="12"/>
+    <path d="M132 420v32M176 436v20M336 436v20M380 412v40" fill="none" stroke="#8a6238" stroke-width="10"/>
+    <!-- Hollow -->
+    <ellipse cx="256" cy="284" rx="138" ry="130" fill="#22170d" stroke="#8a6238" stroke-width="14"/>
+    <!-- Frog -->
+    <path d="M136 322c0-62 48-96 120-96s120 34 120 96c0 20-4 34-10 44-28 30-66 46-110 46s-82-16-110-46c-6-10-10-24-10-44z" fill="#86bf4b"/>
+    <circle cx="190" cy="232" r="46" fill="#86bf4b"/>
+    <circle cx="322" cy="232" r="46" fill="#86bf4b"/>
+    <circle cx="190" cy="230" r="33" fill="#fff6d8"/>
+    <circle cx="322" cy="230" r="33" fill="#fff6d8"/>
+    <ellipse cx="194" cy="234" rx="20" ry="22" fill="#1b1209"/>
+    <ellipse cx="318" cy="234" rx="20" ry="22" fill="#1b1209"/>
+    <path d="M172 326q84 52 168 0" fill="none" stroke="#2f4d17" stroke-width="14"/>
+    <path d="M242 288v4M270 288v4" fill="none" stroke="#2f4d17" stroke-width="10"/>
+    <!-- Fingers over the edge -->
+    <path d="M162 384v32M186 392v34M210 398v32M302 398v32M326 392v34M350 384v32" fill="none" stroke="#a4d865" stroke-width="20"/>
+  </g>
+</svg>

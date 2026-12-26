@@ -1,0 +1,345 @@
+/* The paper copy. Everything is drawn with text and borders, because browsers leave out backgrounds. */
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html:has(.print-sheet) {
+    overflow: visible;
+  }
+
+  body:has(.print-sheet) {
+    background: #fff;
+    color: #000;
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+
+  main:has(> .print-sheet) {
+    max-width: none;
+    padding: 0;
+  }
+
+  /* On a character's sheet, only the paper copy is printed. */
+  main:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  .print-sheet {
+    display: block;
+    /* Keeps borders at the edge clear of the page's clip. */
+    padding: 0 0.5mm;
+    overflow-wrap: anywhere;
+    orphans: 2;
+    widows: 2;
+  }
+
+  .print-sheet h2,
+  .print-sheet h3 {
+    color: #000;
+    font-family: Georgia, 'Noto Serif', serif;
+    break-after: avoid;
+  }
+
+  .print-sheet h2 {
+    font-size: 11.5pt;
+  }
+
+  .print-sheet small {
+    color: #000;
+    font-size: 9pt;
+  }
+
+  .print-sheet .blank {
+    display: inline-block;
+    width: 9mm;
+    height: 1em;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-sheet .rule {
+    height: 7.5mm;
+    border-bottom: 1px solid #888;
+  }
+
+  /* Page 1 */
+
+  /* Fills an A4 page less its margins, and a little less again so that rounding never adds a page. */
+  .print-front {
+    display: flex;
+    flex-direction: column;
+    min-height: 272mm;
+  }
+
+  .print-app {
+    font-family: Georgia, 'Noto Serif', serif;
+    font-size: 9pt;
+    font-style: italic;
+    text-align: center;
+  }
+
+  .print-who {
+    display: grid;
+    grid-template-columns: 1fr 2fr 2fr 2fr;
+    gap: 2mm 5mm;
+    margin: 0 0 3mm;
+  }
+
+  .print-field {
+    display: grid;
+    align-content: end;
+  }
+
+  .print-field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .print-value {
+    min-height: 1.35em;
+    border-bottom: 1px solid #000;
+    font-size: 13pt;
+    font-weight: 600;
+  }
+
+  .print-field:first-child .print-value {
+    font-family: Georgia, 'Noto Serif', serif;
+    font-size: 24pt;
+    line-height: 1.2;
+  }
+
+  .print-long:first-child .print-value {
+    font-size: 12pt;
+  }
+
+  /* The whole field is already a line to write on. */
+  .print-value .blank {
+    border: 0;
+  }
+
+  .print-label {
+    font-size: 9pt;
+  }
+
+  .print-abilities,
+  .print-numbers {
+    display: grid;
+    gap: 3mm;
+    margin-bottom: 3mm;
+    text-align: center;
+  }
+
+  .print-abilities {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .print-numbers {
+    grid-template-columns: 1.1fr 1.45fr 0.85fr 0.8fr 1.15fr 1.35fr;
+  }
+
+  .print-box {
+    padding: 1.5mm 1mm;
+    border: 1.5px solid #000;
+    border-radius: 3mm;
+    break-inside: avoid;
+  }
+
+  .print-sheet .print-box h2 {
+    font-size: 9.5pt;
+  }
+
+  .print-big {
+    font-size: 20pt;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .print-big .blank {
+    width: 14mm;
+    height: 0.9em;
+  }
+
+  .print-hp {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .print-hp h2 {
+    grid-column: 1 / -1;
+  }
+
+  .print-hp strong,
+  .write-in {
+    display: block;
+    height: 8mm;
+    font-size: 16pt;
+    line-height: 8mm;
+  }
+
+  .write-in {
+    margin: 0 1mm;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-columns {
+    display: grid;
+    grid-template-columns: 62mm minmax(0, 1fr);
+    gap: 7mm;
+  }
+
+  .print-columns > div,
+  .print-equipment {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .print-equipment {
+    flex: 1 0 auto;
+  }
+
+  .print-columns section + section {
+    margin-top: 2mm;
+  }
+
+  .print-columns h2 {
+    margin-bottom: 1mm;
+    border-bottom: 1.5px solid #000;
+  }
+
+  .print-skills li {
+    display: flex;
+    align-items: baseline;
+    gap: 2mm;
+    padding: 0.35mm 0;
+  }
+
+  .print-skills small {
+    margin-left: auto;
+  }
+
+  .print-proficient {
+    font-weight: 700;
+  }
+
+  .print-bonus {
+    min-width: 9mm;
+    text-align: center;
+  }
+
+  .print-key {
+    margin-top: 1mm;
+    font-size: 9pt;
+  }
+
+  .print-uses {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1mm 3mm;
+    padding: 0.8mm 0;
+  }
+
+  .tick-boxes {
+    display: flex;
+    gap: 2mm;
+  }
+
+  .tick-box {
+    width: 5.5mm;
+    height: 5.5mm;
+    border: 1.5px solid #000;
+    border-radius: 1mm;
+  }
+
+  .print-columns .print-unmade {
+    display: flex;
+    gap: 2mm;
+    padding-top: 0.9mm;
+  }
+
+  .print-unmade .blank {
+    flex: 1;
+    width: auto;
+  }
+
+  .print-columns section > p {
+    padding: 0.2mm 0;
+  }
+
+  .print-line .blank {
+    width: 60%;
+  }
+
+  /* Takes the space that is left, and always has room for three lines. */
+  .print-notes {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    margin-top: 3mm;
+    break-inside: avoid;
+  }
+
+  .print-notes .print-lines {
+    min-height: 23mm;
+  }
+
+  .print-lines {
+    flex: 1 1 0;
+    overflow: hidden;
+    /* The spare lines count for nothing, or they would be printed on a page of their own. */
+    contain: size;
+  }
+
+  .print-sheet footer {
+    padding-top: 2mm;
+    font-size: 7pt;
+    line-height: 1.3;
+    break-before: avoid;
+    break-inside: avoid;
+  }
+
+  /* Following pages: features only */
+
+  .print-features {
+    break-before: page;
+  }
+
+  .print-features > h2 {
+    margin-bottom: 2mm;
+    border-bottom: 1.5px solid #000;
+    font-size: 14pt;
+  }
+
+  .print-feature-columns {
+    columns: 2;
+    column-gap: 7mm;
+  }
+
+  .print-feature-columns section {
+    margin-bottom: 3mm;
+  }
+
+  .print-sheet h3 {
+    font-size: 11pt;
+  }
+
+  .print-sheet h3 small {
+    font-family: system-ui, sans-serif;
+    font-style: italic;
+  }
+
+  .print-sheet .feature-text {
+    max-width: none;
+    padding: 0;
+  }
+
+  /* The paragraphs are short, so columns and pages break between them. */
+  .print-sheet .feature-text p {
+    break-inside: avoid;
+  }
+
+  .print-sheet .feature-text p + p {
+    margin-top: 1mm;
+  }
+}

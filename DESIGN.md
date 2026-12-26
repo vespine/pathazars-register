@@ -2,7 +2,7 @@
 
 A smart, 5e compatible character sheet.
 
-Status: draft for the owner's approval. Plan from this document; do not start building until the plan is agreed.
+Status: stage 1 is built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md). Each later stage still needs its own plan, agreed before building starts.
 
 Items marked **[proposed]** were filled in while writing this up and have not been discussed with the owner. Raise any that look wrong.
 
@@ -33,10 +33,11 @@ The gap to fill: a friendly sheet with an equally friendly homebrew class form.
 5. A form for homebrew classes, subclasses, species and backgrounds.
 6. Installs on a Samsung tablet and works offline, away from home.
 7. Export and import, for backup.
+8. Print or save as PDF, for a paper copy of a character.
 
 ### After 5.5e works
 
-8. 2014 rules as a selectable edition. 5.5e stays the default.
+9. 2014 rules as a selectable edition. 5.5e stays the default.
 
 ### Not in version 1
 
@@ -62,8 +63,7 @@ The gap to fill: a friendly sheet with an equally friendly homebrew class form.
 - The sheet is the main screen, not the result of a wizard.
 - Species, class, background, level and ability scores can be set or changed at any time.
 - Everything that can be worked out is filled in immediately.
-- Changing a choice removes what depended on it. Warn before discarding anything typed by hand. **[proposed]**
-- Lowering the level hides higher-level choices but keeps them in case it goes back up. **[proposed]**
+- Changing species, class, background or level hides the choices that no longer apply. They are kept, not deleted, so changing back restores them.
 
 Rough layout, to be refined with the owner:
 
@@ -77,7 +77,7 @@ Rough layout, to be refined with the owner:
 | CON 16 (+3)          |  > 1 more skill                     |
 | ...                  |  > Subclass                         |
 +----------------------+-------------------------------------+
-| AC 15   HP 35   Prof +2                                    |
+| AC 15   HP 38   Prof +2                                    |
 +------------------------------------------------------------+
 | FEATURES                                                   |
 |  Rage                 uses [ ] [ ] [ ]                     |
@@ -98,7 +98,7 @@ Rough layout, to be refined with the owner:
 
 ### Tracking during play
 
-- Limited-use abilities get tick boxes, with the rest that restores them noted.
+- Limited-use abilities get tick boxes, with the rests that restore them noted. A short rest and a long rest may restore different amounts.
 - Current hit points and used spell slots can be tracked. **[proposed]**
 
 ### Multiple characters
@@ -154,7 +154,7 @@ Also include the SRD's skills, feats, spells, weapons, armour and equipment, as 
 3. Don't bundle non-SRD subclasses, book text, artwork or logos.
 4. Show the attribution statement in the app and README. Copy the exact wording from the legal page of each SRD used, and note that the content has been adapted.
 5. Don't put "D&D" or "Dungeons & Dragons" in the app's name. "5e compatible" is fine as a description. The name is **Pathazar's Register of Adventurers**.
-6. State that the app is independent and not endorsed by Wizards of the Coast.
+6. Directly after the attribution statement, add: "The material has been adapted. This app is independent and unofficial, and is 5E compatible." The SRD asks for no other attribution to its publisher, so the app and README name them nowhere else.
 
 ### Content from the books he owns
 
@@ -190,7 +190,7 @@ Only a name and hit die are needed to save. Everything else can be added later. 
 | Type | Example | What the sheet does |
 |---|---|---|
 | Always on | Unarmored Defense | Applies it if it is a supported number effect, otherwise shows text |
-| Limited use | Rage | Shows tick boxes and the rest that restores them |
+| Limited use | Rage | Shows tick boxes and what a short or long rest restores |
 | A choice | Fighting Style | Adds it to "still to choose" |
 | Text only | Anything unusual | Shows the description |
 
@@ -322,7 +322,7 @@ The owner last played in the AD&D days, so use current terms and explain them br
 
 Each stage should be usable, and tried on the actual tablet.
 
-1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, install and offline use.
+1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, simple export and import, printing (or saving as PDF), install and offline use.
 2. **Homebrew class form:** build this early, because it proves the shared data format before all the content is entered.
 3. **Full 5.5e SRD content:** all classes, levels 1-20, and spells.
 4. **Remaining forms:** subclass, species and background. Finish overrides, export and import.
@@ -340,12 +340,13 @@ Export and import must work before he relies on the app for a real character.
 - [ ] Overrides work, are marked, and can be reset.
 - [ ] The app installs on the Samsung tablet and works in aeroplane mode.
 - [ ] Export, clear browser data, then import restores everything.
+- [ ] "Print or save as PDF" gives a readable paper copy of a character.
 - [ ] The app uses the name and in-character wording from section 9.
 - [ ] The attribution is visible, and the repo holds only SRD content and original work.
 
 ### Example checks for automated tests
 
-- A level 5 Barbarian with Constitution 16, using fixed hit points: 12 + 3, then 4 x (7 + 3) = **55 HP**.
+- A level 5 Barbarian with Constitution 16, using fixed hit points: 12 + 3, then 4 x (7 + 3) = **55 HP**. This leaves out species bonuses such as Dwarven Toughness.
 - An unarmoured Barbarian with Dexterity 14 and Constitution 16: 10 + 2 + 3 = **AC 15**.
 - A level 5 Wizard with Intelligence 18: 8 + 3 + 4 = **spell save DC 15**.
 
