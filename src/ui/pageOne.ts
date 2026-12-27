@@ -101,10 +101,11 @@ export function lostToNames(name: string, others: string[]): number {
 /**
  * How many items of each section fit. Sections and their items get room in the order given, so what can
  * best wait for the next page comes last. The rest of a section goes there, with a line here to say so.
+ * A section with no items has no heading, except for the `emptyHeadings` that are printed all the same.
  */
-export function fitOnPageOne(sections: number[][], lost: number): number[] {
+export function fitOnPageOne(sections: number[][], lost: number, emptyHeadings = 0): number[] {
   const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
-  const headings = sections.filter((items) => items.length > 0).length * HEADING - SECTION_GAP;
+  const headings = (sections.filter((items) => items.length > 0).length + emptyHeadings) * HEADING - SECTION_GAP;
   let left = ROOM - lost - headings;
   if (sum(sections.map(sum)) <= left) return sections.map((items) => items.length);
   // Room for a line in every section, which one that fits whole gives back.

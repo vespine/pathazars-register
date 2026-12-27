@@ -22,3 +22,8 @@ test('text takes more lines when it is longer, even without spaces', () => {
   expect(linesOf('rope '.repeat(100))).toBeGreaterThan(4);
   expect(linesOf('W'.repeat(200))).toBeGreaterThan(5);
 });
+
+test('a heading printed over a section with no items takes room too', () => {
+  expect(fitOnPageOne([[54, 54], []], 0)).toEqual([2, 0]);
+  expect(fitOnPageOne([[54, 54], []], 0, 1)).toEqual([1, 0]);
+});

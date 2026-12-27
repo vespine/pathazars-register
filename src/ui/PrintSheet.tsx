@@ -125,7 +125,9 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const backgroundName = contentName(library.backgrounds, c.backgroundId) ?? '';
   const names = [speciesName, className, backgroundName];
   const lost = lostToNames(c.name.trim(), names.map(shorten));
-  const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost);
+  // The Equipment heading is printed even with nothing chosen, over the armour worn.
+  const emptyHeadings = sheet.equipment.length === 0 ? 1 : 0;
+  const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost, emptyHeadings);
   const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
   const proficiencies = sections.find((x) => x.title === 'Proficiencies')!;
   const equipment = sections.find((x) => x.title === 'Equipment')!;

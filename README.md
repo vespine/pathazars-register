@@ -66,7 +66,7 @@ Also never:
 - change `kind:`
 - edit or delete `src/content/published-ids.json` by hand
 
-Lowering `count:` or `maxEach:` hides picks that characters have already made.
+Lowering `count:` or `maxEach:`, or raising a feature's `level:`, hides picks that characters have already made.
 
 After any change, run `npm test` to see what fails. The list of published ids fails in only two ways:
 
