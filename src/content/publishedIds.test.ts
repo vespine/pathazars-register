@@ -70,13 +70,13 @@ describe('contentIds', () => {
         'background miner',
         'class digger',
         'class sifter',
-        'common choice tongues',
+        'common choice tongues (plain)',
         'common choice tongues option squeak',
-        'miner choice pick',
-        'mole choice claw',
+        'miner choice pick (plain)',
+        'mole choice claw (plain)',
         'mole choice claw option long',
         'mole choice claw option short',
-        'mole choice claw/long/tip',
+        'mole choice claw/long/tip (plain)',
         'mole choice claw/long/tip option sharp',
         'mole feature dig',
         'mole tracker digs',
@@ -90,6 +90,15 @@ describe('contentIds', () => {
   test('changes when an option is removed', () => {
     const ids = changed((copy) => copy.species[0]!.features[0]!.choices![0]!.options.pop());
     expect(ids).not.toContain('mole choice claw option short');
+  });
+
+  test('changes when a choice becomes another kind', () => {
+    const ids = changed((copy) => {
+      copy.species[0]!.features[0]!.choices![0]!.kind = 'tool';
+    });
+    expect(ids).toContain('mole choice claw (tool)');
+    expect(ids).not.toContain('mole choice claw (plain)');
+    expect(ids).toContain('mole choice claw option short');
   });
 
   test('changes when a tracker is renamed', () => {

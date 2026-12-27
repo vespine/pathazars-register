@@ -11,7 +11,8 @@ const choiceIds = (owner: string, choices: Choice[], prefix = ''): string[] =>
   choices.flatMap((c) => {
     const key = `${prefix}${c.id}`;
     return [
-      `${owner} choice ${key}`,
+      // With its kind, because picks made for one kind may not count for another.
+      `${owner} choice ${key} (${c.kind})`,
       ...c.options.flatMap((o) => [
         `${owner} choice ${key} option ${o.id}`,
         ...choiceIds(owner, o.choices ?? [], `${key}/${o.id}/`),

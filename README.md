@@ -56,14 +56,26 @@ Each species, class and background has its own file in `src/content/srd52/`:
 - `backgrounds/`, such as `soldier.ts`
 - `shared/`, for what several of them use: abilities, armour, feats, languages, skills, tools and weapons
 
-**Safe to change:** wording and numbers. A change reaches every character that uses the item. The file beside it ending in `.test.ts` may check the old wording or number, so change that too.
+**Safe to change:** wording and numbers. A change reaches every character that uses the item. The exceptions are below.
 
-**Never change:** ids, the short names after `id:`, such as `id: 'rage'`. Characters are saved with them, so a changed or removed id cuts a character off from what they chose. The name shown on screen is `name:` or `label:`, and that is safe to change.
+**Never change:** ids, the short names after `id:`, such as `id: 'rage'`. In `shared/` they are the short lower-case names in quotes, such as `'club'`. Characters are saved with them, so a changed or removed id cuts a character off from what they chose. The name shown on screen is `name:` or `label:`, and that is safe to change, except a language's `name:`, which counts as an id too.
 
-The tests keep a list of published ids, and can fail in two ways:
+Also never:
+
+- use an old id again for something else
+- change `kind:`
+- edit or delete `src/content/published-ids.json` by hand
+
+Lowering `count:` or `maxEach:` hides picks that characters have already made.
+
+After any change, run `npm test` to see what fails. The list of published ids fails in only two ways:
 
 - **“These were published, so saved characters may use them. Put them back”**: an id was changed or removed. Put it back as it was.
 - **“New ids”**: something was added. Check the ids are right, then run `npm run lock-ids` and commit the changed list with the rest.
+
+A wrong id that has not been published yet can still be corrected: undo the change to `published-ids.json`, fix the id, and run `npm run lock-ids` again.
+
+Other tests check wording and numbers, and use the Dwarf, Soldier and Barbarian as examples. Changing those can fail elsewhere with “expected ... received ...”. If the new value is right, change the test to match, or ask Claude to.
 
 To add a species, class or background, write its file and test, add it to the list in `src/content/index.ts`, and run `npm run lock-ids`. A new class needs a subclass.
 

@@ -4,7 +4,7 @@ import { newCharacter, type Character } from '../character/model';
 import { copyOf } from '../homebrew/model';
 import { maxEach } from '../rules/choices';
 import { derive, type ActiveChoice, type Sheet } from '../rules/derive';
-import type { Background, Choice, ContentItem, Library } from '../rules/types';
+import { valueAt, type Background, type Choice, type ContentItem, type Library } from '../rules/types';
 import { buildLibrary, builtIn, MAX_LEVEL } from './index';
 
 const { species, classes, subclasses, backgrounds, armor, skills, common } = builtIn;
@@ -75,6 +75,25 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
     ];
     expect(named.filter((s) => !skillIds.includes(s)), `${id} skill ids`).toEqual([]);
   });
+});
+
+const choicesByOwner = [
+  ...items.map((item) => [item.id, allChoices(item)] as const),
+  ['common', withNested(common)] as const,
+];
+
+test.each(choicesByOwner)('%s asks for picks that can be made', (id, choices) => {
+  for (const choice of choices) {
+    const { id: choiceId, kind, options } = choice;
+    expect(valueAt(choice.count, MAX_LEVEL), `${id} choice ${choiceId}: picks by level ${MAX_LEVEL}`).toBeGreaterThan(0);
+    // These get their options from the character's class and skills.
+    if (kind === 'subclass' || kind === 'expertise') continue;
+    for (let level = 1; level <= MAX_LEVEL; level++) {
+      const count = valueAt(choice.count, level);
+      expect(count, `${id} choice ${choiceId}: picks at level ${level}, more than its options allow`)
+        .toBeLessThanOrEqual(options.length * maxEach({ choice, count }));
+    }
+  }
 });
 
 test.each(subclasses.map((s) => [s.id, s.classId] as const))('%s belongs to a class that exists', (id, classId) => {

@@ -8,6 +8,7 @@ import { buildLibrary, builtIn as library, MAX_LEVEL } from './index';
 import { armor } from './srd52/shared/armor';
 import { languageChoice } from './srd52/shared/languages';
 import { skills } from './srd52/shared/skills';
+import { byId } from './testHelpers';
 
 const items: ContentItem[] = [
   ...library.species,
@@ -16,8 +17,8 @@ const items: ContentItem[] = [
   ...library.backgrounds,
 ];
 // Looked up by id, so that more items break none of these.
-const barbarian = library.classes.find((c) => c.id === 'barbarian')!;
-const dwarf = library.species.find((x) => x.id === 'dwarf')!;
+const barbarian = byId(library.classes, 'barbarian');
+const dwarf = byId(library.species, 'dwarf');
 
 describe('valueAt', () => {
   test('reads the latest step reached, and 0 before the first', () => {
