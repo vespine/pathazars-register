@@ -4,7 +4,7 @@ import { newCharacter, type Character } from '../character/model';
 import { copyOf } from '../homebrew/model';
 import { maxEach } from '../rules/choices';
 import { derive, type ActiveChoice, type Sheet } from '../rules/derive';
-import type { Choice, ContentItem, Library } from '../rules/types';
+import type { Background, Choice, ContentItem, Library } from '../rules/types';
 import { buildLibrary, builtIn, MAX_LEVEL } from './index';
 
 const { species, classes, subclasses, backgrounds, armor, skills, common } = builtIn;
@@ -169,6 +169,84 @@ test.each(combinations)('%s %s %s works at every level', (speciesId, classId, ba
         const back = { ...played, speciesId, classId };
         expect(derive(back, switching), `${who}: after switching to ${otherId} and back`).toEqual(sheet);
       }
+    }
+  }
+});
+
+// Every option of every choice, once each. Not in combination, so that it stays quick.
+
+/** A choice of an item, with the picks that have to be made before it is offered. */
+interface Reachable {
+  key: string;
+  first: Character['choices'];
+}
+
+const reachable = (itemId: string, choices: Choice[], prefix = '', first: Character['choices'] = {}): Reachable[] =>
+  choices.flatMap((c) => {
+    const key = `${prefix}${c.id}`;
+    return [
+      { key: `${itemId}:${key}`, first },
+      ...c.options.flatMap((o) =>
+        reachable(itemId, o.choices ?? [], `${key}/${o.id}/`, { ...first, [`${itemId}:${key}`]: [o.id] }),
+      ),
+    ];
+  });
+
+/**
+ * Level 5 characters who have the item, with each thing that can go with it, and last with no
+ * background, whose skills may be the very ones an option offers.
+ */
+function havers(item: ContentItem): Character[] {
+  const subclass = subclasses.find((s) => s === item);
+  const own = <T extends ContentItem>(list: T[]): T[] => (list.includes(item as T) ? [item as T] : list);
+  const ownClasses = subclass ? classes.filter((c) => c.id === subclass.classId) : own(classes);
+  return own(species).flatMap((s) =>
+    ownClasses.flatMap((cls) =>
+      [...own(backgrounds).map((b) => b.id), ...(backgrounds.includes(item as Background) ? [] : [null])].map((b) => {
+        const sub = subclass ?? subclasses.find((x) => x.classId === cls.id)!;
+        const subclassChoice = allChoices(cls).find((c) => c.kind === 'subclass')!;
+        return {
+          ...newCharacter(), level: MAX_LEVEL, speciesId: s.id, classId: cls.id, backgroundId: b,
+          baseScores: { ...cls.suggestedScores! },
+          choices: { [`${cls.id}:${subclassChoice.id}`]: [sub.id] },
+        };
+      }),
+    ),
+  );
+}
+
+test.each(items.map((item) => [item.id, item] as const))('%s works with any one of its options', (id, item) => {
+  const characters = havers(item);
+  const top = [...item.choices, ...item.features.flatMap((f) => f.choices ?? [])];
+  for (const { key, first } of reachable(id, top)) {
+    const withFirst = (c: Character): Character => ({ ...c, choices: { ...c.choices, ...first } });
+    // An expertise or subclass choice gets its options from the character.
+    const offered = derive(pickEverything(withFirst(characters[0]!), builtIn), builtIn).choices.find(
+      (a) => a.key === key,
+    );
+    expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
+
+    for (const { id: optionId } of offered!.choice.options) {
+      const who = `${key} = ${optionId}`;
+      let taken: Sheet | undefined;
+      let background: string | null = null;
+      // What goes with the item may grant this very thing, so then another is tried.
+      for (const character of characters) {
+        const start = withFirst(character);
+        const sheet = derive(
+          pickEverything({ ...start, choices: { ...start.choices, [key]: [optionId] } }, builtIn),
+          builtIn,
+        );
+        if (sheet.choices.find((a) => a.key === key)?.chosen.includes(optionId)) {
+          taken = sheet;
+          background = character.backgroundId;
+          break;
+        }
+      }
+      expect(taken, `${who}: can never be taken`).toBeDefined();
+      expectSound(taken!, who);
+      const unfinished = background === null ? ['name', 'background'] : ['name'];
+      expect(taken!.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
     }
   }
 });
