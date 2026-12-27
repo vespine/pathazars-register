@@ -89,6 +89,13 @@ test('a finished Dragonborn Criminal shows the damage type, with page 1 on one p
   await expect(equipment).not.toContainText('More on the next page.');
 });
 
+test('a finished Elf Criminal has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'elf', background: 'criminal' });
+  await expectPageOne(page, 'Elf', PAST_PAGE_ONE);
+});
+
 test('an Elf with every choice still to make has page 1 on one page', async ({ page }) => {
   await signTheRegister(page);
   await page.setViewportSize(PRINTED_AREA);

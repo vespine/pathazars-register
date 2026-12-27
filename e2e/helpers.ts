@@ -22,9 +22,13 @@ export async function finishCharacter(
 
   const holes = page.getByRole('region', { name: /Holes in the record/ }).getByRole('button');
   const dialog = page.getByRole('dialog');
-  // Every option that can still be taken: tick boxes, the last radio button, or a plus button.
+  // Every option that can still be taken: tick boxes, the last radio button not greyed out, or a plus button.
   const takeable = dialog.locator(
-    'input[type=checkbox]:enabled:not(:checked), .option:last-child input[type=radio]:not(:checked), [aria-label^="Add 1"]:enabled',
+    [
+      'input[type=checkbox]:enabled:not(:checked)',
+      '.option:not(:has(~ .option input[type=radio]:enabled)) input[type=radio]:enabled:not(:checked)',
+      '[aria-label^="Add 1"]:enabled',
+    ].join(', '),
   );
   await expect(holes.first()).toBeVisible();
   for (let left = (await holes.count()) - 1; left >= 0; left--) {

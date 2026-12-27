@@ -91,3 +91,17 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');
   await expect(page.getByRole('listitem', { name: 'Thora' })).toHaveCount(2);
 });
+
+test('each level of an Elven Lineage is on a line of its own in the picker', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1280 });
+  await signTheRegister(page);
+  await page.getByLabel('Species').selectOption('elf');
+  await page.getByRole('button', { name: /^Elven Lineage(?! spell)/ }).click();
+  const text = page.getByRole('dialog').locator('.option', { hasText: 'Wood Elf' }).locator('small');
+  // The words as they are laid out, so a line only ends here if it does on the screen.
+  expect((await text.innerText()).split('\n')).toEqual([
+    'Level 1: Your Speed increases to 35 feet. You also know the Druidcraft cantrip.',
+    'Level 3: Longstrider',
+    'Level 5: Pass without Trace',
+  ]);
+});
