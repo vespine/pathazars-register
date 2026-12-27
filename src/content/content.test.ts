@@ -8,7 +8,6 @@ import { buildLibrary, builtIn as library, MAX_LEVEL } from './index';
 import { armor } from './srd52/shared/armor';
 import { languageChoice } from './srd52/shared/languages';
 import { skills } from './srd52/shared/skills';
-import { choicesOf } from './testHelpers';
 
 const items: ContentItem[] = [
   ...library.species,
@@ -19,7 +18,6 @@ const items: ContentItem[] = [
 // Looked up by id, so that more items break none of these.
 const barbarian = library.classes.find((c) => c.id === 'barbarian')!;
 const dwarf = library.species.find((x) => x.id === 'dwarf')!;
-const unique = (ids: string[]) => expect(ids).toEqual([...new Set(ids)]);
 
 describe('valueAt', () => {
   test('reads the latest step reached, and 0 before the first', () => {
@@ -30,27 +28,13 @@ describe('valueAt', () => {
 });
 
 describe('library', () => {
+  // What every item must be is in everyItem.test.ts.
   test('stops at level 5', () => {
     expect(MAX_LEVEL).toBe(5);
-    for (const item of items) for (const f of item.features) expect(f.level).toBeLessThanOrEqual(MAX_LEVEL);
   });
 
-  test('marks every item as 5.5e SRD content', () => {
+  test('has the included items', () => {
     expect(items.map((i) => i.id)).toEqual(expect.arrayContaining(['dwarf', 'barbarian', 'berserker', 'soldier']));
-    for (const item of items) expect(item).toMatchObject({ edition: '5.5e', source: 'srd' });
-  });
-
-  test('has unique ids', () => {
-    unique(items.map((i) => i.id));
-    for (const item of items) {
-      unique(item.features.map((f) => f.id));
-      unique(choicesOf(item).map((c) => c.id));
-      unique(item.features.flatMap((f) => (f.tracker ? [f.tracker.id] : [])));
-      for (const c of choicesOf(item)) unique(c.options.map((o) => o.id));
-    }
-    unique(library.common.map((c) => c.id));
-    unique(library.armor.map((a) => a.id));
-    unique(library.skills.map((s) => s.id));
   });
 
   test('has the shared armour, skills and languages', () => {

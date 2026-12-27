@@ -47,6 +47,26 @@ npm run e2e        # browser tests of dist/, so build first
 
 The browser tests need Chromium once: `npx playwright install chromium`. To try offline use, build, then run `npx vite preview`.
 
+## Changing the rules content
+
+Each species, class and background has its own file in `src/content/srd52/`:
+
+- `species/`, such as `dwarf.ts`
+- `classes/`, such as `barbarian.ts`, which has its subclass too
+- `backgrounds/`, such as `soldier.ts`
+- `shared/`, for what several of them use: abilities, armour, feats, languages, skills, tools and weapons
+
+**Safe to change:** wording and numbers. A change reaches every character that uses the item. The file beside it ending in `.test.ts` may check the old wording or number, so change that too.
+
+**Never change:** ids, the short names after `id:`, such as `id: 'rage'`. Characters are saved with them, so a changed or removed id cuts a character off from what they chose. The name shown on screen is `name:` or `label:`, and that is safe to change.
+
+The tests keep a list of published ids, and can fail in two ways:
+
+- **“These were published, so saved characters may use them. Put them back”**: an id was changed or removed. Put it back as it was.
+- **“New ids”**: something was added. Check the ids are right, then run `npm run lock-ids` and commit the changed list with the rest.
+
+To add a species, class or background, write its file and test, add it to the list in `src/content/index.ts`, and run `npm run lock-ids`. A new class needs a subclass.
+
 ## Publishing
 
 `.github/workflows/deploy.yml` runs every test on each push to `main`, then publishes the site to GitHub Pages. If a test fails, nothing is published. Pull requests to `main` are tested but not published.
