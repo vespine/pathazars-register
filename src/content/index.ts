@@ -1,13 +1,12 @@
 import type { Homebrew, HomebrewKind } from '../homebrew/model';
 import { forSheet } from '../homebrew/onSheet';
 import type { Library } from '../rules/types';
+import { soldier } from './srd52/backgrounds/soldier';
+import { barbarian, berserker } from './srd52/classes/barbarian';
 import { armor } from './srd52/shared/armor';
-import { barbarian } from './srd52/classes/barbarian';
-import { berserker } from './srd52/classes/berserker';
-import { dwarf } from './srd52/species/dwarf';
 import { grantedLanguages, languageChoice } from './srd52/shared/languages';
 import { skills } from './srd52/shared/skills';
-import { soldier } from './srd52/backgrounds/soldier';
+import { dwarf } from './srd52/species/dwarf';
 
 export const MAX_LEVEL = 5;
 

@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn } from '../content';
+import { byId } from '../content/testHelpers';
 import type { ClassDef, Feature, Library, Species } from '../rules/types';
 import { LibraryContext } from './LibraryContext';
 import { SheetScreen } from './SheetScreen';
@@ -296,7 +297,7 @@ test('a finished record has no holes', () => {
 });
 
 /** A class with no training in armour or shields. */
-const UNTRAINED: ClassDef = { ...builtIn.classes[0]!, id: 'untrained', armor: [], shields: false };
+const UNTRAINED: ClassDef = { ...byId(builtIn.classes, 'barbarian'), id: 'untrained', armor: [], shields: false };
 const withUntrained: Library = { ...builtIn, classes: [...builtIn.classes, UNTRAINED] };
 
 test('worn armour changes AC, and is kept when the training goes', async () => {
@@ -344,7 +345,7 @@ const TURNIP: Partial<Character> = { speciesId: 'turnipfolk', baseScores: SCORES
 /** A library with a species that has only this trait. */
 function withTrait(trait: Partial<Feature>, library: Library = builtIn): Library {
   const turnipfolk: Species = {
-    ...builtIn.species[0]!, id: 'turnipfolk', name: 'Turnipfolk', choices: [],
+    ...byId(builtIn.species, 'dwarf'), id: 'turnipfolk', name: 'Turnipfolk', choices: [],
     features: [{ id: 'trait', name: 'Deep Roots', level: 1, text: 'Roots.', ...trait }],
   };
   return { ...library, species: [...library.species, turnipfolk] };

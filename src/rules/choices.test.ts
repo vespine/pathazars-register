@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn as library } from '../content';
+import { byId } from '../content/testHelpers';
 import { derive } from './derive';
 import type { Choice, Feature, Library, Species } from './types';
 
-const [dwarf] = library.species;
-const [barbarian] = library.classes;
+const dwarf = byId(library.species, 'dwarf');
+const barbarian = byId(library.classes, 'barbarian');
 
 /** A library whose only species has these choices and features. */
 const turnipfolk = (choices: Choice[], features: Feature[] = []): Library => ({
   ...library,
-  species: [{ ...dwarf!, id: 'turnipfolk', name: 'Turnipfolk', choices, features } satisfies Species],
+  species: [{ ...dwarf, id: 'turnipfolk', name: 'Turnipfolk', choices, features } satisfies Species],
 });
 const hero = (choices: Character['choices'], overrides: Partial<Character> = {}): Character => ({
   ...newCharacter(),
@@ -169,7 +170,7 @@ describe('training from an option', () => {
 });
 
 it('a copied class goes on offering the original’s subclasses', () => {
-  const lib: Library = { ...library, classes: [{ ...barbarian!, id: 'copy', subclassesFrom: 'barbarian' }] };
+  const lib: Library = { ...library, classes: [{ ...barbarian, id: 'copy', subclassesFrom: 'barbarian' }] };
   const c = hero({ 'copy:subclass': ['berserker'] }, { classId: 'copy', level: 3 });
   expect(choice(c, lib, 'copy:subclass')?.choice.options.map((o) => o.id)).toEqual(['berserker']);
   expect(derive(c, lib).features.map((f) => f.key)).toContain('berserker:frenzy');

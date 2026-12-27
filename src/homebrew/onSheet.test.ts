@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newCharacter } from '../character/model';
 import { buildLibrary, builtIn } from '../content';
+import { byId } from '../content/testHelpers';
 import { derive } from '../rules/derive';
 import type { Choice, Feature, Species, Tracker } from '../rules/types';
 import { copyOf, newHomebrew, type Homebrew } from './model';
@@ -16,7 +17,7 @@ const only = (f: Partial<Feature>) => forSheet(species([{ ...TRAIT, ...f }])).fe
 const pick = (change: Partial<Choice>) => only({ choices: [{ ...PICK, ...change }] }).choices![0]!;
 
 test('finished homebrew is shown as it was written', () => {
-  for (const [kind, original] of [['species', builtIn.species[0]!], ['subclass', builtIn.subclasses[0]!]] as const) {
+  for (const [kind, original] of [['species', byId(builtIn.species, 'dwarf')], ['subclass', byId(builtIn.subclasses, 'berserker')]] as const) {
     const h = copyOf(kind, original);
     expect({ ...forSheet(h), choices: [] }).toEqual({ ...original, id: h.id, name: h.item.name, source: 'homebrew', choices: [] });
   }
@@ -89,9 +90,9 @@ describe('unfinished parts are left out', () => {
 });
 
 test('the choices of a copied background are named after the copy', () => {
-  const h = copyOf('background', { ...builtIn.backgrounds[0]!, name: 'Toll Keeper' });
+  const h = copyOf('background', { ...byId(builtIn.backgrounds, 'soldier'), name: 'Toll Keeper' });
   expect(forSheet(h).choices.map((c) => c.label)).toEqual(['Soldier ability scores', 'Gaming Set', 'Soldier starting equipment']);
-  const copy = copyOf('background', builtIn.backgrounds[0]!);
+  const copy = copyOf('background', byId(builtIn.backgrounds, 'soldier'));
   copy.item.name = 'Toll Keeper';
   expect(forSheet(copy).choices.map((c) => c.label)).toEqual([
     'Toll Keeper ability scores', 'Gaming Set', 'Toll Keeper starting equipment',
@@ -99,7 +100,7 @@ test('the choices of a copied background are named after the copy', () => {
 });
 
 test('a part named after its trait in the rules goes on following it in a copy', () => {
-  const copy = copyOf('species', builtIn.species[0]!);
+  const copy = copyOf('species', byId(builtIn.species, 'dwarf'));
   const stone = copy.item.features.find((f) => f.id === 'stonecunning')!;
   expect(stone.tracker!.name).toBe('');
   stone.name = 'Mudcunning';

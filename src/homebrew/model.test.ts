@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { builtIn } from '../content';
+import { byId } from '../content/testHelpers';
 import type { Choice, Effect, Feature, Tracker } from '../rules/types';
 import { copyOf, newHomebrew, parseHomebrew, type Homebrew, type HomebrewKind } from './model';
 
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
-const [barbarian] = builtIn.classes;
-const [dwarf] = builtIn.species;
+const barbarian = byId(builtIn.classes, 'barbarian');
+const dwarf = byId(builtIn.species, 'dwarf');
 
 const reasonFor = (raw: unknown) => {
   const result = parseHomebrew(raw);
@@ -45,7 +46,7 @@ describe('newHomebrew', () => {
 
 describe('copyOf', () => {
   test('a copied class keeps its inner ids and goes on offering the original’s subclasses', () => {
-    const copy = copyOf('class', barbarian!);
+    const copy = copyOf('class', barbarian);
     expect(copy.item.id).toBe(copy.id);
     expect(copy.id).toMatch(/^hb-/);
     expect(copy.item).toMatchObject({ name: 'Barbarian (copy)', source: 'homebrew', subclassesFrom: 'barbarian' });
@@ -56,18 +57,18 @@ describe('copyOf', () => {
   });
 
   test('only a class has subclassesFrom', () => {
-    expect(copyOf('species', dwarf!).item).not.toHaveProperty('subclassesFrom');
+    expect(copyOf('species', dwarf).item).not.toHaveProperty('subclassesFrom');
   });
 
   test('shares nothing with the original', () => {
-    const copy = copyOf('species', dwarf!);
+    const copy = copyOf('species', dwarf);
     copy.item.features[0]!.name = 'changed';
-    expect(dwarf!.features[0]!.name).toBe('Darkvision');
+    expect(dwarf.features[0]!.name).toBe('Darkvision');
   });
 
   test('gives a blank name no "(copy)", and a very long one still fits', () => {
-    expect(copyOf('species', { ...dwarf!, name: ' ' }).item.name).toBe(' ');
-    const long = copyOf('species', { ...dwarf!, name: 'x'.repeat(200) });
+    expect(copyOf('species', { ...dwarf, name: ' ' }).item.name).toBe(' ');
+    const long = copyOf('species', { ...dwarf, name: 'x'.repeat(200) });
     expect(long.item.name).toMatch(/x \(copy\)$/);
     expect(reasonFor(long)).toBe('ok');
   });

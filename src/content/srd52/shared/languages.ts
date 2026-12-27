@@ -1,4 +1,4 @@
-import type { Choice } from '../../../rules/types';
+import type { Choice, Option } from '../../../rules/types';
 
 /** Every player character knows these. */
 export const grantedLanguages = ['Common'];
@@ -20,3 +20,16 @@ export const languageChoice: Choice = {
     { id: 'orc', name: 'Orc' },
   ],
 };
+
+/** Secret or planar languages, which only some features teach. */
+export const rareLanguages: Option[] = [
+  { id: 'abyssal', name: 'Abyssal' },
+  { id: 'celestial', name: 'Celestial' },
+  { id: 'deep-speech', name: 'Deep Speech' },
+  { id: 'druidic', name: 'Druidic' },
+  { id: 'infernal', name: 'Infernal' },
+  { id: 'primordial', name: 'Primordial' },
+  { id: 'sylvan', name: 'Sylvan' },
+  { id: 'thieves-cant', name: 'Thieves’ Cant' },
+  { id: 'undercommon', name: 'Undercommon' },
+];

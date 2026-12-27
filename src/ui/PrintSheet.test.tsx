@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
+import { byId } from '../content/testHelpers';
 import { derive } from '../rules/derive';
 import type { Library, Tracker } from '../rules/types';
 import { EquipmentPanel } from './EquipmentPanel';
@@ -135,7 +136,7 @@ test('counters and long trackers print a line to write on, with the maximum', ()
   const tracked = (tracker: Partial<Tracker>): Library => ({
     ...library,
     species: [{
-      ...library.species[0], id: 'turnipfolk', choices: [],
+      ...byId(library.species, 'dwarf'), id: 'turnipfolk', choices: [],
       features: [{
         id: 'trait', name: 'Trait', level: 1, text: '',
         tracker: { id: 't', name: 'Water', max: 13, shortRest: 0, longRest: 'all', ...tracker },
@@ -190,7 +191,7 @@ test('content this version does not know says so', () => {
 
 test('feature text is printed in paragraphs, with its words unchanged', () => {
   const { container } = print(THORA);
-  const text = library.classes[0].features[0].text;
+  const text = byId(library.classes, 'barbarian').features[0].text;
   const paragraphs = [...container.querySelectorAll('.feature-text')]
     .map((of) => [...of.querySelectorAll('p')].map((p) => p.textContent).join('\n'));
   expect(text).toContain('\n');

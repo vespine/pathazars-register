@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter } from '../../character/model';
 import { buildLibrary, builtIn } from '../../content';
+import { byId } from '../../content/testHelpers';
 import { newHomebrew, parseHomebrew, type Homebrew } from '../../homebrew/model';
 import { forSheet } from '../../homebrew/onSheet';
 import { derive } from '../../rules/derive';
@@ -407,7 +408,7 @@ test('a new block takes the focus', async () => {
   expect(screen.getByRole('group', { name: 'Training' }).contains(document.activeElement)).toBe(true);
 });
 
-test.each(builtIn.classes[0]!.features.map((f) => [f.name, f] as const))('a copied feature can be opened and is not changed: %s', (_, f) => {
+test.each(byId(builtIn.classes, 'barbarian').features.map((f) => [f.name, f] as const))('a copied feature can be opened and is not changed: %s', (_, f) => {
   const { saved } = edit(f, true);
   expect(saved()).toEqual(f);
   expect(handedOn).toEqual([]);

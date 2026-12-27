@@ -1,7 +1,7 @@
-import type { Choice, ClassDef } from '../../../rules/types';
-import { abilityScoreImprovement } from '../shared/feats';
+import type { Choice, ClassDef, Subclass } from '../../../rules/types';
+import { improvement } from '../shared/feats';
 import { skillOptions } from '../shared/skills';
-import { meleeWeapons } from '../shared/weapons';
+import { weaponOptions } from '../shared/weapons';
 
 const barbarianSkills = skillOptions(
   'animal-handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival',
@@ -84,7 +84,7 @@ export const barbarian: ClassDef = {
           label: 'Weapon Mastery',
           count: { 1: 2, 4: 3 },
           kind: 'plain',
-          options: meleeWeapons,
+          options: weaponOptions((w) => !w.ranged),
         },
       ],
     },
@@ -127,32 +127,7 @@ export const barbarian: ClassDef = {
         },
       ],
     },
-    {
-      id: 'ability-score-improvement',
-      name: 'Ability Score Improvement',
-      level: 4,
-      text: [
-        'You gain the Ability Score Improvement feat (see “Feats”) or another feat of your choice for which you qualify. You gain this feature again at Barbarian levels 8, 12, and 16.',
-        abilityScoreImprovement.text,
-      ].join('\n'),
-      choices: [
-        {
-          id: 'ability-score-improvement',
-          label: 'Ability Score Improvement',
-          count: { 1: 2 },
-          maxEach: 2,
-          kind: 'abilityBoost',
-          options: [
-            { id: 'str', name: 'Strength' },
-            { id: 'dex', name: 'Dexterity' },
-            { id: 'con', name: 'Constitution' },
-            { id: 'int', name: 'Intelligence' },
-            { id: 'wis', name: 'Wisdom' },
-            { id: 'cha', name: 'Charisma' },
-          ],
-        },
-      ],
-    },
+    improvement('Barbarian', '8, 12, and 16'),
     {
       id: 'extra-attack',
       name: 'Extra Attack',
@@ -165,6 +140,23 @@ export const barbarian: ClassDef = {
       level: 5,
       text: 'Your speed increases by 10 feet while you aren’t wearing Heavy armor.',
       effects: [{ kind: 'bonus', target: 'speed', value: 10, when: 'notHeavy' }],
+    },
+  ],
+};
+
+export const berserker: Subclass = {
+  id: 'berserker',
+  name: 'Path of the Berserker',
+  classId: 'barbarian',
+  edition: '5.5e',
+  source: 'srd',
+  choices: [],
+  features: [
+    {
+      id: 'frenzy',
+      name: 'Frenzy',
+      level: 3,
+      text: 'If you use Reckless Attack while your Rage is active, you deal extra damage to the first target you hit on your turn with a Strength-based attack. To determine the extra damage, roll a number of d6s equal to your Rage Damage bonus, and add them together. The damage has the same type as the weapon or Unarmed Strike used for the attack.',
     },
   ],
 };
