@@ -435,3 +435,35 @@ test('armour a species is trained in is offered to its class', () => {
   ]);
   expect(input('Shield')).toBeDefined();
 });
+
+const EXPERTISE_HELP = 'Choose your skills first. Expertise goes on skills you already have.';
+
+test.each([
+  ['no skills', {}, 0, true],
+  ['one skill', { choices: { 'rogue:skills': ['insight'] } }, 1, true],
+  ['the Criminal’s two', { backgroundId: 'criminal' }, 2, false],
+] as const)('the Expertise picker with %s says what to do if it needs to', async (_, start, options, told) => {
+  open({ classId: 'rogue', ...(start as Partial<Character>) });
+  await fireEvent.click(holes().getByRole('button', { name: /^Expertise/ }));
+  expect(picker().queryAllByRole('checkbox')).toHaveLength(options);
+  expect(picker().queryByText(EXPERTISE_HELP) !== null).toBe(told);
+});
+
+const skillRow = (name: string) =>
+  within(screen.getByRole('region', { name: 'Skills' })).getByText(name, { exact: false }).closest('li')!;
+
+test('a skill with Expertise is marked, with words for those who can’t see the mark', () => {
+  open({ classId: 'rogue', backgroundId: 'criminal', choices: { 'rogue:expertise': ['stealth'] } });
+  const stealth = skillRow('Stealth');
+  expect(stealth.textContent).toContain('●');
+  expect(stealth.textContent).toContain('★');
+  expect(within(stealth).getByText('★').getAttribute('aria-hidden')).toBe('true');
+  expect(within(stealth).getByText('Expertise').className).toBe('visually-hidden');
+  expect(skillRow('Sleight of Hand').textContent).not.toContain('★');
+  expect(screen.getByRole('region', { name: 'Skills' }).textContent).toContain('★ means Expertise.');
+});
+
+test('without Expertise the skills say nothing of it', () => {
+  open({ classId: 'rogue', backgroundId: 'criminal' });
+  expect(screen.getByRole('region', { name: 'Skills' }).textContent).not.toMatch(/★|Expertise/);
+});

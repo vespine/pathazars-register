@@ -198,6 +198,21 @@ test('proficient skills are marked without colour', () => {
   expect(part('Stealth').textContent).toContain('○');
 });
 
+test('a skill with Expertise has a second mark, explained in the key', () => {
+  const { part } = print({ classId: 'rogue', backgroundId: 'criminal', choices: { 'rogue:expertise': ['stealth'] } });
+  const stealth = part('Stealth').closest('li')!;
+  expect(stealth.textContent).toContain('●');
+  expect(stealth.textContent).toContain('★');
+  expect(within(stealth).getByText('Expertise').className).toBe('visually-hidden');
+  expect(part('Sleight of Hand').closest('li')!.textContent).not.toContain('★');
+  expect(part('Skills').textContent).toContain('● proficient, ○ not proficient, ★\u00a0Expertise');
+});
+
+test('without Expertise the key says nothing of it', () => {
+  const { part } = print(THORA);
+  expect(part('Skills').textContent).not.toMatch(/★|Expertise/);
+});
+
 test('worn armour and a shield are listed', () => {
   expect(print({ armorId: 'hide', shield: true }).part('Armour worn').textContent).toContain('Hide Armor, Shield');
   expect(print({ armorId: 'half-plate', shield: true }).part('Armour worn').textContent).toContain(

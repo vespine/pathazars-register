@@ -81,7 +81,8 @@ Spells, the other nine classes, other SRD species and backgrounds, other General
 | `src/rules/amounts.ts` | Works out an `Amount` and whether a `when` holds |
 | `src/rules/{choices,derive}.ts` | Extended for the new blocks |
 | `src/content/index.ts` | `builtIn`, `buildLibrary` |
-| `src/content/srd52/{fighter,champion,rogue,thief,fightingStyles,epicBoons}.ts` | New SRD data |
+| `src/content/srd52/classes/fighter.ts` | The Fighter and Champion, new SRD data |
+| `src/content/srd52/shared/{fightingStyles,epicBoons}.ts` | New SRD data |
 | `src/homebrew/model.ts` | The saved homebrew record, `parseHomebrew`, blanks and copies |
 | `src/homebrew/uses.ts` | What a character needs, and who uses an item |
 | `src/character/backup.ts` | Backup version 2, with homebrew |
@@ -370,6 +371,8 @@ Levels 1-5 of both are already in the app (the More to Play plan).
 - Test: `src/content/srd52/classes/{rogue,monk}.test.ts`
 
 SRD pages: Monk 49-52, Rogue 61-64. Values to pin for the Rogue: Sneak Attack column one more d6 at each odd level, 10d6 at 19; Expertise 2 more at 6; improvements again at 8, 10, 12, 16; Slippery Mind trains Wisdom and Charisma saves at 15; Stroke of Luck 1 use, back on either rest.
+
+Each later improvement needs its own choice id as well as its own feature id (such as `ability-score-improvement-8`), so `improvement()` must change.
 
 - [ ] **Step 1: Write failing tests** for these, and for the Monk's columns, trackers and improvements as its pages give them.
 - [ ] **Step 2: Run them.** `npx vitest run src/content src/rules` Expected: fail.

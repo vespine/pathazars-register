@@ -102,6 +102,16 @@ export function Proficient() {
   );
 }
 
+/** A skill with Expertise has this as well as the mark for proficiency. */
+export function Expert() {
+  return (
+    <span class="expert">
+      <span aria-hidden="true">★</span>
+      <span class="visually-hidden">Expertise</span>
+    </span>
+  );
+}
+
 function ScoreInput(p: { id: string; label: string; value: number | null; onChange(value: number | null): void }) {
   const [typed, setTyped] = useState('');
   // What he typed stays while it still matches the stored score, so 99 can be seen and mended.

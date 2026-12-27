@@ -29,6 +29,10 @@ export function ChoicePicker(p: PickProps & { onClose(): void }) {
         {isBoost ? `${count} points to share out.` : `Choose ${count}.`}{' '}
         {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
       </p>
+      {/* Its options are the character's own skills, which may be too few as yet. */}
+      {choice.kind === 'expertise' && choice.options.length < count && (
+        <p>Choose your skills first. Expertise goes on skills you already have.</p>
+      )}
       <Options active={p.active} onChange={p.onChange} />
     </Dialog>
   );
