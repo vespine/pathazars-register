@@ -110,6 +110,27 @@ test('an Elf with every choice still to make has page 1 on one page', async ({ p
   await expect(front).toContainText('Keen Senses');
 });
 
+test('a finished Wood Elf Monk Criminal has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'elf', background: 'criminal', cls: 'monk' });
+  await expectPageOne(page, 'Monk', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-sheet')).toContainText('Focus Points');
+});
+
+test('a Monk with every choice still to make has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await page.getByLabel('Level').selectOption('5');
+  await page.getByLabel('Species').selectOption('elf');
+  await page.getByLabel('Class', { exact: true }).selectOption('monk');
+  await page.getByLabel('Background').selectOption('criminal');
+  await expectPageOne(page, 'Monk', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-front')).toContainText('Monk tool');
+});
+
 test('page 1 has room for the longest name', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');

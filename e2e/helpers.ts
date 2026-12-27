@@ -7,16 +7,16 @@ export async function signTheRegister(page: Page) {
   await expect(page.getByRole('heading', { name: /^Character sheet:/ })).toBeAttached();
 }
 
-/** Fills in a Dwarf Soldier Barbarian called Thora and every choice, on a new sheet. */
+/** Fills in a Dwarf Soldier Barbarian called Thora, unless told otherwise, and every choice, on a new sheet. */
 export async function finishCharacter(
   page: Page,
   level: string,
-  { species = 'dwarf', background = 'soldier' } = {},
+  { species = 'dwarf', background = 'soldier', cls = 'barbarian' } = {},
 ) {
   await page.getByLabel('Name').fill('Thora');
   await page.getByLabel('Level').selectOption(level);
   await page.getByLabel('Species').selectOption(species);
-  await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
+  await page.getByLabel('Class', { exact: true }).selectOption(cls);
   await page.getByLabel('Background').selectOption(background);
   await page.getByRole('button', { name: 'Use standard set' }).click();
 
