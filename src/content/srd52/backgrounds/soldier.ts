@@ -1,5 +1,7 @@
-import type { Background } from '../../rules/types';
-import { savageAttacker } from './feats';
+import type { Background } from '../../../rules/types';
+import { abilityOptions } from '../shared/abilities';
+import { savageAttacker } from '../shared/feats';
+import { gamingSets } from '../shared/tools';
 
 export const soldier: Background = {
   id: 'soldier',
@@ -9,7 +11,7 @@ export const soldier: Background = {
   skills: ['athletics', 'intimidation'],
   // The only tool is the Gaming Set, which is chosen below.
   tools: [],
-  features: [{ ...savageAttacker, level: 1 }],
+  features: [savageAttacker],
   choices: [
     {
       id: 'ability-scores',
@@ -17,23 +19,14 @@ export const soldier: Background = {
       count: { 1: 3 },
       maxEach: 2,
       kind: 'abilityBoost',
-      options: [
-        { id: 'str', name: 'Strength' },
-        { id: 'dex', name: 'Dexterity' },
-        { id: 'con', name: 'Constitution' },
-      ],
+      options: abilityOptions('str', 'dex', 'con'),
     },
     {
       id: 'gaming-set',
       label: 'Gaming Set',
       count: { 1: 1 },
       kind: 'tool',
-      options: [
-        { id: 'dice', name: 'Gaming Set (Dice)' },
-        { id: 'dragonchess', name: 'Gaming Set (Dragonchess)' },
-        { id: 'playing-cards', name: 'Gaming Set (Playing Cards)' },
-        { id: 'three-dragon-ante', name: 'Gaming Set (Three-Dragon Ante)' },
-      ],
+      options: gamingSets,
     },
     {
       id: 'equipment',

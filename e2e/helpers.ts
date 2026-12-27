@@ -8,19 +8,27 @@ export async function signTheRegister(page: Page) {
 }
 
 /** Fills in a Dwarf Soldier Barbarian called Thora and every choice, on a new sheet. */
-export async function finishCharacter(page: Page, level: string) {
+export async function finishCharacter(
+  page: Page,
+  level: string,
+  { species = 'dwarf', background = 'soldier' } = {},
+) {
   await page.getByLabel('Name').fill('Thora');
   await page.getByLabel('Level').selectOption(level);
-  await page.getByLabel('Species').selectOption('dwarf');
+  await page.getByLabel('Species').selectOption(species);
   await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
-  await page.getByLabel('Background').selectOption('soldier');
+  await page.getByLabel('Background').selectOption(background);
   await page.getByRole('button', { name: 'Use standard set' }).click();
 
   const holes = page.getByRole('region', { name: /Holes in the record/ }).getByRole('button');
   const dialog = page.getByRole('dialog');
-  // Every option that can still be taken: tick boxes, the last radio button, or a plus button.
+  // Every option that can still be taken: tick boxes, the last radio button not greyed out, or a plus button.
   const takeable = dialog.locator(
-    'input[type=checkbox]:enabled:not(:checked), .option:last-child input[type=radio]:not(:checked), [aria-label^="Add 1"]:enabled',
+    [
+      'input[type=checkbox]:enabled:not(:checked)',
+      '.option:not(:has(~ .option input[type=radio]:enabled)) input[type=radio]:enabled:not(:checked)',
+      '[aria-label^="Add 1"]:enabled',
+    ].join(', '),
   );
   await expect(holes.first()).toBeVisible();
   for (let left = (await holes.count()) - 1; left >= 0; left--) {

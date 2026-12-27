@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "lock-ids": "node scripts/lock-ids.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

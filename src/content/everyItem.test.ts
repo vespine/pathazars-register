@@ -1,0 +1,271 @@
+// Checks run on every included item, so that a new or changed one is proved without a test of its own.
+import { describe, expect, test } from 'vitest';
+import { newCharacter, type Character } from '../character/model';
+import { copyOf } from '../homebrew/model';
+import { maxEach } from '../rules/choices';
+import { derive, type ActiveChoice, type Sheet } from '../rules/derive';
+import { valueAt, type Background, type Choice, type ContentItem, type Library } from '../rules/types';
+import { buildLibrary, builtIn, MAX_LEVEL } from './index';
+
+const { species, classes, subclasses, backgrounds, armor, skills, common } = builtIn;
+const items: ContentItem[] = [...species, ...classes, ...subclasses, ...backgrounds];
+const skillIds = skills.map((s) => s.id);
+
+/** With those of their options. */
+const withNested = (choices: Choice[]): Choice[] =>
+  choices.flatMap((c) => [c, ...withNested(c.options.flatMap((o) => o.choices ?? []))]);
+const allChoices = (item: ContentItem) =>
+  withNested([...item.choices, ...item.features.flatMap((f) => f.choices ?? [])]);
+
+const repeated = (ids: string[]) => ids.filter((id, i) => ids.indexOf(id) !== i);
+
+test('no id is used twice', () => {
+  // A character's keys start with an item's id, whatever its kind, or with `common`.
+  expect(repeated(['common', ...items.map((i) => i.id)]), 'item ids').toEqual([]);
+  expect(repeated(armor.map((a) => a.id)), 'armour ids').toEqual([]);
+  expect(repeated(skillIds), 'skill ids').toEqual([]);
+  expect(repeated(common.map((c) => c.id)), 'common choice ids').toEqual([]);
+});
+
+describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) => {
+  const choices = allChoices(item);
+  const options = choices.flatMap((c) => c.options);
+
+  test('is 5.5e SRD content', () => {
+    expect(item, id).toMatchObject({ edition: '5.5e', source: 'srd' });
+  });
+
+  test('has unique ids', () => {
+    expect(repeated(item.features.map((f) => f.id)), `${id} feature ids`).toEqual([]);
+    expect(repeated(item.features.flatMap((f) => (f.tracker ? [f.tracker.id] : []))), `${id} tracker ids`).toEqual([]);
+    // Choices of the item and its features share their keys. Those inside an option have their own.
+    const top = [...item.choices, ...item.features.flatMap((f) => f.choices ?? [])];
+    expect(repeated(top.map((c) => c.id)), `${id} choice ids`).toEqual([]);
+    for (const o of options) {
+      expect(repeated((o.choices ?? []).map((c) => c.id)), `${id} option ${o.id} choice ids`).toEqual([]);
+    }
+    for (const c of choices) expect(repeated(c.options.map((o) => o.id)), `${id} choice ${c.id} option ids`).toEqual([]);
+  });
+
+  test('names everything', () => {
+    expect(item.name.trim(), `${id} name`).not.toBe('');
+    for (const f of item.features) expect(f.name.trim(), `${id} feature ${f.id} name`).not.toBe('');
+    for (const c of choices) {
+      expect(c.label.trim(), `${id} choice ${c.id} label`).not.toBe('');
+      for (const o of c.options) expect(o.name.trim(), `${id} choice ${c.id} option ${o.id} name`).not.toBe('');
+    }
+  });
+
+  test('gives every feature text and a level', () => {
+    for (const f of item.features) {
+      expect(f.text.trim(), `${id} feature ${f.id} text`).not.toBe('');
+      expect(
+        Number.isInteger(f.level) && f.level >= 1 && f.level <= MAX_LEVEL,
+        `${id} feature ${f.id} level ${f.level}`,
+      ).toBe(true);
+    }
+  });
+
+  test('names only real skills', () => {
+    const effects = [...item.features.flatMap((f) => f.effects ?? []), ...options.flatMap((o) => o.effects ?? [])];
+    const named = [
+      ...choices.filter((c) => c.kind === 'skill' || c.kind === 'expertise').flatMap((c) => c.options.map((o) => o.id)),
+      ...effects.flatMap((e) => (e.kind === 'training' ? (e.training.skills ?? []) : [])),
+      ...(backgrounds.find((b) => b === item)?.skills ?? []),
+    ];
+    expect(named.filter((s) => !skillIds.includes(s)), `${id} skill ids`).toEqual([]);
+  });
+});
+
+const choicesByOwner = [
+  ...items.map((item) => [item.id, allChoices(item)] as const),
+  ['common', withNested(common)] as const,
+];
+
+test.each(choicesByOwner)('%s asks for picks that can be made', (id, choices) => {
+  for (const choice of choices) {
+    const { id: choiceId, kind, options } = choice;
+    expect(valueAt(choice.count, MAX_LEVEL), `${id} choice ${choiceId}: picks by level ${MAX_LEVEL}`).toBeGreaterThan(0);
+    // These get their options from the character's class and skills.
+    if (kind === 'subclass' || kind === 'expertise') continue;
+    for (let level = 1; level <= MAX_LEVEL; level++) {
+      const count = valueAt(choice.count, level);
+      expect(count, `${id} choice ${choiceId}: picks at level ${level}, more than its options allow`)
+        .toBeLessThanOrEqual(options.length * maxEach({ choice, count }));
+    }
+  }
+});
+
+test.each(subclasses.map((s) => [s.id, s.classId] as const))('%s belongs to a class that exists', (id, classId) => {
+  expect(classes.map((c) => c.id), `${id} class`).toContain(classId);
+});
+
+describe.each(classes.map((c) => [c.id, c] as const))('%s', (id, cls) => {
+  test('has a subclass to pick', () => {
+    expect(allChoices(cls).map((c) => c.kind), `${id} choices`).toContain('subclass');
+    expect(subclasses.map((s) => s.classId), `${id} subclasses`).toContain(id);
+  });
+
+  test('suggests the standard scores, once each', () => {
+    const scores = Object.values(cls.suggestedScores ?? {}).sort((a, b) => b - a);
+    expect(scores, `${id} suggestedScores`).toEqual([15, 14, 13, 12, 10, 8]);
+  });
+});
+
+// Whole characters: every species, class and background together.
+
+// A copy of the first species and class, so that there is always another one to switch to.
+const switching = buildLibrary([copyOf('species', species[0]!), copyOf('class', classes[0]!)]);
+const nextAfter = <T extends { id: string }>(list: T[], id: string): T =>
+  list[(list.findIndex((x) => x.id === id) + 1) % list.length]!;
+
+const nextOption = (a: ActiveChoice) =>
+  a.choice.options.find(
+    (o) => !a.unavailable.includes(o.id) && a.chosen.filter((p) => p === o.id).length < maxEach(a),
+  )?.id;
+
+/** Picks the first available option, one at a time, in every unfinished choice that `mine` allows. */
+function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true): Character {
+  // Far more picks than a character has, in case two choices keep undoing each other.
+  for (let i = 0; i < 200; i++) {
+    const open = derive(c, lib).choices.find((a) => mine(a.key) && a.chosen.length < a.count && nextOption(a));
+    if (!open) break;
+    c = { ...c, choices: { ...c.choices, [open.key]: [...open.chosen, nextOption(open)!] } };
+  }
+  return c;
+}
+
+const notANumber = (value: unknown, path: string): string[] => {
+  if (typeof value === 'number') return Number.isNaN(value) ? [path] : [];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => notANumber(inner, `${path}.${key}`));
+};
+
+function expectSound(sheet: Sheet, who: string) {
+  expect(notANumber(sheet, 'sheet'), `${who}: not a number`).toEqual([]);
+  // A uses tracker with a maximum of 0 is left off the sheet, so look for the ones that should be there.
+  const unusable = sheet.features.filter(
+    ({ feature, tracker }) => feature.tracker && !(tracker && (tracker.max === null || tracker.max > 0)),
+  );
+  expect(unusable.map((f) => f.key), `${who}: trackers with no uses`).toEqual([]);
+}
+
+const combinations = species.flatMap((s) =>
+  classes.flatMap((cls) => backgrounds.map((b) => [s.id, cls.id, b.id] as const)),
+);
+
+test.each(combinations)('%s %s %s works at every level', (speciesId, classId, backgroundId) => {
+  const cls = classes.find((c) => c.id === classId)!;
+  const subclassChoice = allChoices(cls).find((c) => c.kind === 'subclass')!;
+
+  for (const subclass of subclasses.filter((s) => s.classId === classId)) {
+    for (let level = 1; level <= MAX_LEVEL; level++) {
+      const who = `${speciesId} ${classId} (${subclass.id}) ${backgroundId}, level ${level}`;
+      const blank: Character = {
+        ...newCharacter(), level, speciesId, classId, backgroundId, baseScores: { ...cls.suggestedScores! },
+      };
+      expectSound(derive(blank, builtIn), `${who}, nothing picked`);
+
+      const filled = pickEverything(
+        { ...blank, choices: { [`${classId}:${subclassChoice.id}`]: [subclass.id] } },
+        builtIn,
+      );
+      const sheet = derive(filled, builtIn);
+      expectSound(sheet, `${who}, all picked`);
+      expect(sheet.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(['name']);
+
+      const switches = [
+        { speciesId: nextAfter(switching.species, speciesId).id },
+        { classId: nextAfter(switching.classes, classId).id },
+      ];
+      for (const change of switches) {
+        const otherId = Object.values(change)[0]!;
+        const switched = { ...filled, ...change };
+        const counted = derive(switched, switching).choices.filter((a) => a.key.startsWith(`${otherId}:`));
+        expect(counted.flatMap((a) => a.chosen), `${who}: picks that count for ${otherId}`).toEqual([]);
+        // Only what the other one asks for is picked, as he would.
+        const played = pickEverything(switched, switching, (key) => !(key in filled.choices));
+        const back = { ...played, speciesId, classId };
+        expect(derive(back, switching), `${who}: after switching to ${otherId} and back`).toEqual(sheet);
+      }
+    }
+  }
+});
+
+// Every option of every choice, once each. Not in combination, so that it stays quick.
+
+/** A choice of an item, with the picks that have to be made before it is offered. */
+interface Reachable {
+  key: string;
+  first: Character['choices'];
+}
+
+const reachable = (itemId: string, choices: Choice[], prefix = '', first: Character['choices'] = {}): Reachable[] =>
+  choices.flatMap((c) => {
+    const key = `${prefix}${c.id}`;
+    return [
+      { key: `${itemId}:${key}`, first },
+      ...c.options.flatMap((o) =>
+        reachable(itemId, o.choices ?? [], `${key}/${o.id}/`, { ...first, [`${itemId}:${key}`]: [o.id] }),
+      ),
+    ];
+  });
+
+/**
+ * Level 5 characters who have the item, with each thing that can go with it, and last with no
+ * background, whose skills may be the very ones an option offers.
+ */
+function havers(item: ContentItem): Character[] {
+  const subclass = subclasses.find((s) => s === item);
+  const own = <T extends ContentItem>(list: T[]): T[] => (list.includes(item as T) ? [item as T] : list);
+  const ownClasses = subclass ? classes.filter((c) => c.id === subclass.classId) : own(classes);
+  return own(species).flatMap((s) =>
+    ownClasses.flatMap((cls) =>
+      [...own(backgrounds).map((b) => b.id), ...(backgrounds.includes(item as Background) ? [] : [null])].map((b) => {
+        const sub = subclass ?? subclasses.find((x) => x.classId === cls.id)!;
+        const subclassChoice = allChoices(cls).find((c) => c.kind === 'subclass')!;
+        return {
+          ...newCharacter(), level: MAX_LEVEL, speciesId: s.id, classId: cls.id, backgroundId: b,
+          baseScores: { ...cls.suggestedScores! },
+          choices: { [`${cls.id}:${subclassChoice.id}`]: [sub.id] },
+        };
+      }),
+    ),
+  );
+}
+
+test.each(items.map((item) => [item.id, item] as const))('%s works with any one of its options', (id, item) => {
+  const characters = havers(item);
+  const top = [...item.choices, ...item.features.flatMap((f) => f.choices ?? [])];
+  for (const { key, first } of reachable(id, top)) {
+    const withFirst = (c: Character): Character => ({ ...c, choices: { ...c.choices, ...first } });
+    // An expertise or subclass choice gets its options from the character.
+    const offered = derive(pickEverything(withFirst(characters[0]!), builtIn), builtIn).choices.find(
+      (a) => a.key === key,
+    );
+    expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
+
+    for (const { id: optionId } of offered!.choice.options) {
+      const who = `${key} = ${optionId}`;
+      let taken: Sheet | undefined;
+      let background: string | null = null;
+      // What goes with the item may grant this very thing, so then another is tried.
+      for (const character of characters) {
+        const start = withFirst(character);
+        const sheet = derive(
+          pickEverything({ ...start, choices: { ...start.choices, [key]: [optionId] } }, builtIn),
+          builtIn,
+        );
+        if (sheet.choices.find((a) => a.key === key)?.chosen.includes(optionId)) {
+          taken = sheet;
+          background = character.backgroundId;
+          break;
+        }
+      }
+      expect(taken, `${who}: can never be taken`).toBeDefined();
+      expectSound(taken!, who);
+      const unfinished = background === null ? ['name', 'background'] : ['name'];
+      expect(taken!.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
+    }
+  }
+});

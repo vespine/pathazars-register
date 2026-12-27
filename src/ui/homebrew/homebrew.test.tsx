@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../../character/model';
+import { builtIn } from '../../content';
 import { newHomebrew, parseHomebrew, type Homebrew } from '../../homebrew/model';
 import type { Background, Species } from '../../rules/types';
 import * as db from '../../storage/db';
@@ -229,7 +230,9 @@ test('the pickers group what is included and homebrew, beside a way to make more
   await withTurnipfolk(bram);
   await start(`#/c/${bram.id}`, /Bram/);
   const groups = [...screen.getByLabelText('Species').querySelectorAll('optgroup')].map((g) => [g.label, g.textContent]);
-  expect(groups).toEqual([['Included', 'Dwarf'], ['Homebrew', 'Turnipfolk']]);
+  // The included ones are shown run together, as the group's text.
+  const included = builtIn.species.map((s) => s.name).join('');
+  expect(groups).toEqual([['Included', included], ['Homebrew', 'Turnipfolk']]);
   expect([...screen.getByLabelText('Class').querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Included']);
   expect(screen.getByRole('link', { name: 'Make your own species' }).getAttribute('href')).toBe('#/homebrew');
   expect(screen.getByRole('link', { name: 'Make your own background' }).getAttribute('href')).toBe('#/homebrew');

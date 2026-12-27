@@ -773,6 +773,7 @@ h2 + .dialog-buttons {
 
 .option-text small {
   display: block;
+  white-space: pre-line;
 }
 
 .option:has(input:disabled) {

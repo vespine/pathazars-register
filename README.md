@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 5 of one species (Dwarf), background (Soldier) and class (Barbarian). You can also make your own species and backgrounds under **Homebrew**; your own classes come later. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 5, with three species (Dragonborn, Dwarf and Elf), two backgrounds (Criminal and Soldier) and one class (Barbarian). You can also make your own species and backgrounds under **Homebrew**; your own classes come later. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -46,6 +46,38 @@ npm run e2e        # browser tests of dist/, so build first
 ```
 
 The browser tests need Chromium once: `npx playwright install chromium`. To try offline use, build, then run `npx vite preview`.
+
+## Changing the rules content
+
+Each species, class and background has its own file in `src/content/srd52/`:
+
+- `species/`, such as `dwarf.ts`
+- `classes/`, such as `barbarian.ts`, which has its subclass too
+- `backgrounds/`, such as `soldier.ts`
+- `shared/`, for what several of them use: abilities, armour, feats, languages, skills, tools and weapons
+
+**Safe to change:** wording and numbers. A change reaches every character that uses the item. The exceptions are below.
+
+**Never change:** ids, the short names after `id:`, such as `id: 'rage'`. In `shared/` they are the short lower-case names in quotes, such as `'club'`. Characters are saved with them, so a changed or removed id cuts a character off from what they chose. The name shown on screen is `name:` or `label:`, and that is safe to change, except a language's `name:`, which counts as an id too.
+
+Also never:
+
+- use an old id again for something else
+- change `kind:`
+- edit or delete `src/content/published-ids.json` by hand
+
+Lowering `count:` or `maxEach:` hides picks that characters have already made.
+
+After any change, run `npm test` to see what fails. The list of published ids fails in only two ways:
+
+- **“These were published, so saved characters may use them. Put them back”**: an id was changed or removed. Put it back as it was.
+- **“New ids”**: something was added. Check the ids are right, then run `npm run lock-ids` and commit the changed list with the rest.
+
+A wrong id that has not been published yet can still be corrected: undo the change to `published-ids.json`, fix the id, and run `npm run lock-ids` again.
+
+Other tests check wording and numbers, and use the Dwarf, Soldier and Barbarian as examples. Changing those can fail elsewhere with “expected ... received ...”. If the new value is right, change the test to match, or ask Claude to.
+
+To add a species, class or background, write its file and test, add it to the list in `src/content/index.ts`, and run `npm run lock-ids`. A new class needs a subclass.
 
 ## Publishing
 

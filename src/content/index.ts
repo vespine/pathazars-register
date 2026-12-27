@@ -1,22 +1,24 @@
 import type { Homebrew, HomebrewKind } from '../homebrew/model';
 import { forSheet } from '../homebrew/onSheet';
 import type { Library } from '../rules/types';
-import { armor } from './srd52/armor';
-import { barbarian } from './srd52/barbarian';
-import { berserker } from './srd52/berserker';
-import { dwarf } from './srd52/dwarf';
-import { grantedLanguages, languageChoice } from './srd52/languages';
-import { skills } from './srd52/skills';
-import { soldier } from './srd52/soldier';
+import { criminal } from './srd52/backgrounds/criminal';
+import { soldier } from './srd52/backgrounds/soldier';
+import { barbarian, berserker } from './srd52/classes/barbarian';
+import { armor } from './srd52/shared/armor';
+import { grantedLanguages, languageChoice } from './srd52/shared/languages';
+import { skills } from './srd52/shared/skills';
+import { dragonborn } from './srd52/species/dragonborn';
+import { dwarf } from './srd52/species/dwarf';
+import { elf } from './srd52/species/elf';
 
 export const MAX_LEVEL = 5;
 
 /** The SRD content alone. Screens use `useLibrary`, which has his homebrew too. */
 export const builtIn: Library = {
-  species: [dwarf],
+  species: [dragonborn, dwarf, elf],
   classes: [barbarian],
   subclasses: [berserker],
-  backgrounds: [soldier],
+  backgrounds: [criminal, soldier],
   armor,
   skills,
   common: [languageChoice],

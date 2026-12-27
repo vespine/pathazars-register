@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn as library } from '../content';
+import { byId } from '../content/testHelpers';
 import { derive, rest } from './derive';
 import type { Armor, Choice, Effect, Feature, Library, Tracker } from './types';
+
+const barbarianDef = byId(library.classes, 'barbarian');
+const dwarfDef = byId(library.species, 'dwarf');
 
 /** A level 5 Barbarian with DEX 14 and CON 16, and no species or background. */
 const hero = (overrides: Partial<Character> = {}): Character => ({
@@ -49,7 +53,7 @@ describe('numbers', () => {
 
   it('gains at least 1 hit point a level', () => {
     const frail = { str: 10, dex: 10, con: 1, int: 10, wis: 10, cha: 10 };
-    const weak: Library = { ...library, classes: [{ ...library.classes[0]!, hitDie: 4, fixedHp: 3 }] };
+    const weak: Library = { ...library, classes: [{ ...barbarianDef, hitDie: 4, fixedHp: 3 }] };
     // 4 - 5 = -1, then four levels of 1.
     expect(sheetOf(hero({ baseScores: frail }), weak).hpMax).toBe(3);
     expect(sheetOf(hero({ level: 1, baseScores: frail }), weak).hpMax).toBe(1);
@@ -64,7 +68,7 @@ describe('numbers', () => {
   });
 
   it('counts a shield only with training, or before a class is chosen', () => {
-    const untrained: Library = { ...library, classes: [{ ...library.classes[0]!, shields: false }] };
+    const untrained: Library = { ...library, classes: [{ ...barbarianDef, shields: false }] };
     expect(sheetOf(hero({ shield: true }), untrained).ac).toBe(15);
     expect(sheetOf(hero({ shield: true, armorId: 'leather' }), untrained).ac).toBe(13);
     expect(sheetOf(hero({ shield: true, classId: null })).ac).toBe(14);
@@ -97,11 +101,10 @@ describe('numbers', () => {
   });
 
   it('adds armour class, initiative and hit point bonuses', () => {
-    const [dwarf] = library.species;
     const boons: Library = {
       ...library,
       species: [{
-        ...dwarf!,
+        ...dwarfDef,
         features: [{
           id: 'boons', name: 'Boons', level: 1, text: '',
           effects: [
@@ -287,15 +290,15 @@ describe('choices', () => {
       { id: 'berserker', name: 'Path of the Berserker' },
     ]);
     expect(featureKeys(complete())).toContain('berserker:frenzy');
-    expect(library.classes[0]!.features.flatMap((f) => f.choices ?? [])
+    expect(barbarianDef.features.flatMap((f) => f.choices ?? [])
       .find((c) => c.kind === 'subclass')?.options).toEqual([]);
   });
 
   it('routes by kind, not by id', () => {
-    const [soldier] = library.backgrounds;
+    const soldier = byId(library.backgrounds, 'soldier');
     const renamed: Library = {
       ...library,
-      backgrounds: [{ ...soldier!, id: 'other', choices: soldier!.choices.map((c) => ({ ...c, id: `x-${c.id}` })) }],
+      backgrounds: [{ ...soldier, id: 'other', choices: soldier.choices.map((c) => ({ ...c, id: `x-${c.id}` })) }],
     };
     const c = hero({
       level: 1,
@@ -307,10 +310,9 @@ describe('choices', () => {
   });
 
   it('takes features and their picks in level order, however the class lists them', () => {
-    const [barbarian] = library.classes;
     const reversed: Library = {
       ...library,
-      classes: [{ ...barbarian!, features: [...barbarian!.features].reverse() }],
+      classes: [{ ...barbarianDef, features: [...barbarianDef.features].reverse() }],
     };
     // A level 1 choice given to Weapon Mastery competes with level 3 Primal Knowledge.
     reversed.classes[0]!.features = reversed.classes[0]!.features.map((f) =>
@@ -386,7 +388,7 @@ describe('building blocks', () => {
   const withTrait = (trait: Partial<Feature>, choices: Choice[] = []): Library => ({
     ...library,
     species: [{
-      ...library.species[0]!, id: 'turnipfolk', choices,
+      ...dwarfDef, id: 'turnipfolk', choices,
       features: [{ id: 'trait', name: 'Trait', level: 1, text: '', ...trait }],
     }],
   });
@@ -451,13 +453,13 @@ describe('building blocks', () => {
   it('counts a shield trained by the species of a class that is not', () => {
     const lib: Library = {
       ...withEffects({ kind: 'training', training: { shields: true } }),
-      classes: [{ ...library.classes[0]!, shields: false }],
+      classes: [{ ...barbarianDef, shields: false }],
     };
     expect(sheetOf(turnip({ classId: 'barbarian', shield: true }), lib).ac).toBe(17);
   });
 
   it('lists the tools of a class', () => {
-    const lib: Library = { ...library, classes: [{ ...library.classes[0]!, tools: ['Lamp Oil'] }] };
+    const lib: Library = { ...library, classes: [{ ...barbarianDef, tools: ['Lamp Oil'] }] };
     expect(sheetOf(hero(), lib).proficiencies.tools).toEqual(['Lamp Oil']);
   });
 
