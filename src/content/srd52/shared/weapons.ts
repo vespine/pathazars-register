@@ -1,4 +1,4 @@
-import type { Option } from '../../rules/types';
+import type { Option } from '../../../rules/types';
 
 const weapon = (id: string, name: string, mastery: string): Option => ({
   id,

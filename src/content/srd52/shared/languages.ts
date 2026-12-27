@@ -1,4 +1,4 @@
-import type { Choice } from '../../rules/types';
+import type { Choice } from '../../../rules/types';
 
 /** Every player character knows these. */
 export const grantedLanguages = ['Common'];

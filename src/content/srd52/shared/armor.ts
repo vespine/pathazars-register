@@ -1,4 +1,4 @@
-import type { Armor } from '../../rules/types';
+import type { Armor } from '../../../rules/types';
 
 const light = (id: string, name: string, base: number, stealthDisadvantage = false): Armor => ({
   id, name, category: 'light', base, maxDex: null, stealthDisadvantage,

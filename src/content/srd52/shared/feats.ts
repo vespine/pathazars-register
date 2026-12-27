@@ -1,4 +1,4 @@
-import type { Feature } from '../../rules/types';
+import type { Feature } from '../../../rules/types';
 
 type Feat = Pick<Feature, 'id' | 'name' | 'text'>;
 

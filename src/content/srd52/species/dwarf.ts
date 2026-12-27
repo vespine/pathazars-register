@@ -1,4 +1,4 @@
-import type { Species } from '../../rules/types';
+import type { Species } from '../../../rules/types';
 
 export const dwarf: Species = {
   id: 'dwarf',

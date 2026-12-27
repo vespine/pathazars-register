@@ -1,4 +1,4 @@
-import type { Ability, Library, Option } from '../../rules/types';
+import type { Ability, Library, Option } from '../../../rules/types';
 
 const skill = (id: string, name: string, ability: Ability) => ({ id, name, ability });
 

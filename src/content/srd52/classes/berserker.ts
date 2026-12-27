@@ -1,4 +1,4 @@
-import type { Subclass } from '../../rules/types';
+import type { Subclass } from '../../../rules/types';
 
 export const berserker: Subclass = {
   id: 'berserker',

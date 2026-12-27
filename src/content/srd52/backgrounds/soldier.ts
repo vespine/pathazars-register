@@ -1,5 +1,5 @@
-import type { Background } from '../../rules/types';
-import { savageAttacker } from './feats';
+import type { Background } from '../../../rules/types';
+import { savageAttacker } from '../shared/feats';
 
 export const soldier: Background = {
   id: 'soldier',

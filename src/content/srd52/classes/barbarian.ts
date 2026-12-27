@@ -1,7 +1,7 @@
-import type { Choice, ClassDef } from '../../rules/types';
-import { abilityScoreImprovement } from './feats';
-import { skillOptions } from './skills';
-import { meleeWeapons } from './weapons';
+import type { Choice, ClassDef } from '../../../rules/types';
+import { abilityScoreImprovement } from '../shared/feats';
+import { skillOptions } from '../shared/skills';
+import { meleeWeapons } from '../shared/weapons';
 
 const barbarianSkills = skillOptions(
   'animal-handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival',
