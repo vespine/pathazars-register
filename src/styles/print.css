@@ -231,6 +231,12 @@
     text-align: center;
   }
 
+  /* In black, like the rest of the paper. */
+  .print-skills .expert {
+    margin-left: 0;
+    color: inherit;
+  }
+
   .print-key {
     margin-top: 1mm;
     font-size: 9pt;

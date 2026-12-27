@@ -1,5 +1,5 @@
 import type { Sheet } from '../rules/derive';
-import { Proficient } from './AbilityPanel';
+import { Expert, Proficient } from './AbilityPanel';
 import { signed } from './format';
 
 export function SkillsPanel({ skills }: { skills: Sheet['skills'] }) {
@@ -13,10 +13,16 @@ export function SkillsPanel({ skills }: { skills: Sheet['skills'] }) {
             <span>
               {s.name} <small>{s.ability.toUpperCase()}</small>
               {s.proficient && <Proficient />}
+              {s.expert && <Expert />}
             </span>
           </li>
         ))}
       </ul>
+      {skills.some((s) => s.expert) && (
+        <p class="note">
+          <span aria-hidden="true">★</span> means Expertise.
+        </p>
+      )}
     </section>
   );
 }

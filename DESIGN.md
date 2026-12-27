@@ -333,7 +333,8 @@ Each stage should be usable, and tried on the actual tablet.
 1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, simple export and import, printing (or saving as PDF), install and offline use.
 2. **Homebrew,** in two releases, because it proves the shared data format before all the content is entered:
    - **Release 1:** species and background forms.
-   - **Release 2:** Fighter and Rogue, levels up to 20, and class and subclass forms.
+   - **Before release 2:** the Monk and Rogue at levels 1-5, the Dragonborn and Elf, and the Criminal.
+   - **Release 2:** Fighter, levels up to 20 (for the Barbarian, Fighter, Monk and Rogue), and class and subclass forms.
 3. **The rest of the 5.5e SRD content:** the other classes, spells, species and backgrounds.
 4. **Overrides and other General feats.**
 5. **2014 rules:** SRD 5.1 content and the edition selector.

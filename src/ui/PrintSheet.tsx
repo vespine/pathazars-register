@@ -3,6 +3,7 @@ import type { Character } from '../character/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet } from '../rules/derive';
 import type { Tracker } from '../rules/types';
+import { Expert } from './AbilityPanel';
 import { FeatureText, PickTexts } from './FeatureText';
 import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE, trainingText } from './format';
 import { useLibrary } from './LibraryContext';
@@ -200,12 +201,17 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
                 <li key={s.id} class={s.proficient ? 'print-proficient' : undefined}>
                   <Mark on={s.proficient} />
                   <span class="print-bonus">{s.bonus === null ? <Blank /> : signed(s.bonus)}</span>
-                  <span>{s.name}</span>
+                  <span>
+                    {s.name}
+                    {s.expert && <> <Expert /></>}
+                  </span>
                   <small>{s.ability.toUpperCase()}</small>
                 </li>
               ))}
             </ul>
-            <p class="print-key">● proficient, ○ not proficient</p>
+            <p class="print-key">
+              ● proficient, ○ not proficient{sheet.skills.some((s) => s.expert) && ', ★\u00a0Expertise'}
+            </p>
           </section>
 
           <div>

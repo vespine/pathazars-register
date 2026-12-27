@@ -461,7 +461,8 @@ td .hint {
   font-weight: 700;
 }
 
-.proficient {
+.proficient,
+.expert {
   margin-left: 4px;
   color: var(--accent);
 }

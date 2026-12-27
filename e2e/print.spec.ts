@@ -43,6 +43,20 @@ async function expectPageOne(page: Page, label: string, after = '.print-features
   await page.emulateMedia({ media: null });
 }
 
+/**
+ * At least 10 mm to spare on page 1, for tablets with wider letters. Needs a viewport the size of the
+ * printed area, and print media.
+ */
+async function expectSpareRoom(page: Page) {
+  const needed = await page.locator('.print-front').evaluate((front) => {
+    (front as HTMLElement).style.minHeight = '0';
+    const { height } = front.getBoundingClientRect();
+    (front as HTMLElement).style.minHeight = '';
+    return height;
+  });
+  expect(needed).toBeLessThan(PRINTED_AREA.height - 38);
+}
+
 test('a complete level 5 character is an A4 PDF of 2 to 4 pages', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');
@@ -143,6 +157,43 @@ test('a Monk left in armour and a shield says so, with page 1 on one page', asyn
   await expect(page.locator('.print-front')).toContainText('Hide Armor (not trained), Shield (not trained)');
 });
 
+test('a finished Dragonborn Rogue Criminal has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'dragonborn', background: 'criminal', cls: 'rogue' });
+  // The longest there is to fit: both equipment packages spelled out, and armour worn.
+  for (const item of ['Rogue', 'Criminal']) {
+    await page.getByRole('button', { name: new RegExp(`${item} starting equipment`) }).click();
+    await page.getByRole('dialog').getByRole('radio', { name: /^A / }).check();
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  }
+  await page.getByLabel('Armour worn').selectOption('leather');
+  await expectPageOne(page, 'Rogue', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-sheet')).toContainText('Extra damage: 3d6');
+  const front = page.locator('.print-front');
+  await expect(front).toContainText('Thieves’ Cant');
+  await expect(front).toContainText('★ Expertise');
+  const equipment = front.locator('.print-equipment');
+  await expect(equipment).toContainText('Burglar’s Pack, 8 GP');
+  await expect(equipment).toContainText('Traveler’s Clothes, 16 GP');
+  await expect(equipment).toContainText('Leather Armor');
+  await expect(equipment).not.toContainText('More on the next page.');
+  await expectSpareRoom(page);
+});
+
+test('a Rogue with every choice still to make has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await page.getByLabel('Level').selectOption('5');
+  await page.getByLabel('Species').selectOption('dragonborn');
+  await page.getByLabel('Class', { exact: true }).selectOption('rogue');
+  await page.getByLabel('Background').selectOption('criminal');
+  await expectPageOne(page, 'Rogue', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-front')).toContainText('Expertise');
+});
+
 test('page 1 has room for the longest name', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');
@@ -151,12 +202,7 @@ test('page 1 has room for the longest name', async ({ page }) => {
   expect((await pdf(page)).pages).toBe(1);
   await page.setViewportSize(PRINTED_AREA);
   await page.emulateMedia({ media: 'print' });
-  // At least 10 mm to spare, for tablets with wider letters.
-  const needed = await page.locator('.print-front').evaluate((front) => {
-    (front as HTMLElement).style.minHeight = '0';
-    return front.getBoundingClientRect().height;
-  });
-  expect(needed).toBeLessThan(PRINTED_AREA.height - 38);
+  await expectSpareRoom(page);
 });
 
 test('only the paper copy is printed, even with a picker open', async ({ page }) => {

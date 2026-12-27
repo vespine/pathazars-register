@@ -81,7 +81,8 @@ Spells, the other nine classes, other SRD species and backgrounds, other General
 | `src/rules/amounts.ts` | Works out an `Amount` and whether a `when` holds |
 | `src/rules/{choices,derive}.ts` | Extended for the new blocks |
 | `src/content/index.ts` | `builtIn`, `buildLibrary` |
-| `src/content/srd52/{fighter,champion,rogue,thief,fightingStyles,epicBoons}.ts` | New SRD data |
+| `src/content/srd52/classes/fighter.ts` | The Fighter and Champion, new SRD data |
+| `src/content/srd52/shared/{fightingStyles,epicBoons}.ts` | New SRD data |
 | `src/homebrew/model.ts` | The saved homebrew record, `parseHomebrew`, blanks and copies |
 | `src/homebrew/uses.ts` | What a character needs, and who uses an item |
 | `src/character/backup.ts` | Backup version 2, with homebrew |
@@ -361,19 +362,22 @@ Values to pin in tests:
 - [ ] **Step 4:** Have the reviewer compare every feature with the SRD pages.
 - [ ] **Step 5: Run** all suites. A level 20 character must print without cutting anything off. Commit `feat: Fighter, and levels to 20`
 
-### Task 8: Rogue
+### Task 8: Rogue and Monk, levels 6-20
+
+Levels 1-5 of both are already in the app (the More to Play plan).
 
 **Files:**
-- Create: `src/content/srd52/{rogue,thief}.ts`
-- Modify: `src/content/index.ts`
-- Test: `src/content/content.test.ts`, `src/rules/derive.test.ts`
+- Modify: `src/content/srd52/classes/{rogue,monk}.ts`, `src/content/published-ids.json`
+- Test: `src/content/srd52/classes/{rogue,monk}.test.ts`
 
-SRD pages 61-64. Values to pin: d8, fixed 5; Dexterity and Intelligence saves; 4 skills; Thieves' Tools; light armour, no shield; Sneak Attack column 1d6, one more d6 at each odd level, 10d6 at 19; Expertise 2 at level 1 and 2 more at 6; Weapon Mastery 2, from Simple weapons and Martial weapons with Finesse or Light; Thieves' Cant and one more language; improvements at 4, 8, 10, 12, 16; Slippery Mind trains Wisdom and Charisma saves at 15; Stroke of Luck 1 use, back on either rest. Suggested scores come from the Standard Array by Class table.
+SRD pages: Monk 49-52, Rogue 61-64. Values to pin for the Rogue: Sneak Attack column one more d6 at each odd level, 10d6 at 19; Expertise 2 more at 6; improvements again at 8, 10, 12, 16; Slippery Mind trains Wisdom and Charisma saves at 15; Stroke of Luck 1 use, back on either rest.
 
-- [ ] **Step 1: Write failing tests** for these, and: a Rogue with a Shield gains no AC from it; the extra language can't repeat one already chosen.
+Each later improvement needs its own choice id as well as its own feature id (such as `ability-score-improvement-8`), so `improvement()` must change.
+
+- [ ] **Step 1: Write failing tests** for these, and for the Monk's columns, trackers and improvements as its pages give them.
 - [ ] **Step 2: Run them.** `npx vitest run src/content src/rules` Expected: fail.
-- [ ] **Step 3: Enter the data.** Reviewer compares it with the SRD pages.
-- [ ] **Step 4: Run** all suites. Commit `feat: Rogue`
+- [ ] **Step 3: Enter the data,** then `npm run lock-ids`. Reviewer compares it with the SRD pages.
+- [ ] **Step 4: Run** all suites. Commit `feat: Rogue and Monk to level 20`
 
 ### Task 9: The class and subclass forms
 
