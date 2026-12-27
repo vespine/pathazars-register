@@ -17,8 +17,8 @@ const POINTER = 5.2;
 /**
  * The height of the column when each name at the top of the page takes one line. Of the 273 on a page,
  * 89 are above the column and 41 below it, or 94 and 44 with a wide font, which wraps labels there. 5
- * are for the armour worn. As heights here err on the large side, at least 12 are then kept spare, even
- * with a wide font.
+ * are for one line of armour worn, and `lostToWorn` counts any more. As heights here err on the large
+ * side, at least 12 are then kept spare, even with a wide font.
  */
 const ROOM = 119.2;
 
@@ -98,13 +98,17 @@ export function lostToNames(name: string, others: string[]): number {
   return Math.max(0, nameHeight - 11.4) + Math.max(0, ...otherHeights.map((height) => height - 6.5));
 }
 
+/** What the armour worn takes from the column when it needs more than its one line. */
+export const lostToWorn = (worn: string): number => (linesOf(`Armour worn ${worn}`) - 1) * LINE;
+
 /**
  * How many items of each section fit. Sections and their items get room in the order given, so what can
  * best wait for the next page comes last. The rest of a section goes there, with a line here to say so.
+ * A section with no items has no heading, except for the `emptyHeadings` that are printed all the same.
  */
-export function fitOnPageOne(sections: number[][], lost: number): number[] {
+export function fitOnPageOne(sections: number[][], lost: number, emptyHeadings = 0): number[] {
   const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
-  const headings = sections.filter((items) => items.length > 0).length * HEADING - SECTION_GAP;
+  const headings = (sections.filter((items) => items.length > 0).length + emptyHeadings) * HEADING - SECTION_GAP;
   let left = ROOM - lost - headings;
   if (sum(sections.map(sum)) <= left) return sections.map((items) => items.length);
   // Room for a line in every section, which one that fits whole gives back.

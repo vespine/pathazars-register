@@ -273,3 +273,54 @@ test.each([
   unmount();
   expect(document.title).toBe('The app');
 });
+
+const MONK: Partial<Character> = { ...THORA, classId: 'monk', choices: { ...THORA.choices, 'monk:tool': ['lute'] } };
+
+/** What the screen says in one training list. */
+function onScreen(label: string, start: Partial<Character>, lib: Library = library) {
+  cleanup();
+  const character = { ...newCharacter(), ...start };
+  render(
+    <LibraryContext.Provider value={lib}>
+      <EquipmentPanel character={character} sheet={derive(character, lib)} onChange={() => {}} onOpenChoice={() => {}} />
+    </LibraryContext.Provider>,
+  );
+  const list = [...document.querySelectorAll('dt')].find((dt) => dt.textContent === label)!;
+  return list.nextElementSibling!.textContent;
+}
+
+test('a finished Monk, with no armour training, says None for Armour', () => {
+  expect(print(MONK).part('Armour').textContent).toBe('Armour None');
+  expect(onScreen('Armour', MONK)).toBe('None');
+});
+
+test('with no class, empty training lists are left to write in', () => {
+  for (const label of ['Weapons', 'Armour', 'Tools']) {
+    const { part, blanks } = print();
+    expect(blanks(part(label)), label).toBe(1);
+    cleanup();
+    expect(onScreen(label, {}), label).toBe('—');
+  }
+});
+
+test('Tools stay to be written in while a tool is still to choose', () => {
+  const start = { ...MONK, choices: {} };
+  const { part, blanks } = print(start);
+  expect(blanks(part('Tools'))).toBe(1);
+  expect(onScreen('Tools', start)).toBe('—');
+});
+
+test('Tools say None only with a class and a background that give none', () => {
+  const idle = { ...byId(library.backgrounds, 'soldier'), id: 'idle', tools: [], choices: [], features: [] };
+  const lib = { ...library, backgrounds: [...library.backgrounds, idle] };
+  expect(print({ ...THORA, backgroundId: 'idle' }, lib).part('Tools').textContent).toBe('Tools None');
+  cleanup();
+  expect(onScreen('Tools', { ...THORA, backgroundId: 'idle' }, lib)).toBe('None');
+  expect(onScreen('Tools', { ...THORA, backgroundId: null }, lib)).toBe('—');
+});
+
+test('armour and a shield worn without training say so on paper', () => {
+  expect(print({ ...MONK, armorId: 'hide', shield: true }).part('Armour worn').textContent).toBe(
+    'Armour worn Hide Armor (not trained), Shield (not trained)',
+  );
+});
