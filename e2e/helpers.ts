@@ -8,12 +8,16 @@ export async function signTheRegister(page: Page) {
 }
 
 /** Fills in a Dwarf Soldier Barbarian called Thora and every choice, on a new sheet. */
-export async function finishCharacter(page: Page, level: string) {
+export async function finishCharacter(
+  page: Page,
+  level: string,
+  { species = 'dwarf', background = 'soldier' } = {},
+) {
   await page.getByLabel('Name').fill('Thora');
   await page.getByLabel('Level').selectOption(level);
-  await page.getByLabel('Species').selectOption('dwarf');
+  await page.getByLabel('Species').selectOption(species);
   await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
-  await page.getByLabel('Background').selectOption('soldier');
+  await page.getByLabel('Background').selectOption(background);
   await page.getByRole('button', { name: 'Use standard set' }).click();
 
   const holes = page.getByRole('region', { name: /Holes in the record/ }).getByRole('button');

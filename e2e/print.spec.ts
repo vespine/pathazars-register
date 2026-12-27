@@ -17,6 +17,32 @@ async function pdf(page: Page) {
   };
 }
 
+/**
+ * Page 1 is one page, with the notes and attribution on it. Needs a viewport the size of the printed area.
+ * `after` is what is printed on the pages that follow it.
+ */
+async function expectPageOne(page: Page, label: string, after = '.print-features') {
+  const { pages } = await pdf(page);
+  expect(pages, label).toBeGreaterThanOrEqual(1);
+  expect(pages, label).toBeLessThanOrEqual(4);
+
+  // Without what follows it, there must be one page.
+  const hidden = await page.addStyleTag({ content: `${after} { display: none !important }` });
+  expect((await pdf(page)).pages, label).toBe(1);
+  await hidden.evaluate((style) => (style as unknown as HTMLElement).remove());
+
+  await page.emulateMedia({ media: 'print' });
+  const front = page.locator('.print-front');
+  await expect(front.getByRole('heading', { name: 'Notes' })).toBeVisible();
+  await expect(front.getByText('This work includes material')).toBeVisible();
+  const lines = await front.locator('.print-notes .print-lines').evaluate((box) => {
+    const { bottom } = box.getBoundingClientRect();
+    return [...box.children].filter((line) => line.getBoundingClientRect().bottom <= bottom).length;
+  });
+  expect(lines, label).toBeGreaterThanOrEqual(3);
+  await page.emulateMedia({ media: null });
+}
+
 test('a complete level 5 character is an A4 PDF of 2 to 4 pages', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');
@@ -33,27 +59,8 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
 
   const check = async (what: string) => {
     for (const level of ['1', '2', '3', '4', '5']) {
-      const label = `${what}, level ${level}`;
       await page.getByLabel('Level').selectOption(level);
-      const { pages } = await pdf(page);
-      expect(pages, label).toBeGreaterThanOrEqual(1);
-      expect(pages, label).toBeLessThanOrEqual(4);
-
-      // Page 1 is everything but the features, so without them there must be one page.
-      const hidden = await page.addStyleTag({ content: '.print-features { display: none !important }' });
-      expect((await pdf(page)).pages, label).toBe(1);
-      await hidden.evaluate((style) => (style as unknown as HTMLElement).remove());
-
-      await page.emulateMedia({ media: 'print' });
-      const front = page.locator('.print-front');
-      await expect(front.getByRole('heading', { name: 'Notes' })).toBeVisible();
-      await expect(front.getByText('This work includes material')).toBeVisible();
-      const lines = await front.locator('.print-notes .print-lines').evaluate((box) => {
-        const { bottom } = box.getBoundingClientRect();
-        return [...box.children].filter((line) => line.getBoundingClientRect().bottom <= bottom).length;
-      });
-      expect(lines, label).toBeGreaterThanOrEqual(3);
-      await page.emulateMedia({ media: null });
+      await expectPageOne(page, `${what}, level ${level}`);
     }
   };
 
@@ -63,6 +70,33 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
   await check('complete');
   await page.getByLabel('Background').selectOption('');
   await check('no background');
+});
+
+/** With more ticks and choices than page 1 holds, the last of them follow it, before the features. */
+const PAST_PAGE_ONE = '.print-more, .print-features';
+
+test('a finished Dragonborn Criminal shows the damage type, with page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'dragonborn', background: 'criminal' });
+  await expectPageOne(page, 'Dragonborn', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  // The last ancestor, which is the one the helper takes.
+  await expect(page.locator('.print-front')).toContainText('White (Cold)');
+});
+
+test('an Elf with every choice still to make has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await page.getByLabel('Level').selectOption('5');
+  await page.getByLabel('Species').selectOption('elf');
+  await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
+  await page.getByLabel('Background').selectOption('criminal');
+  await expectPageOne(page, 'Elf', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  const front = page.locator('.print-front');
+  await expect(front).toContainText('Elven Lineage spellcasting ability');
+  await expect(front).toContainText('Keen Senses');
 });
 
 test('page 1 has room for the longest name', async ({ page }) => {
