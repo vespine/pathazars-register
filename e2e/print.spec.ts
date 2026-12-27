@@ -143,6 +143,28 @@ test('a Monk left in armour and a shield says so, with page 1 on one page', asyn
   await expect(page.locator('.print-front')).toContainText('Hide Armor (not trained), Shield (not trained)');
 });
 
+test('a finished Dragonborn Rogue Criminal has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'dragonborn', background: 'criminal', cls: 'rogue' });
+  await expectPageOne(page, 'Rogue', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-sheet')).toContainText('Extra damage: 3d6');
+  await expect(page.locator('.print-front')).toContainText('Thieves’ Cant');
+});
+
+test('a Rogue with every choice still to make has page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await page.getByLabel('Level').selectOption('5');
+  await page.getByLabel('Species').selectOption('dragonborn');
+  await page.getByLabel('Class', { exact: true }).selectOption('rogue');
+  await page.getByLabel('Background').selectOption('criminal');
+  await expectPageOne(page, 'Rogue', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-front')).toContainText('Expertise');
+});
+
 test('page 1 has room for the longest name', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');

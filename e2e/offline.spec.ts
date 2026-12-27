@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
-import { signTheRegister } from './helpers';
+import { finishCharacter, signTheRegister } from './helpers';
 
 /** Resolves once every file is on the device. */
 const offlineReady = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready));
@@ -108,8 +108,15 @@ test.describe('a new version', () => {
     rmSync(folder, { recursive: true });
   });
 
+  /** Adds a species to the included content, as a release with something new in it does. */
+  function withNewContent(code: string) {
+    const list = 'species: [dragonborn, dwarf, elf]';
+    if (!code.includes(list)) throw new Error('The species list has moved');
+    return code.replace(list, "species: [dragonborn, dwarf, elf, { ...dwarf, id: 'newcomer', name: 'Newcomer' }]");
+  }
+
   /** Builds the app again with a mark in it, over the version being served. */
-  async function publishSecondVersion() {
+  async function publishSecondVersion({ newContent = false } = {}) {
     // Playwright sets this to 'test', which would give a development build.
     process.env.NODE_ENV = 'production';
     await build({
@@ -118,7 +125,12 @@ test.describe('a new version', () => {
       plugins: [
         {
           name: 'second-version',
-          transform: (code, id) => (id.endsWith('/src/main.tsx') ? `${code}\nglobalThis.version = 2;` : null),
+          // Before Vite's own transforms, while the source is as written.
+          enforce: 'pre',
+          transform: (code, id) => {
+            if (id.endsWith('/src/main.tsx')) return `${code}\nglobalThis.version = 2;`;
+            return newContent && id.endsWith('/src/content/index.ts') ? withNewContent(code) : null;
+          },
         },
       ],
     });
@@ -197,7 +209,9 @@ test.describe('a new version', () => {
       return all;
     });
 
-  test('keeps a character and the homebrew he made with the old version', async ({ page }) => {
+  test('keeps his characters and homebrew exactly as they were, when it brings new content', async ({ page }) => {
+    // Filling in every choice takes a while, and so does building the second version.
+    test.slow();
     await page.goto(home);
     await offlineReady(page);
     await page.getByRole('link', { name: 'Homebrew' }).click();
@@ -210,15 +224,34 @@ test.describe('a new version', () => {
     await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
     await page.getByLabel('Name').fill('Bram');
     await page.getByLabel('Species').selectOption('Turnipfolk');
+    await page.getByRole('link', { name: 'Back to the roll' }).click();
+
+    // A finished character too, with a use spent.
+    await page.getByRole('button', { name: 'Sign the register (new character)' }).click();
+    await finishCharacter(page, '5');
+    await page.getByRole('group', { name: /Rages/ }).getByRole('checkbox').first().check();
+    /** Every pick and number, as the paper copy lists them. */
+    const paper = () => page.locator('.print-sheet').textContent();
+    const sheetBefore = await paper();
     await page.waitForTimeout(600); // saved
     const before = await stored(page);
-    expect([before.characters.length, before.homebrew.length]).toEqual([1, 1]);
+    expect([before.characters.length, before.homebrew.length]).toEqual([2, 1]);
 
-    await publishSecondVersion();
+    await publishSecondVersion({ newContent: true });
     await comeBack(page);
     await update(page).click();
     await expect.poll(() => version(page)).toBe(2);
 
+    await expect(page.getByLabel('Name')).toHaveValue('Thora');
+    await expect(page.getByLabel('Species')).toHaveValue('dwarf');
+    // The new content did arrive.
+    await expect(page.getByLabel('Species').locator('option', { hasText: 'Newcomer' })).toHaveCount(1);
+    await expect(page.getByRole('group', { name: /Rages/ }).getByRole('checkbox').first()).toBeChecked();
+    expect(await paper()).toBe(sheetBefore);
+    expect(await stored(page)).toEqual(before);
+
+    await page.getByRole('link', { name: 'Back to the roll' }).click();
+    await page.getByRole('listitem', { name: 'Bram' }).getByRole('link', { name: 'Open' }).click();
     await expect(page.getByLabel('Name')).toHaveValue('Bram');
     await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
     await expect(page.locator('summary', { hasText: 'Rooted' })).toBeVisible();
