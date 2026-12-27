@@ -4,7 +4,7 @@ import type { Sheet } from '../rules/derive';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
 import { PickTexts } from './FeatureText';
-import { LONGEST_EQUIPMENT, STEALTH_NOTE } from './format';
+import { LONGEST_EQUIPMENT, STEALTH_NOTE, trainingText } from './format';
 import { useLibrary } from './LibraryContext';
 
 export function EquipmentPanel(p: {
@@ -48,20 +48,20 @@ export function EquipmentPanel(p: {
       <ChoiceRows choices={packages} onOpen={p.onOpenChoice} />
       <PickTexts picks={longPackages} />
       <dl class="training">
-        <Training label="Weapons" items={proficiencies.weapons} />
-        <Training label="Armour" items={proficiencies.armor} />
-        <Training label="Tools" items={proficiencies.tools} />
-        <Training label="Languages" items={proficiencies.languages} />
+        <Training label="Weapons" text={trainingText('weapons', p.sheet)} />
+        <Training label="Armour" text={trainingText('armor', p.sheet)} />
+        <Training label="Tools" text={trainingText('tools', p.sheet)} />
+        <Training label="Languages" text={proficiencies.languages.join(', ')} />
       </dl>
     </section>
   );
 }
 
-function Training(p: { label: string; items: string[] }) {
+function Training(p: { label: string; text: string }) {
   return (
     <div>
       <dt>{p.label}</dt>
-      <dd>{p.items.join(', ') || '—'}</dd>
+      <dd>{p.text || '—'}</dd>
     </div>
   );
 }

@@ -17,8 +17,8 @@ const POINTER = 5.2;
 /**
  * The height of the column when each name at the top of the page takes one line. Of the 273 on a page,
  * 89 are above the column and 41 below it, or 94 and 44 with a wide font, which wraps labels there. 5
- * are for the armour worn. As heights here err on the large side, at least 12 are then kept spare, even
- * with a wide font.
+ * are for one line of armour worn, and `lostToWorn` counts any more. As heights here err on the large
+ * side, at least 12 are then kept spare, even with a wide font.
  */
 const ROOM = 119.2;
 
@@ -97,6 +97,9 @@ export function lostToNames(name: string, others: string[]): number {
   const otherHeights = others.map((other) => (isLong(other) ? linesOf(other, 48, 8) * 3.9 : linesOf(other, 48, 14) * 6.3));
   return Math.max(0, nameHeight - 11.4) + Math.max(0, ...otherHeights.map((height) => height - 6.5));
 }
+
+/** What the armour worn takes from the column when it needs more than its one line. */
+export const lostToWorn = (worn: string): number => (linesOf(`Armour worn ${worn}`) - 1) * LINE;
 
 /**
  * How many items of each section fit. Sections and their items get room in the order given, so what can

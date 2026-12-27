@@ -131,6 +131,18 @@ test('a Monk with every choice still to make has page 1 on one page', async ({ p
   await expect(page.locator('.print-front')).toContainText('Monk tool');
 });
 
+test('a Monk left in armour and a shield says so, with page 1 on one page', async ({ page }) => {
+  await signTheRegister(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await finishCharacter(page, '5', { species: 'elf', background: 'criminal' });
+  await page.getByLabel('Armour worn').selectOption('hide');
+  await page.getByRole('checkbox', { name: 'Shield' }).check();
+  await page.getByLabel('Class', { exact: true }).selectOption('monk');
+  await expectPageOne(page, 'armoured Monk', PAST_PAGE_ONE);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-front')).toContainText('Hide Armor (not trained), Shield (not trained)');
+});
+
 test('page 1 has room for the longest name', async ({ page }) => {
   await signTheRegister(page);
   await finishCharacter(page, '5');

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitOnPageOne, linesOf } from './pageOne';
+import { fitOnPageOne, linesOf, lostToWorn } from './pageOne';
 
 test('everything stays on page 1 when it fits', () => {
   expect(fitOnPageOne([[5, 5], [], [5, 40]], 0)).toEqual([2, 0, 2]);
@@ -26,4 +26,9 @@ test('text takes more lines when it is longer, even without spaces', () => {
 test('a heading printed over a section with no items takes room too', () => {
   expect(fitOnPageOne([[54, 54], []], 0)).toEqual([2, 0]);
   expect(fitOnPageOne([[54, 54], []], 0, 1)).toEqual([1, 0]);
+});
+
+test('armour worn that takes a second line leaves less room', () => {
+  expect(lostToWorn('Hide Armor, Shield')).toBe(0);
+  expect(lostToWorn('Half Plate Armor (not trained) (Disadvantage on Stealth), Shield (not trained)')).toBeCloseTo(4.8);
 });

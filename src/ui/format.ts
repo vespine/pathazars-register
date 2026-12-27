@@ -2,7 +2,7 @@ import type { Character } from '../character/model';
 import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
-import type { ActiveChoice, SheetFeature } from '../rules/derive';
+import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
 import type { Ability, Option, Tracker } from '../rules/types';
 import { couldNotOpen } from './heldHomebrew';
 
@@ -31,6 +31,19 @@ export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
   new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export const STEALTH_NOTE = 'Disadvantage on Stealth';
+
+/**
+ * A training list in words. An empty one is "None" when nothing can still fill it, and otherwise '', to be
+ * filled in. Tools can come from the background and from its choices or the class's.
+ */
+export function trainingText(kind: 'weapons' | 'armor' | 'tools', sheet: Sheet): string {
+  const items = sheet.proficiencies[kind];
+  if (items.length > 0) return items.join(', ');
+  const missing = (id: string) => sheet.holes.some((h) => h.id === id);
+  const toolsToCome =
+    missing('background') || sheet.choices.some((a) => a.choice.kind === 'tool' && a.chosen.length < a.count);
+  return missing('class') || (kind === 'tools' && toolsToCome) ? '' : 'None';
+}
 
 /** A number, or a dash when it can't be worked out yet. */
 export const shown = (n: number | string | null): string => (n === null ? '—' : String(n));

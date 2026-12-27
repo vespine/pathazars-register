@@ -4,9 +4,9 @@ import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet } from '../rules/derive';
 import type { Tracker } from '../rules/types';
 import { FeatureText, PickTexts } from './FeatureText';
-import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE } from './format';
+import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE, trainingText } from './format';
 import { useLibrary } from './LibraryContext';
-import { fitOnPageOne, LONG_NAME, lostToNames, textHeight, trackerHeight } from './pageOne';
+import { fitOnPageOne, LONG_NAME, lostToNames, lostToWorn, textHeight, trackerHeight } from './pageOne';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
@@ -41,20 +41,29 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
   const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
-  const worn = [armor && sheet.stealthDisadvantage ? `${armor} (${STEALTH_NOTE})` : armor, c.shield && 'Shield'].filter(Boolean).join(', ');
+  const category = library.armor.find((a) => a.id === c.armorId)?.category;
+  const notTrained = ' (not trained)';
+  const armorNotes =
+    (category && !sheet.trained.armor.includes(category) ? notTrained : '') +
+    (sheet.stealthDisadvantage ? ` (${STEALTH_NOTE})` : '');
+  const shield = c.shield && `Shield${sheet.trained.shields ? '' : notTrained}`;
+  const worn = [armor && armor + armorNotes, shield].filter(Boolean).join(', ');
 
   const p = sheet.proficiencies;
   const proficiencyLines = [
-    ['Weapons', p.weapons], ['Armour', p.armor], ['Tools', p.tools], ['Languages', p.languages],
+    ['Weapons', trainingText('weapons', sheet)],
+    ['Armour', trainingText('armor', sheet)],
+    ['Tools', trainingText('tools', sheet)],
+    ['Languages', p.languages.join(', ')],
   ] as const;
 
   // In the order they get room on page 1, which is not the order they are printed in.
   const planned: Plan[] = [
     {
       title: 'Proficiencies',
-      items: proficiencyLines.map(([label, names]) => ({
-        height: textHeight(`${label} ${names.join(', ')}`),
-        node: <Line key={label} label={label}>{names.join(', ')}</Line>,
+      items: proficiencyLines.map(([label, text]) => ({
+        height: textHeight(`${label} ${text}`),
+        node: <Line key={label} label={label}>{text}</Line>,
       })),
     },
     {
@@ -124,7 +133,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const className = contentName(library.classes, c.classId) ?? '';
   const backgroundName = contentName(library.backgrounds, c.backgroundId) ?? '';
   const names = [speciesName, className, backgroundName];
-  const lost = lostToNames(c.name.trim(), names.map(shorten));
+  const lost = lostToNames(c.name.trim(), names.map(shorten)) + lostToWorn(worn);
   // The Equipment heading is printed even with nothing chosen, over the armour worn.
   const emptyHeadings = sheet.equipment.length === 0 ? 1 : 0;
   const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost, emptyHeadings);

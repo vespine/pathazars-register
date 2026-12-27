@@ -61,7 +61,7 @@ describe('Monk', () => {
   });
 
   test('has the Martial Arts column of the features table', () => {
-    expect(feature(monk, 'martial-arts').column).toEqual({ name: 'Martial Arts', values: { 1: '1d6', 5: '1d8' } });
+    expect(feature(monk, 'martial-arts').column).toEqual({ name: 'Martial Arts die', values: { 1: '1d6', 5: '1d8' } });
   });
 
   test('applies Unarmored Defense and Unarmored Movement', () => {
