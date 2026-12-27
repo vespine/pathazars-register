@@ -48,6 +48,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
     ['Weapons', p.weapons], ['Armour', p.armor], ['Tools', p.tools], ['Languages', p.languages],
   ] as const;
 
+  // In the order they get room on page 1, which is not the order they are printed in.
   const planned: Plan[] = [
     {
       title: 'Proficiencies',
@@ -103,6 +104,11 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
       })),
     },
     {
+      title: 'Equipment',
+      items: sheet.equipment.map((text) => ({ height: textHeight(text), node: <p key={text}>{text}</p> })),
+    },
+    // Last, because picks are printed again with their features and equipment isn't.
+    {
       title: 'Choices',
       items: made.map((a) => ({
         height: textHeight(`${a.choice.label} ${pickedText(a)}`),
@@ -113,10 +119,6 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         ),
       })),
     },
-    {
-      title: 'Equipment',
-      items: sheet.equipment.map((text) => ({ height: textHeight(text), node: <p key={text}>{text}</p> })),
-    },
   ];
   const speciesName = contentName(library.species, c.speciesId) ?? '';
   const className = contentName(library.classes, c.classId) ?? '';
@@ -125,12 +127,13 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const lost = lostToNames(c.name.trim(), names.map(shorten));
   const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost);
   const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
-  const proficiencies = sections[0]!;
-  const equipment = sections.at(-1)!;
+  const proficiencies = sections.find((x) => x.title === 'Proficiencies')!;
+  const equipment = sections.find((x) => x.title === 'Equipment')!;
   const longNames = names.filter((name) => name !== shorten(name));
   const continued = [
     { title: 'Names', items: longNames.map((name) => <p key={name}>{name}</p>), fitted: 0 },
-    ...sections,
+    ...sections.filter((x) => x !== equipment),
+    equipment,
   ].filter((x) => x.fitted < x.items.length);
 
   return (

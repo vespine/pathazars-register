@@ -132,6 +132,29 @@ test('equipment too long for page 1 is given in full below it, and on the sheet'
   expect(panel.container.textContent!.split(long)).toHaveLength(2);
 });
 
+test('equipment gets its room on page 1 before the choices, which print again with their features', () => {
+  const { container } = print({
+    ...THORA,
+    speciesId: 'dragonborn',
+    backgroundId: 'criminal',
+    choices: {
+      ...THORA.choices,
+      'dragonborn:draconic-ancestry': ['white'],
+      'criminal:ability-scores': ['dex', 'dex', 'con'],
+      'criminal:equipment': ['a'],
+    },
+  });
+  const front = container.querySelector('.print-front')!;
+  const equipment = front.querySelector('.print-equipment')!.textContent;
+  expect(equipment).toContain('Greataxe, 4 Handaxes, Explorer’s Pack, 15 GP');
+  expect(equipment).toContain('2 Daggers, Thieves’ Tools, Crowbar, 2 Pouches, Traveler’s Clothes, 16 GP');
+  expect(equipment).not.toContain('More on the next page.');
+  // The choices give way, and still come first on the page.
+  expect(container.querySelector('.print-more')!.textContent).toMatch(/^Choices \(continued\)/);
+  const titles = [...front.querySelectorAll('.print-columns h2')].map((h) => h.textContent);
+  expect(titles).toEqual(['Skills', 'Tick when used', 'Choices', 'Proficiencies', 'Equipment']);
+});
+
 test('counters and long trackers print a line to write on, with the maximum', () => {
   const tracked = (tracker: Partial<Tracker>): Library => ({
     ...library,

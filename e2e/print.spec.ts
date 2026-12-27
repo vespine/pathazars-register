@@ -81,8 +81,12 @@ test('a finished Dragonborn Criminal shows the damage type, with page 1 on one p
   await finishCharacter(page, '5', { species: 'dragonborn', background: 'criminal' });
   await expectPageOne(page, 'Dragonborn', PAST_PAGE_ONE);
   await page.emulateMedia({ media: 'print' });
-  // The last ancestor, which is the one the helper takes.
+  // The helper takes the last ancestor and the last of each equipment.
   await expect(page.locator('.print-front')).toContainText('White (Cold)');
+  const equipment = page.locator('.print-front .print-equipment');
+  await expect(equipment).toContainText('75 GP');
+  await expect(equipment).toContainText('50 GP');
+  await expect(equipment).not.toContainText('More on the next page.');
 });
 
 test('an Elf with every choice still to make has page 1 on one page', async ({ page }) => {
