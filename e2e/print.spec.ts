@@ -232,6 +232,14 @@ const CLASSES: Record<string, OnPaper> = {
     trackers: ['Bardic Inspiration'],
     improvements: [8, 12, 16], ownChoice: 'Bonus Proficiencies', equipment: 'Entertainer’s Pack, 19 GP', ...UNARMOURED,
   },
+  cleric: {
+    trackers: ['Channel Divinity', 'Divine Intervention', 'Long Rests left after Wish'],
+    improvements: [8, 12, 16], ownChoice: 'Divine Order', equipment: 'Priest’s Pack, 7 GP',
+  },
+  druid: {
+    trackers: ['Wild Shape', 'Wild Resurgence: level 1 slot', 'Nature Magician'], subclassTrackers: ['Circle spell without a slot', 'Spell slots recovered'],
+    improvements: [8, 12, 16], ownChoice: 'Known Forms', equipment: 'Herbalism Kit, 9 GP', armor: 'plate', notTrained: ['armor'], most: 7,
+  },
   fighter: {
     trackers: ['Second Wind', 'Action Surge', 'Indomitable'],
     improvements: [6, 8, 12, 14, 16], ownChoice: 'Weapon Mastery', equipment: 'Dungeoneer’s Pack, 11 GP', longest: 'B',

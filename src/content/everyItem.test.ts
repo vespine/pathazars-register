@@ -83,7 +83,10 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
 });
 
 test.each(subclasses.map((s) => [s.id, s] as const))('%s has its tagline and introduction, for the picker', (_, { description }) => {
-  expect(description?.split('\n').map((line) => line.trim().length > 0)).toEqual([true, true]);
+  const lines = (description ?? '').split('\n');
+  // The introduction may have more than one paragraph.
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  for (const line of lines) expect(line.trim()).not.toBe('');
 });
 
 /** The classes with a spell list in the SRD. Some are in the library later than their lists are used. */
