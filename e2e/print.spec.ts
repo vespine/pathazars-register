@@ -195,7 +195,7 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
 
-for (const cls of ['barbarian', 'fighter']) {
+for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
   // Every choice and counter is somewhere on paper, whichever page has room for it.
   const expectAll = async (page: Page, labels: string[]) => {
     const text = await page.locator('.print-front, .print-more').allTextContents();
@@ -204,11 +204,24 @@ for (const cls of ['barbarian', 'fighter']) {
   const trackers = {
     barbarian: ['Rages', 'Relentless Rage uses', 'Persistent Rage', 'Intimidating Presence'],
     fighter: ['Second Wind', 'Action Surge', 'Indomitable'],
+    monk: ['Focus Points', 'Uncanny Metabolism', 'Wholeness of Body'],
+    rogue: ['Stroke of Luck'],
   }[cls]!;
-  const ofSubclass = ['Intimidating Presence'];
-  const improvements = { barbarian: [8, 12, 16], fighter: [6, 8, 12, 14, 16] }[cls]!.map(
-    (level) => `Ability Score Improvement (level ${level})`,
-  );
+  const ofSubclass = ['Intimidating Presence', 'Wholeness of Body'];
+  const improvements = { barbarian: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
+    cls
+  ]!.map((level) => `Ability Score Improvement (level ${level})`);
+  const ownChoice = { barbarian: 'Weapon Mastery', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise' }[cls]!;
+  const notTrained = cls === 'monk' || cls === 'rogue';
+  const worn = notTrained
+    ? 'Half Plate Armor (not trained) (Disadvantage on Stealth), Shield (not trained)'
+    : 'Half Plate Armor (Disadvantage on Stealth), Shield';
+  const ownEquipment = {
+    barbarian: 'Explorer’s Pack, 15 GP',
+    fighter: 'Dungeoneer’s Pack, 11 GP',
+    monk: 'Explorer’s Pack, 11 GP',
+    rogue: 'Burglar’s Pack, 8 GP',
+  }[cls]!;
 
   test(`a finished level 20 ${cls} has page 1 on one page, and loses nothing`, async ({ page }) => {
     await signTheRegister(page);
@@ -221,15 +234,17 @@ for (const cls of ['barbarian', 'fighter']) {
       await page.getByRole('dialog').getByRole('radio', { name: longest }).check();
       await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
     }
+    // Armour a class isn't trained in is only there when it was left on from another class.
+    if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
     await page.getByLabel('Armour worn').selectOption('half-plate');
     await page.getByRole('checkbox', { name: 'Shield' }).check();
+    if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption(cls);
     await expectPageOne(page, cls, PAST_PAGE_ONE);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     await expectAll(page, [
-      ...trackers, ...improvements, 'Weapon Mastery', 'Epic Boon', 'Boon of Truesight ability score',
-      'Half Plate Armor (Disadvantage on Stealth), Shield', 'Traveler’s Clothes, 14 GP',
-      cls === 'fighter' ? 'Dungeoneer’s Pack, 11 GP' : 'Explorer’s Pack, 15 GP',
+      ...trackers, ...improvements, ownChoice, 'Epic Boon', 'Boon of Truesight ability score',
+      worn, 'Traveler’s Clothes, 14 GP', ownEquipment,
     ]);
     await expect(page.locator('.print-features')).toContainText('Truesight. You have Truesight with a range of 60 feet.');
     // Hit Dice such as 20d12 stay on one line, inside their box.

@@ -1,5 +1,6 @@
 import type { Choice, ClassDef, Subclass } from '../../../rules/types';
-import { improvement } from '../shared/feats';
+import { epicBoon } from '../shared/epicBoons';
+import { improvement, laterImprovement } from '../shared/feats';
 import { languageChoice, rareLanguages } from '../shared/languages';
 import { skillOptions } from '../shared/skills';
 import { weaponOptions } from '../shared/weapons';
@@ -54,7 +55,7 @@ export const rogue: ClassDef = {
         'You gain Expertise in two of your skill proficiencies of your choice. Sleight of Hand and Stealth are recommended if you have proficiency in them.',
         'At Rogue level 6, you gain Expertise in two more of your skill proficiencies of your choice.',
       ].join('\n'),
-      choices: [{ id: 'expertise', label: 'Expertise', count: { 1: 2 }, kind: 'expertise', options: [] }],
+      choices: [{ id: 'expertise', label: 'Expertise', count: { 1: 2, 6: 4 }, kind: 'expertise', options: [] }],
     },
     {
       id: 'sneak-attack',
@@ -65,7 +66,12 @@ export const rogue: ClassDef = {
         'You don’t need Advantage on the attack roll if at least one of your allies is within 5 feet of the target, the ally doesn’t have the Incapacitated condition, and you don’t have Disadvantage on the attack roll.',
         'The extra damage increases as you gain Rogue levels, as shown in the Sneak Attack column of the Rogue Features table.',
       ].join('\n'),
-      column: { name: 'Extra damage', values: { 1: '1d6', 3: '2d6', 5: '3d6' } },
+      column: {
+        name: 'Extra damage',
+        values: {
+          1: '1d6', 3: '2d6', 5: '3d6', 7: '4d6', 9: '5d6', 11: '6d6', 13: '7d6', 15: '8d6', 17: '9d6', 19: '10d6',
+        },
+      },
     },
     {
       id: 'thieves-cant',
@@ -143,6 +149,63 @@ export const rogue: ClassDef = {
       level: 5,
       text: 'When an attacker that you can see hits you with an attack roll, you can take a Reaction to halve the attack’s damage against you (round down).',
     },
+    {
+      id: 'evasion',
+      name: 'Evasion',
+      level: 7,
+      text: 'You can nimbly dodge out of the way of certain dangers. When you’re subjected to an effect that allows you to make a Dexterity saving throw to take only half damage, you instead take no damage if you succeed on the saving throw and only half damage if you fail. You can’t use this feature if you have the Incapacitated condition.',
+    },
+    {
+      id: 'reliable-talent',
+      name: 'Reliable Talent',
+      level: 7,
+      text: 'Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.',
+    },
+    laterImprovement(8),
+    laterImprovement(10),
+    {
+      id: 'improved-cunning-strike',
+      name: 'Improved Cunning Strike',
+      level: 11,
+      text: 'You can use up to two Cunning Strike effects when you deal Sneak Attack damage, paying the die cost for each effect.',
+    },
+    laterImprovement(12),
+    {
+      id: 'devious-strikes',
+      name: 'Devious Strikes',
+      level: 14,
+      text: [
+        'You’ve practiced new ways to use your Sneak Attack deviously. The following effects are now among your Cunning Strike options.',
+        'Daze (Cost: 2d6). The target must succeed on a Constitution saving throw, or on its next turn, it can do only one of the following: move or take an action or a Bonus Action.',
+        'Knock Out (Cost: 6d6). The target must succeed on a Constitution saving throw, or it has the Unconscious condition for 1 minute or until it takes any damage. The Unconscious target repeats the save at the end of each of its turns, ending the effect on itself on a success.',
+        'Obscure (Cost: 3d6). The target must succeed on a Dexterity saving throw, or it has the Blinded condition until the end of its next turn.',
+      ].join('\n'),
+    },
+    {
+      id: 'slippery-mind',
+      name: 'Slippery Mind',
+      level: 15,
+      text: 'Your cunning mind is exceptionally difficult to control. You gain proficiency in Wisdom and Charisma saving throws.',
+      effects: [{ kind: 'training', training: { saves: ['wis', 'cha'] } }],
+    },
+    laterImprovement(16),
+    {
+      id: 'elusive',
+      name: 'Elusive',
+      level: 18,
+      text: 'You’re so evasive that attackers rarely gain the upper hand against you. No attack roll can have Advantage against you unless you have the Incapacitated condition.',
+    },
+    epicBoon('Rogue', 'Boon of the Night Spirit'),
+    {
+      id: 'stroke-of-luck',
+      name: 'Stroke of Luck',
+      level: 20,
+      text: [
+        'You have a marvelous knack for succeeding when you need to. If you fail a D20 Test, you can turn the roll into a 20.',
+        'Once you use this feature, you can’t use it again until you finish a Short or Long Rest.',
+      ].join('\n'),
+      tracker: { id: 'stroke-of-luck', name: 'Stroke of Luck', max: { 1: 1 }, shortRest: 'all', longRest: 'all' },
+    },
   ],
 };
 
@@ -173,6 +236,32 @@ export const thief: Subclass = {
         'Climber. You gain a Climb Speed equal to your Speed.',
         'Jumper. You can determine your jump distance using your Dexterity rather than your Strength.',
       ].join('\n'),
+    },
+    {
+      id: 'supreme-sneak',
+      name: 'Supreme Sneak',
+      level: 9,
+      text: [
+        'You gain the following Cunning Strike option.',
+        'Stealth Attack (Cost: 1d6). If you have the Hide action’s Invisible condition, this attack doesn’t end that condition on you if you end the turn behind Three-Quarters Cover or Total Cover.',
+      ].join('\n'),
+    },
+    {
+      id: 'use-magic-device',
+      name: 'Use Magic Device',
+      level: 13,
+      text: [
+        'You’ve learned how to maximize use of magic items, granting you the following benefits.',
+        'Attunement. You can attune to up to four magic items at once.',
+        'Charges. Whenever you use a magic item property that expends charges, roll 1d6. On a roll of 6, you use the property without expending the charges.',
+        'Scrolls. You can use any Spell Scroll, using Intelligence as your spellcasting ability for the spell. If the spell is a cantrip or a level 1 spell, you can cast it reliably. If the scroll contains a higher-level spell, you must first succeed on an Intelligence (Arcana) check (DC 10 plus the spell’s level). On a successful check, you cast the spell from the scroll. On a failed check, the scroll disintegrates.',
+      ].join('\n'),
+    },
+    {
+      id: 'thiefs-reflexes',
+      name: 'Thief’s Reflexes',
+      level: 17,
+      text: 'You are adept at laying ambushes and quickly escaping danger. You can take two turns during the first round of any combat. You take your first turn at your normal Initiative and your second turn at your Initiative minus 10.',
     },
   ],
 };
