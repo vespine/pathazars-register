@@ -2,7 +2,7 @@
 
 A smart, 5e compatible character sheet.
 
-Status: stage 1 and release 1 of stage 2 are built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md) and [stage 2 plan](docs/superpowers/plans/2026-12-26-stage-2-homebrew.md). Each later stage still needs its own plan, agreed before building starts.
+Status: stages 1 and 2 are built, from the approved [stage 1 plan](docs/superpowers/plans/2026-12-26-stage-1-thin-slice.md) and [stage 2 plan](docs/superpowers/plans/2026-12-26-stage-2-homebrew.md). Each later stage still needs its own plan, agreed before building starts.
 
 Items marked **[proposed]** were filled in while writing this up and have not been discussed with the owner. Raise any that look wrong.
 
@@ -177,7 +177,7 @@ A form saves as he types, like the sheet. A blank name shows as "Unnamed species
 
 ### The forms
 
-The species and background forms come first. The class and subclass forms follow (see section 10).
+There is one for each kind:
 
 - **Species:** name, description, creature type, size, speed and traits
 - **Background:** name, description, three ability scores, two skills, tool, feat and choices of starting equipment
@@ -330,12 +330,12 @@ The owner last played in the AD&D days, so use current terms and explain them br
 
 Each stage should be usable, and tried on the actual tablet.
 
-1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, simple export and import, printing (or saving as PDF), install and offline use.
-2. **Homebrew,** in two releases, because it proves the shared data format before all the content is entered:
+1. **Thin slice:** one species, one background and one class, with the live sheet, "still to choose", saving, simple export and import, printing (or saving as PDF), install and offline use. Done.
+2. **Homebrew,** in two releases, because it proves the shared data format before all the content is entered. Done:
    - **Release 1:** species and background forms.
    - **Before release 2:** the Monk and Rogue at levels 1-5, the Dragonborn and Elf, and the Criminal.
    - **Release 2:** Fighter, levels up to 20 (for the Barbarian, Fighter, Monk and Rogue), and class and subclass forms.
-3. **The rest of the 5.5e SRD content:** the other classes, spells, species and backgrounds.
+3. **The rest of the 5.5e SRD content:** spells first, as the eight remaining classes all need them. Then those classes, and the other species and backgrounds.
 4. **Overrides and other General feats.**
 5. **2014 rules:** SRD 5.1 content and the edition selector.
 

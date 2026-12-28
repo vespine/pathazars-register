@@ -1,5 +1,7 @@
 # Stage 2: Make Your Own - Implementation Plan
 
+> **Finished.** Every task is built, though the steps below are not ticked. It is kept as a record: some files have moved since, such as `src/content/srd52/barbarian.ts`, which is now `src/content/srd52/classes/barbarian.ts`. `DESIGN.md` says what comes next.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** He can invent species, backgrounds, classes and subclasses in the app, and they behave exactly like the built-in ones, are saved in their own right, and travel in backups.
