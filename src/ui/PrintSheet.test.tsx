@@ -192,6 +192,20 @@ test('a half-made choice prints what is chosen and a blank for the rest', () => 
   expect(blanks(unmade('Barbarian skills'))).toBe(1);
 });
 
+test('a choice with more left than it has lines to write on says how many', () => {
+  const mastery = (level: number) => {
+    const { container, blanks } = print({ classId: 'fighter', level, choices: { 'fighter:weapon-mastery': ['maul'] } });
+    // On whichever page has room for it.
+    const row = [...container.querySelectorAll<HTMLElement>('.print-unmade')].find((r) => r.textContent!.startsWith('Weapon'))!;
+    const result = [row.textContent, blanks(row)];
+    cleanup();
+    return result;
+  };
+  expect(mastery(20)).toEqual(['Weapon Mastery (5 more): Maul (Mastery: Topple)', 4]);
+  // With a line for each, they speak for themselves.
+  expect(mastery(10)).toEqual(['Weapon Mastery: Maul (Mastery: Topple)', 4]);
+});
+
 test('proficient skills are marked without colour', () => {
   const { part } = print(THORA);
   expect(part('Athletics').textContent).toContain('●');

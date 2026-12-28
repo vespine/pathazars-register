@@ -18,6 +18,12 @@ const shorten = (name: string) => (name.length > 60 ? `${name.slice(0, 59)}…` 
 /** The most lines to write on for one choice. */
 const MOST_BLANKS = 4;
 
+/** A choice still to be made, with what is picked so far, and how many are left if that is more than the lines. */
+function unmadeText(a: ActiveChoice): string {
+  const left = a.count - a.chosen.length;
+  return `${a.choice.label}${left > MOST_BLANKS ? ` (${left} more)` : ''}: ${pickedText(a)}`;
+}
+
 /** A part of page 1, with how high each of its items is in millimetres. */
 interface Plan {
   title: string;
@@ -100,12 +106,10 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
       title: 'Still to choose',
       items: unmade.map((a) => ({
         // The lines to write on share what the text leaves.
-        height: textHeight(`${a.choice.label}: ${pickedText(a)} ${'x'.repeat(12)}`) + 1,
+        height: textHeight(`${unmadeText(a)} ${'x'.repeat(12)}`) + 1,
         node: (
           <p class="print-unmade" key={a.key}>
-            <span>
-              {a.choice.label}: {pickedText(a)}
-            </span>
+            <span>{unmadeText(a)}</span>
             {Array.from({ length: Math.min(a.count - a.chosen.length, MOST_BLANKS) }, (_, i) => (
               <Blank key={i} />
             ))}

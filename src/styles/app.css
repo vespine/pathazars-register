@@ -982,3 +982,30 @@ fieldset.field {
     display: grid;
   }
 }
+
+/* The widest numbers in the ability table fit a small phone. */
+@media (max-width: 399px) {
+  .abilities table {
+    font-size: 0.875rem;
+  }
+
+  .abilities thead th {
+    font-size: 0.8rem;
+  }
+
+  .abilities .big {
+    font-size: 1.15rem;
+  }
+
+  .abilities input.number {
+    width: 52px;
+  }
+
+  .abilities :is(th, td) {
+    padding-inline: 2px;
+  }
+
+  .abilities th:first-child {
+    padding-left: 0;
+  }
+}

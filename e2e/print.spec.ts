@@ -72,9 +72,10 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
   await page.setViewportSize(PRINTED_AREA);
 
   const check = async (what: string) => {
-    for (const level of ['1', '2', '3', '4', '5']) {
+    for (const level of ['1', '2', '3', '4', '5', '20']) {
       await page.getByLabel('Level').selectOption(level);
-      await expectPageOne(page, `${what}, level ${level}`);
+      // Up to level 5 everything fits on page 1.
+      await expectPageOne(page, `${what}, level ${level}`, level === '20' ? PAST_PAGE_ONE : undefined);
     }
   };
 
@@ -193,6 +194,83 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
+
+for (const cls of ['barbarian', 'fighter']) {
+  // Every choice and counter is somewhere on paper, whichever page has room for it.
+  const expectAll = async (page: Page, labels: string[]) => {
+    const text = await page.locator('.print-front, .print-more').allTextContents();
+    for (const label of labels) expect(text.join('\n'), label).toContain(label);
+  };
+  const trackers = {
+    barbarian: ['Rages', 'Relentless Rage uses', 'Persistent Rage', 'Intimidating Presence'],
+    fighter: ['Second Wind', 'Action Surge', 'Indomitable'],
+  }[cls]!;
+  const ofSubclass = ['Intimidating Presence'];
+  const improvements = { barbarian: [8, 12, 16], fighter: [6, 8, 12, 14, 16] }[cls]!.map(
+    (level) => `Ability Score Improvement (level ${level})`,
+  );
+
+  test(`a finished level 20 ${cls} has page 1 on one page, and loses nothing`, async ({ page }) => {
+    await signTheRegister(page);
+    await page.setViewportSize(PRINTED_AREA);
+    await finishCharacter(page, '20', { cls });
+    // The longest there is to fit: the equipment spelled out, and the most to say about what is worn.
+    for (const item of [cls, 'Soldier']) {
+      await page.getByRole('button', { name: new RegExp(`${item} starting equipment`, 'i') }).click();
+      const longest = item === 'fighter' ? /^B / : /^A /;
+      await page.getByRole('dialog').getByRole('radio', { name: longest }).check();
+      await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+    }
+    await page.getByLabel('Armour worn').selectOption('half-plate');
+    await page.getByRole('checkbox', { name: 'Shield' }).check();
+    await expectPageOne(page, cls, PAST_PAGE_ONE);
+    await page.emulateMedia({ media: 'print' });
+    await expectSpareRoom(page);
+    await expectAll(page, [
+      ...trackers, ...improvements, 'Weapon Mastery', 'Epic Boon', 'Boon of Truesight ability score',
+      'Half Plate Armor (Disadvantage on Stealth), Shield', 'Traveler’s Clothes, 14 GP',
+      cls === 'fighter' ? 'Dungeoneer’s Pack, 11 GP' : 'Explorer’s Pack, 15 GP',
+    ]);
+    await expect(page.locator('.print-features')).toContainText('Truesight. You have Truesight with a range of 60 feet.');
+    // Hit Dice such as 20d12 stay on one line, inside their box.
+    const dice = page.locator('.print-box').filter({ hasText: 'Hit Dice' }).locator('.print-big');
+    const [lines, spill] = await dice.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = el.parentElement!.getBoundingClientRect();
+      return [range.getClientRects().length, range.getBoundingClientRect().right - box.right];
+    });
+    expect(lines).toBe(1);
+    expect(spill).toBeLessThan(0);
+
+    // The numbers are at their widest here, so see that they fit the narrowest screen.
+    await page.emulateMedia({ media: null });
+    await page.setViewportSize({ width: 360, height: 780 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    const table = page.locator('.abilities table');
+    const [needed, room] = await table.evaluate((el) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(el.parentElement!);
+      return [el.getBoundingClientRect().width, el.parentElement!.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)];
+    });
+    expect(needed).toBeLessThanOrEqual(room);
+  });
+
+  test(`a level 20 ${cls} with every choice still to make has page 1 on one page, and loses nothing`, async ({ page }) => {
+    await signTheRegister(page);
+    await page.setViewportSize(PRINTED_AREA);
+    await page.getByLabel('Level').selectOption('20');
+    await page.getByLabel('Species').selectOption('dwarf');
+    await page.getByLabel('Class', { exact: true }).selectOption(cls);
+    await page.getByLabel('Background').selectOption('soldier');
+    const holes = await page.getByRole('region', { name: /Holes in the record/ }).getByRole('button').allTextContents();
+    const choices = holes.filter((hole) => !/^(Name|Ability scores)/.test(hole)).map((hole) => hole.replace(/: choose \d+$/, ''));
+    expect(choices.length).toBeGreaterThan(10);
+    await expectPageOne(page, cls, PAST_PAGE_ONE);
+    await page.emulateMedia({ media: 'print' });
+    await expectSpareRoom(page);
+    await expectAll(page, [...choices, ...trackers.filter((name) => !ofSubclass.includes(name))]);
+  });
+}
 
 test('page 1 has room for the longest name', async ({ page }) => {
   await signTheRegister(page);
