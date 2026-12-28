@@ -234,6 +234,13 @@ test('worn armour and a shield are listed', () => {
   );
 });
 
+test('armour too heavy for his Strength says so on paper', () => {
+  const weak = { ...THORA, classId: 'fighter', baseScores: { ...THORA.baseScores!, str: 8 }, armorId: 'plate' };
+  expect(print(weak).part('Armour worn').textContent).toBe(
+    'Armour worn Plate Armor (Disadvantage on Stealth) (needs Strength 15: speed −10 ft)',
+  );
+});
+
 test('content this version does not know says so', () => {
   const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {

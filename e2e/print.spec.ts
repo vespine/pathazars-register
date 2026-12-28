@@ -19,12 +19,12 @@ async function pdf(page: Page) {
 
 /**
  * Page 1 is one page, with the notes and attribution on it. Needs a viewport the size of the printed area.
- * `after` is what is printed on the pages that follow it.
+ * `after` is what is printed on the pages that follow it, and `most` how many pages there may be in all.
  */
-async function expectPageOne(page: Page, label: string, after = '.print-features') {
+async function expectPageOne(page: Page, label: string, after = '.print-features', most = 4) {
   const { pages } = await pdf(page);
   expect(pages, label).toBeGreaterThanOrEqual(1);
-  expect(pages, label).toBeLessThanOrEqual(4);
+  expect(pages, label).toBeLessThanOrEqual(most);
 
   // Without what follows it, there must be one page.
   const hidden = await page.addStyleTag({ content: `${after} { display: none !important }` });
@@ -75,7 +75,8 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
     for (const level of ['1', '2', '3', '4', '5', '20']) {
       await page.getByLabel('Level').selectOption(level);
       // Up to level 5 everything fits on page 1.
-      await expectPageOne(page, `${what}, level ${level}`, level === '20' ? PAST_PAGE_ONE : undefined);
+      if (level === '20') await expectPageOne(page, `${what}, level 20`, PAST_PAGE_ONE, MOST_AT_20);
+      else await expectPageOne(page, `${what}, level ${level}`);
     }
   };
 
@@ -89,6 +90,8 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
 
 /** With more ticks and choices than page 1 holds, the last of them follow it, before the features. */
 const PAST_PAGE_ONE = '.print-more, .print-features';
+/** All the features take 4 pages, or 5 with a wide font. */
+const MOST_AT_20 = 5;
 
 test('a finished Dragonborn Criminal shows the damage type, with page 1 on one page', async ({ page }) => {
   await signTheRegister(page);
@@ -214,7 +217,7 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
   const ownChoice = { barbarian: 'Weapon Mastery', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise' }[cls]!;
   const notTrained = cls === 'monk' || cls === 'rogue';
   const worn = notTrained
-    ? 'Half Plate Armor (not trained) (Disadvantage on Stealth), Shield (not trained)'
+    ? 'Plate Armor (not trained) (Disadvantage on Stealth) (needs Strength 15: speed −10 ft), Shield (not trained)'
     : 'Half Plate Armor (Disadvantage on Stealth), Shield';
   const ownEquipment = {
     barbarian: 'Explorer’s Pack, 15 GP',
@@ -235,11 +238,14 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
       await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
     }
     // Armour a class isn't trained in is only there when it was left on from another class.
-    if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption('barbarian');
-    await page.getByLabel('Armour worn').selectOption('half-plate');
+    if (notTrained) {
+      await page.getByLabel('Strength score').fill('1');
+      await page.getByLabel('Class', { exact: true }).selectOption('fighter');
+    }
+    await page.getByLabel('Armour worn').selectOption(notTrained ? 'plate' : 'half-plate');
     await page.getByRole('checkbox', { name: 'Shield' }).check();
     if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption(cls);
-    await expectPageOne(page, cls, PAST_PAGE_ONE);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     await expectAll(page, [
@@ -280,7 +286,7 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
     const holes = await page.getByRole('region', { name: /Holes in the record/ }).getByRole('button').allTextContents();
     const choices = holes.filter((hole) => !/^(Name|Ability scores)/.test(hole)).map((hole) => hole.replace(/: choose \d+$/, ''));
     expect(choices.length).toBeGreaterThan(10);
-    await expectPageOne(page, cls, PAST_PAGE_ONE);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     await expectAll(page, [...choices, ...trackers.filter((name) => !ofSubclass.includes(name))]);

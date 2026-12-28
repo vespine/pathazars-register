@@ -3,7 +3,7 @@
 
 import { isScore, type Character } from '../character/model';
 import { amount, holds, maxAmount, type Standing } from './amounts';
-import { activeFeatures, pickedOptions, resolve, type ActiveChoice } from './choices';
+import { activeFeatures, pickedOptions, resolve, type ActiveChoice, type Topped } from './choices';
 import {
   stepAt,
   type Ability,
@@ -55,6 +55,8 @@ export interface Sheet {
   size: string | null;
   /** From worn armour. */
   stealthDisadvantage: boolean;
+  /** The Strength that worn armour needs, when he has less, and the speed it costs him in feet. */
+  tooHeavy: { strength: number; speedLost: number } | null;
   proficiencies: { weapons: string[]; armor: string[]; tools: string[]; languages: string[] };
   /** What can be worn with training. Until a class is chosen, nothing rules anything out. */
   trained: { armor: Armor['category'][]; shields: boolean };
@@ -90,23 +92,44 @@ const picksOfKind = (choices: ActiveChoice[], kind: ActiveChoice['choice']['kind
     .filter((a) => a.choice.kind === kind)
     .flatMap((a) => a.chosen.flatMap((id) => a.choice.options.filter((o) => o.id === id)));
 
-/** Base scores plus every raise, lowest cap first so that no raise with a higher cap is wasted. */
-function scoresOf(c: Character, choices: ActiveChoice[], effects: Effect[]): Mods {
+interface Raise {
+  ability: string;
+  value: number;
+  max: number;
+  /** The choice it was picked in. */
+  key?: string;
+}
+
+const highest = ({ choice }: ActiveChoice): number => choice.max ?? MAX_SCORE;
+
+/** Every raise, lowest cap first so that no raise with a higher cap is wasted. */
+function raisesOf(choices: ActiveChoice[], effects: Effect[]): Raise[] {
   const boosts = choices
     .filter((a) => a.choice.kind === 'abilityBoost')
-    .flatMap((a) => a.chosen.map((id) => ({ ability: id, value: 1, max: a.choice.max ?? MAX_SCORE })));
-  const raises = [...boosts, ...effects.filter((e) => e.kind === 'ability')].sort((a, b) => a.max - b.max);
-  const scores = {} as Mods;
-  for (const ability of ABILITIES) {
-    const base = c.baseScores[ability];
-    scores[ability] = isScore(base)
-      ? raises
-          .filter((r) => r.ability === ability)
-          // A score already above the cap stays where it is.
-          .reduce((score, r) => Math.max(score, Math.min(score + r.value, r.max)), base)
-      : null;
-  }
-  return scores;
+    .flatMap((a) => a.chosen.map((id) => ({ ability: id, value: 1, max: highest(a), key: a.key })));
+  return [...boosts, ...effects.filter((e) => e.kind === 'ability')].sort((a, b) => a.max - b.max);
+}
+
+function raised(base: number | null, ability: Ability, raises: Raise[]): number | null {
+  if (!isScore(base)) return null;
+  return raises
+    .filter((r) => r.ability === ability)
+    // A score already above the cap stays where it is.
+    .reduce((score, r) => Math.max(score, Math.min(score + r.value, r.max)), base);
+}
+
+/** The abilities that this choice offers and can't raise any further. */
+function toppedOf(c: Character, active: ActiveChoice, raises: Raise[]): Topped[] {
+  const max = highest(active);
+  // What goes higher is added after these, so it takes nothing from them.
+  const upToHere = raises.filter((r) => r.max <= max);
+  return ABILITIES.filter((ability) => active.choice.options.some((o) => o.id === ability)).flatMap((ability) => {
+    const score = raised(c.baseScores[ability], ability, upToHere);
+    if (score === null || score < max) return [];
+    const own = upToHere.findIndex((r) => r.key === active.key && r.ability === ability);
+    const without = upToHere.filter((_, i) => i !== own);
+    return [{ ability, score, wasted: own >= 0 && raised(c.baseScores[ability], ability, without) === score }];
+  });
 }
 
 function hitPoints(level: number, hitDie: number, fixedHp: number, con: number): number {
@@ -131,13 +154,6 @@ function baseAc(mods: Mods, dex: number, worn: Armor | undefined, shield: number
   return best;
 }
 
-/** What worn armour takes from the speed: some asks for a Strength score. null until there is a score. */
-function speedLost(worn: Armor | undefined, strength: number | null): number | null {
-  if (worn?.strength === undefined) return 0;
-  if (strength === null) return null;
-  return strength < worn.strength ? SPEED_LOST : 0;
-}
-
 function trackerMax({ max }: Tracker, standing: Standing): number | null {
   const following = maxAmount(max);
   const most = following && amount(following, standing);
@@ -149,13 +165,20 @@ const trackerUsed = ({ mode }: Tracker, stored: number, max: number | null) =>
   mode === 'counter' || max === null ? Math.max(stored, 0) : clamp(stored, max);
 
 export function derive(c: Character, lib: Library): Sheet {
-  const { species, cls, background, sources, choices, skills: proficientSkills, effects } = resolve(c, lib);
+  const { species, cls, background, sources, skills: proficientSkills, effects, ...resolved } = resolve(c, lib);
   const proficiencyBonus = 2 + Math.floor((c.level - 1) / 4);
 
   const worn = lib.armor.find((a) => a.id === c.armorId);
   const training = effects.flatMap((e) => (e.kind === 'training' ? [e.training] : []));
 
-  const scores = scoresOf(c, choices, effects);
+  const raises = raisesOf(resolved.choices, effects);
+  const scores = {} as Mods;
+  for (const ability of ABILITIES) scores[ability] = raised(c.baseScores[ability], ability, raises);
+  const choices = resolved.choices.map((a) => {
+    const topped = a.choice.kind === 'abilityBoost' ? toppedOf(c, a, raises) : [];
+    return topped.length > 0 ? { ...a, topped } : a;
+  });
+
   const saves = new Set([...(cls?.saves ?? []), ...training.flatMap((t) => t.saves ?? [])]);
   const mods = {} as Mods;
   const abilities = {} as Sheet['abilities'];
@@ -233,8 +256,13 @@ export function derive(c: Character, lib: Library): Sheet {
   const shieldAc = c.shield && trained.shields ? SHIELD_AC : 0;
   const ac = dex === null ? null : baseAc(mods, dex, worn, shieldAc, effects) + bonus('ac');
 
-  const lost = speedLost(worn, scores.str);
-  const speed = species && lost !== null ? Math.max(0, species.speed + bonus('speed') - lost) : null;
+  // Some armour asks for a Strength score, so without one there is no telling what the speed is.
+  const strength = worn?.strength;
+  const strengthUnknown = strength !== undefined && scores.str === null;
+  const tooHeavy =
+    strength !== undefined && scores.str !== null && scores.str < strength ? { strength, speedLost: SPEED_LOST } : null;
+  const speed =
+    species && !strengthUnknown ? Math.max(0, species.speed + bonus('speed') - (tooHeavy?.speedLost ?? 0)) : null;
 
   const proficiencies = {
     weapons: unique([...(cls?.weapons ?? []), ...training.flatMap((t) => t.weapons ?? [])]),
@@ -275,6 +303,7 @@ export function derive(c: Character, lib: Library): Sheet {
     speed,
     size: species?.size ?? null,
     stealthDisadvantage: worn?.stealthDisadvantage ?? false,
+    tooHeavy,
     proficiencies,
     trained,
     equipment: picksOfKind(choices, 'equipment').map((o) => o.text ?? o.name),

@@ -5,7 +5,7 @@ import type { ActiveChoice, Sheet } from '../rules/derive';
 import type { Tracker } from '../rules/types';
 import { Expert } from './AbilityPanel';
 import { FeatureText, PickTexts } from './FeatureText';
-import { ABILITY_NAMES, columnText, contentName, hasBoxes, pickedText, restNotes, signed, STEALTH_NOTE, trainingText } from './format';
+import { ABILITY_NAMES, armorCosts, columnText, contentName, hasBoxes, pickedText, restNotes, signed, trainingText } from './format';
 import { useLibrary } from './LibraryContext';
 import { fitOnPageOne, LONG_NAME, lostToNames, lostToWorn, textHeight, trackerHeight } from './pageOne';
 
@@ -52,7 +52,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const notTrained = ' (not trained)';
   const armorNotes =
     (category && !sheet.trained.armor.includes(category) ? notTrained : '') +
-    (sheet.stealthDisadvantage ? ` (${STEALTH_NOTE})` : '');
+    armorCosts(sheet).map((cost) => ` (${cost})`).join('');
   const shield = c.shield && `Shield${sheet.trained.shields ? '' : notTrained}`;
   const worn = [armor && armor + armorNotes, shield].filter(Boolean).join(', ');
 

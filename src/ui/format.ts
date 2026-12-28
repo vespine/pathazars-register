@@ -30,7 +30,11 @@ export const homebrewName = ({ kind, item }: Homebrew): string => itemName(kind,
 export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
   new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export const STEALTH_NOTE = 'Disadvantage on Stealth';
+/** What the armour worn costs him. */
+export const armorCosts = ({ stealthDisadvantage, tooHeavy }: Sheet): string[] => [
+  ...(stealthDisadvantage ? ['Disadvantage on Stealth'] : []),
+  ...(tooHeavy ? [`needs Strength ${tooHeavy.strength}: speed ${signed(-tooHeavy.speedLost)} ft`] : []),
+];
 
 /**
  * A training list in words. An empty one is "None" when nothing can still fill it, and otherwise '', to be
