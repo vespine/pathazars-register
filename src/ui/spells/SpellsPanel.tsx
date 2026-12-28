@@ -34,11 +34,6 @@ export function SpellsPanel(p: {
   if (!hasSpells(p.sheet)) return null;
 
   const numbers = numbersFor(castings, spells);
-  /** Whether a spell needs its own numbers beside it, or a word on which of two it is. */
-  const standsOut = (s: SheetSpell) =>
-    numbers.length !== 1 ||
-    s.ability !== numbers[0]!.ability ||
-    spells.some((other) => other !== s && other.spell.id === s.spell.id);
   const slotLevels = castings.flatMap((c) => c.slots.map((s) => s.level));
   const levels = [...new Set([...slotLevels, ...spells.map((s) => s.spell.level)])].sort((a, b) => a - b);
   /** The lowest slot that casts spells of this level, when it has none of its own. */
@@ -113,7 +108,7 @@ export function SpellsPanel(p: {
               .map((s) => (
                 <li key={s.key}>
                   <SpellRow spell={s.spell} always={s.always} onRead={() => setReading({ spell: s.spell, from: s })} />
-                  {standsOut(s) && <p class="note">{originText(s)}</p>}
+                  {standsOut(s, numbers, spells) && <p class="note">{originText(s)}</p>}
                   <FreeCastings spell={s} onUse={p.onUse} />
                 </li>
               ))}
@@ -142,6 +137,12 @@ export function SpellsPanel(p: {
     </section>
   );
 }
+
+/** Whether a spell needs its own numbers beside it, or a word on which of two it is. `numbers` are those shown for all. */
+export const standsOut = (s: SheetSpell, numbers: Numbers[], spells: SheetSpell[]): boolean =>
+  numbers.length !== 1 ||
+  s.ability !== numbers[0]!.ability ||
+  spells.some((other) => other !== s && other.spell.id === s.spell.id);
 
 /** The numbers at the top. Without a class that casts, they are those of his spells if all have the same. */
 export function numbersFor(castings: SheetCasting[], spells: SheetSpell[]): Numbers[] {

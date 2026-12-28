@@ -31,6 +31,7 @@ Files made from purchased books are for private use. Never put them in this repo
 - [ ] In **Homebrew**, make a class: give it a name, tap **Subclass choice** and add a feature at level 1. Then make a subclass that belongs to it.
 - [ ] Copy the Rogue (under Classes, **Copy one to change**), rename it and change one feature.
 - [ ] Sign a new character, pick the copied class and set the level to 20. Fill in what is missing. Every feature should be there, with your change.
+- [ ] In aeroplane mode, sign a Bard and pick the spells, searching for one with the on-screen keyboard. The keyboard shouldn't hide the spells it finds. Read a spell, tick a spell slot and take a Long Rest: the slot should be free again.
 - [ ] Tap **Print or save as PDF** from the installed app and save a PDF, once for each character. The new species should be in the first, and nothing should be cut off in the second. If the print screen doesn't open, report it.
 - [ ] On the roll, tap **Post a copy of everything (backup)** and check that the file is in Downloads.
 - [ ] Delete the characters and the homebrew, then tap **Load a copy (restore)** and pick that file. All of it should be back.

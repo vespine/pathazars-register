@@ -6,7 +6,7 @@ import type { Spell } from '../../rules/types';
 import { OnlyNumbers } from '../boxes';
 import { backAfter, hasBoxes, signed, stillToChoose } from '../format';
 import { Blank, Stat, TickBoxes, Unmade, WriteCount } from '../printParts';
-import { numbersFor } from './SpellsPanel';
+import { numbersFor, standsOut } from './SpellsPanel';
 import { SpellText } from './SpellText';
 import { abilityName, originText } from './words';
 
@@ -24,11 +24,6 @@ export function PrintSpells({ sheet, describe, ownSheet }: {
   if (castings.length + spells.length + book.length + unmade.length === 0) return null;
 
   const numbers = numbersFor(castings, spells);
-  /** Whether a spell needs its own numbers beside it, or a word on which of two it is. */
-  const standsOut = (s: SheetSpell) =>
-    numbers.length !== 1 ||
-    s.ability !== numbers[0]!.ability ||
-    spells.some((other) => other !== s && other.spell.id === s.spell.id);
 
   const marks = marksOf(choices);
 
@@ -56,7 +51,7 @@ export function PrintSpells({ sheet, describe, ownSheet }: {
           {spells.map((s, i) => (
             <SpellRow key={s.key} spell={s.spell} above={spells[i - 1]?.spell} always={s.always}>
               {marks.has(s.spell.id) && <small>{[...marks.get(s.spell.id)!].join(', ')}</small>}
-              {standsOut(s) && <small>{originText(s)}</small>}
+              {standsOut(s, numbers, spells) && <small>{originText(s)}</small>}
               <Free spell={s} />
             </SpellRow>
           ))}
