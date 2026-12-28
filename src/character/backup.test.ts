@@ -309,6 +309,26 @@ describe('findClashes', () => {
   });
 });
 
+describe('picks taken back', () => {
+  const picks = ['alarm', 'taken-back:sleep', 'shield'];
+  const c = { ...named('Bram', 'bram'), choices: { 'lamp:prepared': picks } };
+
+  it('go through a backup and a merge as they are', () => {
+    const read = readBackup(makeBackup(only(c), NOW, 'all').text);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.characters).toEqual([c]);
+    for (const onClash of ['addMissing', 'replace', 'keepBoth'] as const) {
+      expect(mergeImport(only(), read, onClash, []).characters).toEqual([c]);
+    }
+  });
+
+  it('make a character differ from the one here', () => {
+    const without = { ...c, choices: { 'lamp:prepared': ['alarm', 'shield'] } };
+    expect(findClashes(only(without), only(c)).characters).toHaveLength(1);
+    expect(findClashes(only(c), only(c)).characters).toEqual([]);
+  });
+});
+
 describe('mergeImport with homebrew', () => {
   const player: Character = {
     ...named('Bram', 'bram'),
@@ -367,6 +387,18 @@ describe('mergeImport with homebrew', () => {
         trackersUsed: { [`${coll!.id}:coins`]: 3, 'barbarian:rage': 1 },
       },
     ]);
+  });
+
+  it('moves the ids of picks taken back too, and leaves other marks alone', () => {
+    const picks = ['taken-back:hb-collector', 'hb-collector', 'taken-back:thief', 'taken-back:hb-gone'];
+    const c = { ...player, choices: { 'hb-toll:path': picks } };
+    const here = brew(tollKeeper(), collector());
+    const merged = mergeImport(here, { characters: [c], homebrew: [tollKeeper({ hitDie: 10 }), collector()] }, 'keepBoth', []);
+    const [toll, coll] = [itemNamed(merged, 'Toll Keeper (2)').id, itemNamed(merged, 'Collector (2)').id];
+    expect(coll).not.toBe('hb-collector');
+    expect(merged.characters[0]!.choices).toEqual({
+      [`${toll}:path`]: [`taken-back:${coll}`, coll, 'taken-back:thief', 'taken-back:hb-gone'],
+    });
   });
 
   it('numbers the name of the one it moves, past any number that is taken', () => {

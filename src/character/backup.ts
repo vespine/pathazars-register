@@ -2,7 +2,7 @@
 // parseHomebrew.
 
 import { newHomebrewId, parseHomebrew, renamed, withSuffix, type Homebrew } from '../homebrew/model';
-import { isDate, isObject, parseCharacter, record, type Character } from './model';
+import { idOf, isDate, isObject, isTakenBack, parseCharacter, record, TAKEN_BACK, type Character } from './model';
 
 export interface Contents {
   characters: Character[];
@@ -182,6 +182,9 @@ function keyAt(key: string, moved: Moved): string {
   return end < 0 ? key : at(key.slice(0, end), moved) + key.slice(end);
 }
 
+/** A stored pick, or the mark of one taken back, with its id moved. */
+const pickAt = (entry: string, moved: Moved): string => (isTakenBack(entry) ? TAKEN_BACK : '') + at(idOf(entry), moved);
+
 /** The character, using the homebrew under its new ids. */
 function repoint(c: Character, moved: Moved): Character {
   const idAt = (id: string | null) => id && at(id, moved);
@@ -191,7 +194,7 @@ function repoint(c: Character, moved: Moved): Character {
     classId: idAt(c.classId),
     backgroundId: idAt(c.backgroundId),
     choices: record(
-      Object.entries(c.choices).map(([key, picks]) => [keyAt(key, moved), picks.map((p) => at(p, moved))]),
+      Object.entries(c.choices).map(([key, picks]) => [keyAt(key, moved), picks.map((p) => pickAt(p, moved))]),
     ),
     trackersUsed: record(Object.entries(c.trackersUsed).map(([key, used]) => [keyAt(key, moved), used])),
   };

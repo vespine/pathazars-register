@@ -197,12 +197,12 @@ describe('parseCharacter', () => {
       ...newCharacter(),
       classId: 'homebrew-bard',
       armorId: 'mithril',
-      choices: { 'homebrew-bard:songs': ['dirge'] },
+      choices: { 'homebrew-bard:songs': ['dirge', 'taken-back:waltz'] },
       trackersUsed: { 'homebrew-bard:verse': 1 },
     });
     expect(c.classId).toBe('homebrew-bard');
     expect(c.armorId).toBe('mithril');
-    expect(c.choices).toEqual({ 'homebrew-bard:songs': ['dirge'] });
+    expect(c.choices).toEqual({ 'homebrew-bard:songs': ['dirge', 'taken-back:waltz'] });
     expect(c.trackersUsed).toEqual({ 'homebrew-bard:verse': 1 });
   });
 

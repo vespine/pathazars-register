@@ -1,11 +1,11 @@
 // What a character needs, and who uses an item.
 
-import type { Character } from '../character/model';
+import { isTakenBack, type Character } from '../character/model';
 import { isHomebrewId, type Homebrew } from './model';
 
-/** What it has picked in each choice of its class, one of which is the subclass. */
+/** What it has picked in each choice of its class, one of which is the subclass. Not what he took back. */
 const classPicks = (c: Character): string[][] =>
-  Object.entries(c.choices).flatMap(([key, picks]) => (key.startsWith(`${c.classId}:`) ? [picks] : []));
+  Object.entries(c.choices).flatMap(([key, picks]) => (key.startsWith(`${c.classId}:`) ? [picks.filter((p) => !isTakenBack(p))] : []));
 
 /** Its species, class and background, with everything picked in the class. */
 const usedBy = (c: Character): (string | null)[] => [

@@ -1,6 +1,6 @@
 // Which choices are active, and which of the stored picks count.
 
-import type { Character } from '../character/model';
+import { idOf, isTakenBack, TAKEN_BACK, type Character } from '../character/model';
 import {
   abilityFor,
   allowedSpells,
@@ -145,15 +145,6 @@ function without(ids: string[], gone: string[]): string[] {
     return i < 0;
   });
 }
-
-/**
- * Goes before the id of a pick he took back while others didn't count. It fills the place that the pick
- * would, at any level, so that none of the others steps into it. No option has such an id, so a version of
- * the app that doesn't know them passes over them.
- */
-const TAKEN_BACK = 'taken-back:';
-const isTakenBack = (entry: string): boolean => entry.startsWith(TAKEN_BACK);
-const idOf = (entry: string): string => (isTakenBack(entry) ? entry.slice(TAKEN_BACK.length) : entry);
 
 /** The first `count` usable picks. Storage is left as it is, so nothing is lost. */
 function countedPicks(c: Character, open: Slot, taken: string[] = []): { chosen: string[]; held: number[] } {
