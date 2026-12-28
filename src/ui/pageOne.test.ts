@@ -23,6 +23,14 @@ test('text takes more lines when it is longer, even without spaces', () => {
   expect(linesOf('W'.repeat(200))).toBeGreaterThan(5);
 });
 
+test('items can get room in turns, so that some wait for others of a later section', () => {
+  const turns = [{ section: 0, upTo: 1 }, { section: 1, upTo: 1 }, { section: 0, upTo: 2 }, { section: 1, upTo: 1 }];
+  expect(fitOnPageOne([[10, 60], [40]], 0, 0, turns)).toEqual([1, 1]);
+  expect(fitOnPageOne([[10, 60], [40]], 0)).toEqual([2, 0]);
+  // With room for all, the turns change nothing.
+  expect(fitOnPageOne([[10, 20], [30]], 0, 0, turns)).toEqual([2, 1]);
+});
+
 test('a heading printed over a section with no items takes room too', () => {
   expect(fitOnPageOne([[54, 54], []], 0)).toEqual([2, 0]);
   expect(fitOnPageOne([[54, 54], []], 0, 1)).toEqual([1, 0]);

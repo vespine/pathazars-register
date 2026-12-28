@@ -45,10 +45,16 @@ describe('holds', () => {
     [undefined, [true, true, true, true]],
     ['armored', [false, true, true, true]],
     ['unarmored', [true, false, false, false]],
+    ['unarmoredNoShield', [true, false, false, false]],
     ['notHeavy', [true, true, true, false]],
   ] as const)('%s, unarmoured and in light, medium and heavy armour', (when, expected) => {
     const worn = [undefined, armor('light'), armor('medium'), armor('heavy')];
-    expect(worn.map((a) => holds(when, a))).toEqual(expected);
+    expect(worn.map((a) => holds(when, a, false))).toEqual(expected);
+  });
+
+  it('counts a Shield only against what rules one out', () => {
+    expect(holds('unarmoredNoShield', undefined, true)).toBe(false);
+    expect(holds('unarmored', undefined, true)).toBe(true);
   });
 });
 

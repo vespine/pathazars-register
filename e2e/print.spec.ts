@@ -248,6 +248,7 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
     await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
+    if (cls === 'monk') await expect(page.locator('.print-front')).toContainText('Focus Points');
     await expectAll(page, [
       ...trackers, ...improvements, ownChoice, 'Epic Boon', 'Boon of Truesight ability score',
       worn, 'Traveler’s Clothes, 14 GP', ownEquipment,

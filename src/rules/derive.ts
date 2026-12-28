@@ -137,17 +137,20 @@ function hitPoints(level: number, hitDie: number, fixedHp: number, con: number):
 }
 
 /** The best armour class that can be worked out, before bonuses. */
-function baseAc(mods: Mods, dex: number, worn: Armor | undefined, shield: number, effects: Effect[]): number {
+function baseAc(
+  mods: Mods, dex: number, worn: Armor | undefined, holding: boolean, shield: number, effects: Effect[],
+): number {
   if (worn) {
     // Heavy armour ignores Dexterity altogether, penalties included.
     return worn.base + (worn.maxDex === 0 ? 0 : Math.min(dex, worn.maxDex ?? dex)) + shield;
   }
   let best = UNARMORED_BASE + dex + shield;
   for (const effect of effects) {
-    if (effect.kind !== 'unarmoredAc') continue;
+    // Some don't work with a Shield in hand, trained or not.
+    if (effect.kind !== 'unarmoredAc' || (holding && effect.shield === false)) continue;
     const values = effect.abilities.map((a) => mods[a]);
     if (values.every((v) => v !== null)) {
-      const start = (effect.base ?? UNARMORED_BASE) + (effect.shield === false ? 0 : shield);
+      const start = (effect.base ?? UNARMORED_BASE) + shield;
       best = Math.max(best, values.reduce((sum, v) => sum + v, start));
     }
   }
@@ -199,7 +202,7 @@ export function derive(c: Character, lib: Library): Sheet {
   const bonus = (target: BonusTarget) =>
     effects.reduce(
       (sum, e) =>
-        e.kind === 'bonus' && e.target === target && holds(e.when, worn)
+        e.kind === 'bonus' && e.target === target && holds(e.when, worn, c.shield)
           ? sum + (amount(e.value, standing) ?? 0)
           : sum,
       0,
@@ -252,9 +255,9 @@ export function derive(c: Character, lib: Library): Sheet {
   const shields = (cls?.shields ?? false) || training.some((t) => t.shields);
   const trained = cls ? { armor, shields } : { armor: ARMOR_CATEGORIES, shields: true };
 
-  // A shield helps only with training.
+  // A shield adds to Armour Class only with training.
   const shieldAc = c.shield && trained.shields ? SHIELD_AC : 0;
-  const ac = dex === null ? null : baseAc(mods, dex, worn, shieldAc, effects) + bonus('ac');
+  const ac = dex === null ? null : baseAc(mods, dex, worn, c.shield, shieldAc, effects) + bonus('ac');
 
   // Some armour asks for a Strength score, so without one there is no telling what the speed is.
   const strength = worn?.strength;

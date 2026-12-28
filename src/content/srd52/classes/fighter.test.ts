@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../../../character/model';
 import { derive } from '../../../rules/derive';
 import { builtIn as library } from '../../index';
-import { choice, feature } from '../../testHelpers';
+import { choice, feature, steps } from '../../testHelpers';
 import { champion, fighter } from './fighter';
 
 /** A level 5 Dwarf Fighter with Constitution 14. */
@@ -16,9 +16,6 @@ const character = (changes: Partial<Character> = {}): Character => ({
 });
 
 const sheet = (changes: Partial<Character> = {}) => derive(character(changes), library);
-/** A value at each level that changes it, as [level, value]. */
-const steps = (at: (level: number) => number | null | undefined) =>
-  Array.from({ length: 20 }, (_, i) => [i + 1, at(i + 1)] as const).filter(([l, v]) => l === 1 || v !== at(l - 1));
 const uses = (id: string) =>
   steps((level) => sheet({ level }).features.find((f) => f.feature.id === id)?.tracker?.max ?? 0);
 

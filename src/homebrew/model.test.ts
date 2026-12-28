@@ -91,6 +91,7 @@ describe('parseHomebrew accepts', () => {
     { kind: 'bonus', target: 'initiative', value: { proficiencyBonus: true }, when: 'armored' },
     { kind: 'bonus', target: 'hpMax', value: { ability: 'con', min: -5 }, when: 'unarmored' },
     { kind: 'bonus', target: 'hpPerLevel', value: { perLevel: 2 }, when: 'notHeavy' },
+    { kind: 'bonus', target: 'speed', value: 5, when: 'unarmoredNoShield' },
     { kind: 'unarmoredAc', abilities: ['dex'] },
     { kind: 'unarmoredAc', abilities: ['dex', 'wis'], base: 13, shield: false },
     { kind: 'training', training: {} },

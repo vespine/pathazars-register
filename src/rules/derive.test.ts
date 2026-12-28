@@ -491,14 +491,24 @@ describe('building blocks', () => {
     const shell = (shield?: boolean) =>
       withEffects({ kind: 'unarmoredAc', base: 13, abilities: ['dex'], ...(shield === undefined ? {} : { shield }) });
     expect(sheetOf(turnip(), shell(false)).ac).toBe(15);
-    expect(sheetOf(turnip({ shield: true }), shell(false)).ac).toBe(15);
+    // A base that rules a Shield out doesn't count while one is held: 10 + 2 + the Shield.
+    expect(sheetOf(turnip({ shield: true }), shell(false)).ac).toBe(14);
     expect(sheetOf(turnip({ shield: true }), shell()).ac).toBe(17);
   });
 
-  it('uses the shield instead when that is better than a base that rules it out', () => {
-    const lib = withEffects({ kind: 'unarmoredAc', base: 11, abilities: ['dex'], shield: false });
-    expect(sheetOf(turnip(), lib).ac).toBe(13);
-    expect(sheetOf(turnip({ shield: true }), lib).ac).toBe(14);
+  it('counts a bonus for no armour and no Shield only with neither', () => {
+    const lib = withEffects({ kind: 'bonus', target: 'speed', value: 10, when: 'unarmoredNoShield' });
+    const speed = (changes: Partial<Character> = {}) => sheetOf(turnip(changes), lib).speed;
+    const base = speed({ armorId: 'leather' })!;
+    expect([speed(), speed({ shield: true }), speed({ shield: true, armorId: 'leather' })]).toEqual([base + 10, base, base]);
+  });
+
+  it('rules out a base without a Shield even when the Shield is untrained', () => {
+    const lib = withEffects({ kind: 'unarmoredAc', base: 20, abilities: ['dex'], shield: false });
+    const untrained = { ...lib, classes: [{ ...barbarianDef, shields: false }] };
+    expect(sheetOf(turnip({ classId: 'barbarian', shield: true }), untrained).ac).toBeLessThan(
+      sheetOf(turnip({ classId: 'barbarian' }), untrained).ac!,
+    );
   });
 
   it('adds training from a species', () => {

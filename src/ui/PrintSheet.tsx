@@ -42,9 +42,15 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const library = useLibrary();
   const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
   const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
-  const trackers = sheet.features.flatMap(({ key, feature, tracker }) =>
-    feature.tracker && tracker ? [{ key, tracker: feature.tracker, max: tracker.max }] : [],
-  );
+  // Those of the class and subclass come first, as he uses them most.
+  const lessUsed = [c.speciesId, c.backgroundId];
+  const trackers = sheet.features
+    .flatMap(({ key, feature, tracker }) =>
+      feature.tracker && tracker
+        ? [{ key, tracker: feature.tracker, max: tracker.max, later: lessUsed.includes(key.split(':')[0]!) }]
+        : [],
+    )
+    .sort((a, b) => Number(a.later) - Number(b.later));
   const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
   const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
@@ -141,7 +147,11 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const lost = lostToNames(c.name.trim(), names.map(shorten)) + lostToWorn(worn);
   // The Equipment heading is printed even with nothing chosen, over the armour worn.
   const emptyHeadings = sheet.equipment.length === 0 ? 1 : 0;
-  const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost, emptyHeadings);
+  // Both kinds of tracker of the class get room before any of the others.
+  const turns = planned.map((x, section) => ({ section, upTo: x.items.length }));
+  const own = [boxes, counts].map((of, i) => ({ section: i + 1, upTo: of.filter((t) => !t.later).length }));
+  turns.splice(1, 0, ...own);
+  const fitted = fitOnPageOne(planned.map((x) => x.items.map((item) => item.height)), lost, emptyHeadings, turns);
   const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
   const proficiencies = sections.find((x) => x.title === 'Proficiencies')!;
   const equipment = sections.find((x) => x.title === 'Equipment')!;

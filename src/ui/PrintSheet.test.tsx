@@ -182,6 +182,17 @@ test('counters and long trackers print a line to write on, with the maximum', ()
   expect(row({ max: { ability: 'cha', min: 1 } })).toEqual([2, ' of ']);
 });
 
+test('the class’s and subclass’s trackers get page 1 before the species’ and background’s', () => {
+  const { part } = print({
+    level: 20, speciesId: 'dwarf', classId: 'monk', backgroundId: 'soldier',
+    baseScores: { str: 12, dex: 16, con: 13, int: 10, wis: 14, cha: 8 },
+    choices: { 'monk:subclass': ['open-hand'] },
+  });
+  expect(part('Keep count').textContent).toContain('Focus Points');
+  const names = [...part('Tick when used').querySelectorAll('.print-uses strong')].map((n) => n.textContent);
+  expect(names.slice(0, 2)).toEqual(['Uncanny Metabolism', 'Wholeness of Body']);
+});
+
 test('a half-made choice prints what is chosen and a blank for the rest', () => {
   const { unmade, blanks } = print({
     classId: 'barbarian',

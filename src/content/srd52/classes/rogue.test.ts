@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { builtIn as library } from '../../index';
-import { choice, feature } from '../../testHelpers';
+import { choice, feature, steps } from '../../testHelpers';
 import { languageChoice, rareLanguages } from '../shared/languages';
 import { rogue, thief } from './rogue';
 
@@ -24,9 +24,6 @@ const character = (changes: Partial<Character> = {}): Character => ({
 
 const active = (c: Character, key: string) => derive(c, library).choices.find((a) => a.key === key)!;
 const sheet = (changes: Partial<Character> = {}) => derive(character(changes), library);
-/** A value at each level that changes it, as [level, value]. */
-const steps = (at: (level: number) => unknown) =>
-  Array.from({ length: 20 }, (_, i) => [i + 1, at(i + 1)] as const).filter(([l, v]) => l === 1 || v !== at(l - 1));
 const stealth = (c: Character) => derive(c, library).skills.find((s) => s.id === 'stealth')!;
 
 describe('Rogue', () => {

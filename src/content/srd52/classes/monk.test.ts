@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { builtIn as library } from '../../index';
-import { choice, feature } from '../../testHelpers';
+import { choice, feature, steps } from '../../testHelpers';
 import { artisansTools, musicalInstruments } from '../shared/tools';
 import { monk, openHand } from './monk';
 
@@ -20,9 +20,6 @@ const character = (changes: Partial<Character> = {}): Character => ({
 });
 
 const sheet = (changes: Partial<Character> = {}) => derive(character(changes), library);
-/** A value at each level that changes it, as [level, value]. */
-const steps = (at: (level: number) => unknown) =>
-  Array.from({ length: 20 }, (_, i) => [i + 1, at(i + 1)] as const).filter(([l, v]) => l === 1 || v !== at(l - 1));
 const tracked = (c: Character) =>
   Object.fromEntries(
     derive(c, library).features.flatMap((f) => (f.tracker ? [[f.tracker.key, f.tracker]] : [])),
@@ -84,13 +81,20 @@ describe('Monk', () => {
       { kind: 'unarmoredAc', abilities: ['dex', 'wis'], shield: false },
     ]);
     expect(feature(monk, 'unarmored-movement').effects).toEqual([
-      { kind: 'bonus', target: 'speed', value: { byLevel: { 1: 10, 6: 15, 10: 20, 14: 25, 18: 30 } }, when: 'unarmored' },
+      {
+        kind: 'bonus', target: 'speed', value: { byLevel: { 1: 10, 6: 15, 10: 20, 14: 25, 18: 30 } },
+        when: 'unarmoredNoShield',
+      },
     ]);
   });
 
   test('gets faster as the Unarmored Movement column gives, and shows it', () => {
     // A Wood Elf's Speed is 35 feet.
     expect(steps((level) => sheet({ level }).speed)).toEqual([[1, 35], [2, 45], [6, 50], [10, 55], [14, 60], [18, 65]]);
+    expect(feature(monk, 'unarmored-movement').column).toEqual({
+      name: 'Speed bonus without armour or Shield',
+      values: { 2: '+10 ft.', 6: '+15 ft.', 10: '+20 ft.', 14: '+25 ft.', 18: '+30 ft.' },
+    });
     const shown = (level: number) =>
       sheet({ level }).features.find((f) => f.feature.id === 'unarmored-movement')?.column?.value;
     expect(steps(shown)).toEqual([
@@ -172,8 +176,23 @@ describe('Monk', () => {
     expect(tracked(rest(spent, 'long', library))['monk:uncanny-metabolism']!.used).toBe(0);
   });
 
-  test('a shield left on from another class adds nothing', () => {
-    expect(derive(character({ shield: true }), library).ac).toBe(15);
+  test('a Shield in hand turns off Unarmored Defense and Unarmored Movement, trained with it or not', () => {
+    const dwarf = { level: 20, speciesId: 'dwarf', baseScores: { str: 12, dex: 20, con: 13, int: 10, wis: 14, cha: 8 } };
+    const without = sheet(dwarf);
+    expect([without.ac, without.speed]).toEqual([21, 60]);
+    const untrained = sheet({ ...dwarf, shield: true });
+    expect([untrained.ac, untrained.speed]).toEqual([17, 30]);
+    const trained = derive(character({ ...dwarf, shield: true }), {
+      ...library,
+      classes: [{ ...monk, shields: true }],
+    });
+    expect([trained.ac, trained.speed]).toEqual([19, 30]);
+  });
+
+  test('the Shield leaves a Barbarian’s Unarmored Defense, which allows one, as it is', () => {
+    const barbarian = { classId: 'barbarian', level: 5 };
+    expect(sheet({ ...barbarian, shield: true }).ac).toBe(sheet(barbarian).ac! + 2);
+    expect(sheet({ ...barbarian, shield: true }).speed).toBe(sheet(barbarian).speed);
   });
 
   test('Warrior of the Open Hand has as many uses of Wholeness of Body as its Wisdom modifier, at least 1', () => {

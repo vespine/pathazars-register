@@ -26,6 +26,7 @@ const WHENS: [When, string][] = [
   ['always', 'All the time'],
   ['armored', 'While wearing armour'],
   ['unarmored', 'While wearing no armour'],
+  ['unarmoredNoShield', 'While wearing no armour and no Shield'],
   ['notHeavy', 'Unless wearing Heavy armour'],
 ];
 
@@ -122,7 +123,7 @@ function NumberEffectFields({ effect, onChange }: { effect: NumberEffect; onChan
               checked={effect.shield !== false}
               onChange={(e) => onChange({ ...effect, shield: e.currentTarget.checked })}
             />
-            A shield still helps
+            Still works while holding a Shield
           </label>
           <p class="note">The sheet uses this only when it is better than the usual way.</p>
         </>

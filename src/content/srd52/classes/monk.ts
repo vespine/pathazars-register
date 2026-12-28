@@ -93,9 +93,15 @@ export const monk: ClassDef = {
       name: 'Unarmored Movement',
       level: 2,
       text: 'Your speed increases by 10 feet while you aren’t wearing armor or wielding a Shield. This bonus increases when you reach certain Monk levels, as shown on the Monk Features table.',
-      column: { name: 'Speed bonus', values: { 1: '+10 ft.', 6: '+15 ft.', 10: '+20 ft.', 14: '+25 ft.', 18: '+30 ft.' } },
+      column: {
+        name: 'Speed bonus without armour or Shield',
+        values: { 2: '+10 ft.', 6: '+15 ft.', 10: '+20 ft.', 14: '+25 ft.', 18: '+30 ft.' },
+      },
       effects: [
-        { kind: 'bonus', target: 'speed', value: { byLevel: { 1: 10, 6: 15, 10: 20, 14: 25, 18: 30 } }, when: 'unarmored' },
+        {
+          kind: 'bonus', target: 'speed', value: { byLevel: { 1: 10, 6: 15, 10: 20, 14: 25, 18: 30 } },
+          when: 'unarmoredNoShield',
+        },
       ],
     },
     {
