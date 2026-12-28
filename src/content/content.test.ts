@@ -30,8 +30,8 @@ describe('valueAt', () => {
 
 describe('library', () => {
   // What every item must be is in everyItem.test.ts.
-  test('stops at level 5', () => {
-    expect(MAX_LEVEL).toBe(5);
+  test('stops at level 20', () => {
+    expect(MAX_LEVEL).toBe(20);
   });
 
   test('has the included items', () => {

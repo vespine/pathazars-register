@@ -251,15 +251,16 @@ test('current hit points wait for a maximum', () => {
 });
 
 test('levels run to the highest supported, and a higher one is left alone', async () => {
-  const { saved } = open({ level: 7 });
+  const supported = Array.from({ length: 20 }, (_, i) => String(i + 1));
+  const { saved } = open({ level: 25 });
   const level = screen.getByLabelText<HTMLSelectElement>('Level');
-  expect(level.value).toBe('7');
-  expect([...level.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '7']);
+  expect(level.value).toBe('25');
+  expect([...level.options].map((o) => o.value)).toEqual([...supported, '25']);
   await choose('Class', 'barbarian');
-  expect(saved().level).toBe(7);
+  expect(saved().level).toBe(25);
   await choose('Level', '5');
   expect(saved().level).toBe(5);
-  expect([...level.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5']);
+  expect([...level.options].map((o) => o.value)).toEqual(supported);
 });
 
 test('tapping a field hole moves to that field', async () => {

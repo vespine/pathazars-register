@@ -37,13 +37,54 @@ describe('Barbarian', () => {
       [3, 'Barbarian Subclass'], [3, 'Primal Knowledge'],
       [4, 'Ability Score Improvement'],
       [5, 'Extra Attack'], [5, 'Fast Movement'],
+      [7, 'Feral Instinct'], [7, 'Instinctive Pounce'],
+      [8, 'Ability Score Improvement'],
+      [9, 'Brutal Strike'],
+      [11, 'Relentless Rage'],
+      [12, 'Ability Score Improvement'],
+      [13, 'Improved Brutal Strike'],
+      [15, 'Persistent Rage'],
+      [16, 'Ability Score Improvement'],
+      [17, 'Improved Brutal Strike'],
+      [18, 'Indomitable Might'],
+      [19, 'Epic Boon'],
+      [20, 'Primal Champion'],
     ]);
   });
 
   test('tracks Rages', () => {
     expect(feature(barbarian, 'rage').tracker).toEqual({
-      id: 'rage', name: 'Rages', max: { 1: 2, 3: 3 }, shortRest: 1, longRest: 'all',
+      id: 'rage', name: 'Rages', max: { 1: 2, 3: 3, 6: 4, 12: 5, 17: 6 }, shortRest: 1, longRest: 'all',
     });
+  });
+
+  test('counts Relentless Rage up to a rest, and tracks Persistent Rage and Intimidating Presence', () => {
+    expect(feature(barbarian, 'relentless-rage').tracker).toMatchObject({
+      mode: 'counter', max: null, shortRest: 'all', longRest: 'all',
+    });
+    expect(feature(barbarian, 'persistent-rage').tracker).toMatchObject({ max: { 1: 1 }, shortRest: 0, longRest: 'all' });
+    expect(feature(berserker, 'intimidating-presence').tracker).toMatchObject({
+      max: { 1: 1 }, shortRest: 0, longRest: 'all',
+    });
+  });
+
+  test('Primal Champion raises Strength and Constitution by 4, to 25 at most', () => {
+    expect(feature(barbarian, 'primal-champion').effects).toEqual([
+      { kind: 'ability', ability: 'str', value: 4, max: 25 },
+      { kind: 'ability', ability: 'con', value: 4, max: 25 },
+    ]);
+    const { abilities } = derive(
+      {
+        ...newCharacter(), classId: 'barbarian', level: 20,
+        baseScores: { str: 20, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
+        choices: {
+          'barbarian:epic-boon': ['irresistible-offense'],
+          'barbarian:epic-boon/irresistible-offense/ability-score': ['str'],
+        },
+      },
+      library,
+    );
+    expect([abilities.str.score, abilities.con.score]).toEqual([25, 18]);
   });
 
   test('has the Rage Damage column of the features table', () => {
@@ -62,7 +103,7 @@ describe('Barbarian', () => {
 
   test('masters Simple or Martial Melee weapons', () => {
     const mastery = feature(barbarian, 'weapon-mastery').choices![0]!;
-    expect(mastery).toMatchObject({ kind: 'plain', count: { 1: 2, 4: 3 } });
+    expect(mastery).toMatchObject({ kind: 'plain', count: { 1: 2, 4: 3, 10: 4 } });
     // From the Weapons table: Simple Melee, then Martial Melee.
     expect(mastery.options.map((o) => [o.name, o.text])).toEqual(
       [
@@ -97,6 +138,10 @@ describe('Barbarian', () => {
     const third = [...first, ['subclass', 1], ['primal-knowledge', 1]];
     const fourth = [['skills', 2], ['equipment', 1], ['weapon-mastery', 3], ...third.slice(3), ['ability-score-improvement', 2]];
     expect([1, 2, 3, 4, 5].map(offered)).toEqual([first, first, third, fourth, fourth]);
+    const later = [8, 12, 16].map((level) => [`ability-score-improvement-${level}`, 2]);
+    expect(offered(20)).toEqual([
+      ...fourth.map(([id, count]) => [id, id === 'weapon-mastery' ? 4 : count]), ...later, ['epic-boon', 1],
+    ]);
   });
 
   test('a copy with the subclass feature moved to level 1 offers it at level 1', () => {
@@ -108,8 +153,10 @@ describe('Barbarian', () => {
     });
   });
 
-  test('Berserker gains Frenzy at level 3', () => {
+  test('Berserker gains its features at the right levels', () => {
     expect(berserker).toMatchObject({ id: 'berserker', classId: 'barbarian' });
-    expect(berserker.features.map((f) => [f.level, f.name])).toEqual([[3, 'Frenzy']]);
+    expect(berserker.features.map((f) => [f.level, f.name])).toEqual([
+      [3, 'Frenzy'], [6, 'Mindless Rage'], [10, 'Retaliation'], [14, 'Intimidating Presence'],
+    ]);
   });
 });

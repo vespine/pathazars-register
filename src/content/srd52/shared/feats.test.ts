@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { alert, improvement, savageAttacker } from './feats';
+import { alert, improvement, laterImprovement, savageAttacker } from './feats';
 
 test('the level 4 improvement names its class and later levels', () => {
   const f = improvement('Rogue', '8, 10, 12, and 16');
@@ -17,6 +17,18 @@ test('the level 4 improvement names its class and later levels', () => {
         { id: 'int', name: 'Intelligence' }, { id: 'wis', name: 'Wisdom' }, { id: 'cha', name: 'Charisma' },
       ],
     },
+  ]);
+});
+
+test('each later improvement has ids and a label of its own', () => {
+  const [first] = improvement('Rogue', '8').choices!;
+  const f = laterImprovement(8);
+  expect(f).toMatchObject({ id: 'ability-score-improvement-8', name: 'Ability Score Improvement', level: 8 });
+  expect(f.text).toBe(
+    'Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can’t increase an ability score above 20.',
+  );
+  expect(f.choices).toEqual([
+    { ...first, id: 'ability-score-improvement-8', label: 'Ability Score Improvement (level 8)' },
   ]);
 });
 

@@ -4,6 +4,7 @@ import type { Library } from '../rules/types';
 import { criminal } from './srd52/backgrounds/criminal';
 import { soldier } from './srd52/backgrounds/soldier';
 import { barbarian, berserker } from './srd52/classes/barbarian';
+import { champion, fighter } from './srd52/classes/fighter';
 import { monk, openHand } from './srd52/classes/monk';
 import { rogue, thief } from './srd52/classes/rogue';
 import { armor } from './srd52/shared/armor';
@@ -13,13 +14,13 @@ import { dragonborn } from './srd52/species/dragonborn';
 import { dwarf } from './srd52/species/dwarf';
 import { elf } from './srd52/species/elf';
 
-export const MAX_LEVEL = 5;
+export const MAX_LEVEL = 20;
 
 /** The SRD content alone. Screens use `useLibrary`, which has his homebrew too. */
 export const builtIn: Library = {
   species: [dragonborn, dwarf, elf],
-  classes: [barbarian, monk, rogue],
-  subclasses: [berserker, openHand, thief],
+  classes: [barbarian, fighter, monk, rogue],
+  subclasses: [berserker, champion, openHand, thief],
   backgrounds: [criminal, soldier],
   armor,
   skills,
