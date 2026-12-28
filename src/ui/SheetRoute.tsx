@@ -1,6 +1,10 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
+import { derive } from '../rules/derive';
+import { OnlyNumbers, tooManyBoxes } from './boxes';
 import { displayName } from './format';
+import { useLibrary } from './LibraryContext';
 import { postCharacter } from './postCopy';
 import { PrintButton } from './PrintButton';
 import { RecordBar, RecordRoute, type RecordKind } from './RecordRoute';
@@ -23,15 +27,28 @@ const CHARACTER: RecordKind<Character> = {
 export function SheetRoute({ id, warning }: { id: string; warning: ComponentChildren }) {
   return (
     <RecordRoute id={id} kind={CHARACTER} warning={warning}>
-      {(character, onChange) => (
-        <>
-          <ScreenHeading class="visually-hidden">Character sheet: {displayName(character)}</ScreenHeading>
-          <RecordBar warning={warning} back={CHARACTER.back} post={() => postCharacter(character)}>
-            <PrintButton name={character.name} />
-          </RecordBar>
-          <SheetScreen character={character} onChange={onChange} />
-        </>
-      )}
+      {(character, onChange) => <SheetPage character={character} warning={warning} onChange={onChange} />}
     </RecordRoute>
+  );
+}
+
+function SheetPage(p: { character: Character; warning: ComponentChildren; onChange(c: Character): void }) {
+  const { character } = p;
+  const sheet = derive(character, useLibrary());
+  const { spells, book } = sheet;
+  const [described, setDescribed] = useState(false);
+  return (
+    <>
+      <ScreenHeading class="visually-hidden">Character sheet: {displayName(character)}</ScreenHeading>
+      <RecordBar warning={p.warning} back={CHARACTER.back} post={() => postCharacter(character)}>
+        <PrintButton
+          name={character.name}
+          descriptions={spells.length + book.length > 0 ? { on: described, onChange: setDescribed } : undefined}
+        />
+      </RecordBar>
+      <OnlyNumbers.Provider value={tooManyBoxes(sheet)}>
+        <SheetScreen character={character} onChange={p.onChange} printSpellTexts={described} />
+      </OnlyNumbers.Provider>
+    </>
   );
 }

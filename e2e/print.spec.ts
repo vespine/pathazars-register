@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import spells from '../src/content/srd52/spells.json' with { type: 'json' };
 import { finishCharacter, signTheRegister } from './helpers';
 
 const printButton = (page: Page) => page.getByRole('button', { name: 'Print or save as PDF' });
@@ -88,8 +89,8 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
   await check('no background');
 });
 
-/** With more ticks and choices than page 1 holds, the last of them follow it, before the features. */
-const PAST_PAGE_ONE = '.print-more, .print-features';
+/** With more ticks and choices than page 1 holds, the last of them follow it, before the spells and the features. */
+const PAST_PAGE_ONE = '.print-more, .print-spells, .print-features';
 /** All the features. The finished Monk takes 5 pages with every font. */
 const MOST_AT_20 = 5;
 
@@ -133,6 +134,7 @@ test('a finished Wood Elf Monk Criminal has page 1 on one page', async ({ page }
   await page.setViewportSize(PRINTED_AREA);
   await finishCharacter(page, '5', { species: 'elf', background: 'criminal', cls: 'monk' });
   await expectPageOne(page, 'Monk', PAST_PAGE_ONE);
+  await expect(page.locator('.print-spells')).toContainText('Druidcraft');
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.print-sheet')).toContainText('Focus Points');
 });
@@ -198,29 +200,33 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
 
-for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
+for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
   // Every choice and counter is somewhere on paper, whichever page has room for it.
   const expectAll = async (page: Page, labels: string[]) => {
-    const text = await page.locator('.print-front, .print-more').allTextContents();
+    const text = await page.locator('.print-front, .print-more, .print-spells-unmade').allTextContents();
     for (const label of labels) expect(text.join('\n'), label).toContain(label);
   };
   const trackers = {
     barbarian: ['Rages', 'Relentless Rage uses', 'Persistent Rage', 'Intimidating Presence'],
+    bard: ['Bardic Inspiration'],
     fighter: ['Second Wind', 'Action Surge', 'Indomitable'],
     monk: ['Focus Points', 'Uncanny Metabolism', 'Wholeness of Body'],
     rogue: ['Stroke of Luck'],
   }[cls]!;
   const ofSubclass = ['Intimidating Presence', 'Wholeness of Body'];
-  const improvements = { barbarian: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
+  const improvements = { barbarian: [8, 12, 16], bard: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
     cls
   ]!.map((level) => `Ability Score Improvement (level ${level})`);
-  const ownChoice = { barbarian: 'Weapon Mastery', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise' }[cls]!;
-  const notTrained = cls === 'monk' || cls === 'rogue';
+  const ownChoice = {
+    barbarian: 'Weapon Mastery', bard: 'Bonus Proficiencies', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise',
+  }[cls]!;
+  const notTrained = ['bard', 'monk', 'rogue'].includes(cls);
   const worn = notTrained
     ? 'Plate Armor (not trained) (Disadvantage on Stealth) (needs Strength 15: speed −10 ft), Shield (not trained)'
     : 'Half Plate Armor (Disadvantage on Stealth), Shield';
   const ownEquipment = {
     barbarian: 'Explorer’s Pack, 15 GP',
+    bard: 'Entertainer’s Pack, 19 GP',
     fighter: 'Dungeoneer’s Pack, 11 GP',
     monk: 'Explorer’s Pack, 11 GP',
     rogue: 'Burglar’s Pack, 8 GP',
@@ -338,4 +344,176 @@ test('the button opens the print screen once', async ({ page }) => {
   await signTheRegister(page);
   await printButton(page).click();
   expect(await page.evaluate(() => (window as unknown as { calls: number }).calls)).toBe(1);
+});
+
+const DATES = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+
+/** Puts Bram on the device with a class of his own, and opens his sheet. */
+async function openBram(page: Page, features: object[], choices: Record<string, string[]>, change: object = {}) {
+  const homebrew = {
+    schemaVersion: 2, id: 'hb-lamplighter', kind: 'class', ...DATES,
+    item: {
+      id: 'hb-lamplighter', name: 'Lamplighter', edition: '5.5e', source: 'homebrew', hitDie: 6, fixedHp: 4, saves: ['int', 'wis'],
+      weapons: [], armor: [], shields: false, tools: [], choices: [], features,
+    },
+  };
+  const character = {
+    schemaVersion: 1, id: 'bram', edition: '5.5e', name: 'Bram', level: 20, speciesId: 'elf', classId: 'hb-lamplighter',
+    backgroundId: 'criminal', baseScores: { str: 8, dex: 14, con: 13, int: 18, wis: 12, cha: 10 }, choices,
+    armorId: null, shield: false, trackersUsed: {}, currentHp: null, overrides: {}, ...DATES, ...change,
+  };
+  await page.goto('');
+  await page.getByRole('heading', { name: 'The roll' }).waitFor();
+  await page.evaluate(async (records) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('pathazar');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction(['homebrew', 'characters'], 'readwrite');
+    transaction.objectStore('homebrew').put(records.homebrew);
+    transaction.objectStore('characters').put(records.character);
+    await new Promise((resolve) => (transaction.oncomplete = resolve));
+    db.close();
+  }, { homebrew, character });
+  await page.goto('#/c/bram');
+  await page.reload();
+  await page.getByLabel('Species').waitFor();
+}
+
+const FULL = { ability: 'int', restore: 'long', slots: { 1: { 1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 1, 9: 1 } } };
+const spellChoice = (id: string, label: string, count: number, filter: object, more = {}) => ({
+  id, label, count: { 1: count }, kind: 'spell', options: [], spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', ...filter }, ...more,
+});
+
+/** Opens the sheet of Bram, a level 20 caster of an invented class, with 25 of the 44 spells in his book prepared. */
+async function openCaster(page: Page) {
+  const wizard = spells.filter((s) => s.lists.includes('wizard') && s.level > 0);
+  // The widest table and the longest times and components, then five of each level.
+  const longest = ['teleport', 'counterspell', 'secret-chest', 'clone', 'wish'];
+  const others = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => wizard.filter((s) => s.level === n).slice(0, 5).map((s) => s.id));
+  const book = [...new Set([...longest, ...others])].slice(0, 44);
+  const choices = [
+    spellChoice('book', 'Lamplighter spellbook', 44, {}, { book: true }),
+    spellChoice('prepared', 'Lamplighter spells', 25, { among: 'book' }),
+  ];
+  await openBram(page, [{ id: 'lamplight', name: 'Lamplight', level: 1, text: 'You cast by lamplight.', spellcasting: FULL, choices }], {
+    'hb-lamplighter:book': book, 'hb-lamplighter:prepared': book.slice(0, 25),
+  });
+}
+
+test('a level 20 caster has page 1 on one page, then a spell page, with descriptions only when ticked', async ({ page }) => {
+  await openCaster(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await expectPageOne(page, 'caster', PAST_PAGE_ONE, 5);
+  const listed = (await pdf(page)).pages;
+
+  /** What sticks out on the right of the paper, or of its column. */
+  const cutOff = () =>
+    page.locator('.print-sheet').evaluate((sheet) => {
+      const { right } = sheet.getBoundingClientRect();
+      const wide = [...sheet.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > right + 1);
+      const tables = [...sheet.querySelectorAll('.spell-table')].filter((e) => e.scrollWidth > e.clientWidth + 1);
+      return [...wide, ...tables].map((e) => `${e.className}: ${e.textContent!.slice(0, 40)}`);
+    });
+  await page.emulateMedia({ media: 'print' });
+  const spellPage = page.locator('.print-spells');
+  await expect(spellPage).toHaveCSS('break-before', 'page');
+  await expect(page.locator('.print-front')).not.toContainText('Counterspell');
+  // The 25 prepared and the 19 others in the book.
+  await expect(spellPage.locator('tbody').nth(0).locator('tr')).toHaveCount(25);
+  await expect(spellPage.locator('tbody').nth(1).locator('tr')).toHaveCount(19);
+  await expect(spellPage.locator('.print-slot .tick-box')).toHaveCount(22);
+  // Big enough for a pencil: 5 mm.
+  const box = (await spellPage.locator('.tick-box').first().boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThan(18.9);
+  await expect(spellPage).not.toContainText('Teleportation Outcome');
+  expect(await cutOff()).toEqual([]);
+
+  await page.emulateMedia({ media: null });
+  await page.getByLabel('Print the spell descriptions too').check();
+  expect((await pdf(page)).pages).toBeGreaterThan(listed);
+  await page.emulateMedia({ media: 'print' });
+  await expect(spellPage).toContainText('Teleportation Outcome');
+  await expect(spellPage.locator('h4')).toHaveCount(44);
+  expect(await cutOff()).toEqual([]);
+
+  // The tick isn't kept.
+  await page.emulateMedia({ media: null });
+  await page.reload();
+  await expect(page.getByLabel('Print the spell descriptions too')).not.toBeChecked();
+});
+
+test('nobody without spells is asked about their descriptions', async ({ page }) => {
+  await signTheRegister(page);
+  await expect(printButton(page)).toBeVisible();
+  await expect(page.getByLabel('Print the spell descriptions too')).toHaveCount(0);
+});
+
+test('spells take no more sheets than they need', async ({ page }) => {
+  const lamp = { id: 'lamplight', name: 'Lamplight', level: 1, text: '', spellcasting: FULL };
+  const uses = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: `u${i}`, name: `Trick ${i}`, level: 1, text: '', tracker: { id: `u${i}`, name: `Trick ${i}`, max: 3, shortRest: 0, longRest: 'all' },
+  }));
+  const breaks = async () => {
+    await page.emulateMedia({ media: 'print' });
+    const value = await page.locator('.print-spells').evaluate((e) => getComputedStyle(e).breakBefore);
+    await page.emulateMedia({ media: null });
+    return value;
+  };
+  await page.setViewportSize(PRINTED_AREA);
+  // A little that page 1 had no room for shares their sheet, and a lot does not.
+  await openBram(page, [lamp, ...uses(16)], {}, { speciesId: null });
+  await expect(page.locator('.print-more')).toHaveCount(1);
+  expect(await breaks()).toBe('auto');
+  await openBram(page, [lamp, ...uses(60)], {}, { speciesId: null });
+  expect(await breaks()).toBe('page');
+});
+
+test('a spell choice with the longest label leaves room to write', async ({ page }) => {
+  const label = 'W'.repeat(30) + ' ' + 'turnip '.repeat(20).trim();
+  await openBram(page, [{
+    id: 'lamplight', name: 'Lamplight', level: 1, text: '', spellcasting: FULL, choices: [spellChoice('prepared', label, 9, {})],
+  }], {});
+  await page.setViewportSize(PRINTED_AREA);
+  await page.emulateMedia({ media: 'print' });
+  const row = page.locator('.print-spells .print-unmade');
+  const widths = await row.locator('.blank').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
+  expect(widths).toHaveLength(4);
+  // 40 mm.
+  expect(Math.min(...widths)).toBeGreaterThan(150);
+  const [right, edge] = await row.evaluate((e) => [
+    Math.max(...[...e.children].map((c) => c.getBoundingClientRect().right)), e.getBoundingClientRect().right,
+  ]);
+  expect(right).toBeLessThanOrEqual(edge! + 1);
+});
+
+test('a spell’s facts and the key stay with what follows them', async ({ page }) => {
+  await openCaster(page);
+  await page.getByLabel('Print the spell descriptions too').check();
+  await page.emulateMedia({ media: 'print' });
+  for (const what of ['.spell-facts', '.print-key']) {
+    await expect(page.locator(`.print-spells ${what}`).first(), what).toHaveCSS('break-after', 'avoid');
+  }
+});
+
+test('homebrew with the most that a file may ask for still opens quickly', async ({ page }) => {
+  const row = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 12]));
+  const text = 'turnip '.repeat(400);
+  const ids = spells.map((s) => s.id);
+  const features = Array.from({ length: 200 }, (_, i) => ({
+    id: `f${i}`, name: `Lamp ${i}`, level: 1, text,
+    tracker: { id: `t${i}`, name: `Wicks ${i}`, max: 12, shortRest: 0, longRest: 'all' },
+    ...(i < 10 && { spellcasting: { ability: 'int', restore: 'long', slots: { 1: row } } }),
+    ...(i < 5 && { effects: [{ kind: 'spells', spells: { 1: ids.slice(i * 50, i * 50 + 100) }, free: { uses: 12, shortRest: 0, longRest: 'all' } }] }),
+    ...(i < 200 && { choices: [spellChoice(`c${i}`, `Glow ${i}`, 1, {})] }),
+  }));
+  const began = Date.now();
+  await openBram(page, features, {});
+  // About 2 seconds, and room for a slow computer.
+  expect(Date.now() - began).toBeLessThan(6000);
+  await expect(page.getByRole('region', { name: 'Spells', exact: true })).toBeVisible();
+  // Numbers, on the screen and on paper.
+  await expect(page.locator('.use-boxes, .tick-box')).toHaveCount(0);
+  await expect(page.getByLabel('Wicks 0 used', { exact: true })).toBeVisible();
 });

@@ -1,0 +1,167 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ActiveChoice, SheetSpell } from '../../rules/derive';
+import type { Spell } from '../../rules/types';
+import { Dialog } from '../Dialog';
+import { whyOff } from '../format';
+import { useLibrary } from '../LibraryContext';
+import { SpellLine } from './SpellLine';
+import { SpellDialog } from './SpellText';
+import { howMany, levelName, nameHas } from './words';
+
+/** The rows drawn at first, and added each time. More would make it slow to open. */
+const ROWS = 60;
+
+/** Picks spells from a list that can be searched. */
+export function SpellPicker(p: {
+  active: ActiveChoice;
+  /** The character's. */
+  level: number;
+  /** Those he has. */
+  spells: SheetSpell[];
+  onChange(chosen: string[]): void;
+  onClose(): void;
+}) {
+  const { choice, chosen, count, unavailable } = p.active;
+  const library = useLibrary();
+  const [query, setQuery] = useState('');
+  const [spellLevel, setSpellLevel] = useState<number | null>(null);
+  const [rows, setRows] = useState(ROWS);
+  const [reading, setReading] = useState<Spell | null>(null);
+  // Only as it opens, so that no row moves under his finger.
+  const [first] = useState(chosen);
+  const searchId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  const firstNew = useRef<number | null>(null);
+
+  const offered = useMemo(() => {
+    const byId = new Map(library.spells.map((s) => [s.id, s]));
+    const all = choice.options.flatMap((option) => {
+      const spell = byId.get(option.id);
+      return spell ? [{ option, spell }] : [];
+    });
+    return [...all.filter((o) => first.includes(o.option.id)), ...all.filter((o) => !first.includes(o.option.id))];
+  }, [library, choice.options, first]);
+  const levels = [...new Set(offered.map((o) => o.spell.level))].sort((a, b) => a - b);
+
+  const found = offered.filter(
+    ({ spell }) => (spellLevel === null || spell.level === spellLevel) && nameHas(spell.name, query),
+  );
+
+  // A new list starts from its top.
+  useLayoutEffect(() => {
+    setRows(ROWS);
+    listRef.current!.parentElement!.scrollTop = 0;
+  }, [query, spellLevel]);
+
+  const showMore = () => {
+    // With no more to show, the button goes, and the focus with it.
+    if (rows + ROWS >= found.length) firstNew.current = rows;
+    setRows(rows + ROWS);
+  };
+  useLayoutEffect(() => {
+    if (firstNew.current === null) return;
+    const row = listRef.current!.querySelectorAll('.spell-option')[firstNew.current];
+    row?.querySelector<HTMLElement>('input:enabled, button')?.focus();
+    firstNew.current = null;
+  }, [rows]);
+
+  const full = chosen.length >= count;
+  // An always prepared pick takes over from an ordinary one, which can then be of another spell.
+  const freed = choice.always ? p.spells.filter((s) => !s.always).map((s) => s.spell.id) : [];
+  return (
+    <>
+      <Dialog
+        title={choice.label}
+        onClose={p.onClose}
+        head={
+          <div class="spell-finder">
+            <label class="visually-hidden" for={searchId}>
+              Search by name
+            </label>
+            <input
+              id={searchId}
+              type="search"
+              placeholder="Search by name"
+              autocomplete="off"
+              enterkeyhint="search"
+              value={query}
+              onInput={(e) => setQuery(e.currentTarget.value)}
+              // Enter puts the keyboard away.
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+            {levels.length > 1 && (
+              <div class="spell-levels" role="group" aria-label="Spell level">
+                {[null, ...levels].map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-label={l === null ? undefined : levelName(l)}
+                    aria-pressed={spellLevel === l}
+                    onClick={() => setSpellLevel(l)}
+                  >
+                    {l === null ? 'All' : l === 0 ? 'Cantrips' : l}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        }
+        buttons={(close) => (
+          <>
+            <p class="spell-count" aria-live="polite">
+              <strong>{howMany(p.active)}</strong>
+              {full && '. Take one back to swap it.'}
+            </p>
+            <button type="button" class="primary" onClick={close}>
+              Done
+            </button>
+          </>
+        )}
+      >
+        <div class="spell-options" ref={listRef}>
+          {offered.length === 0 && <p>{nothingOffered(p.active)}</p>}
+          {offered.length > 0 && found.length === 0 && (
+            <p>No spell {spellLevel === null ? 'here' : 'of this level'} has that in its name.</p>
+          )}
+          {found.slice(0, rows).map(({ option, spell }) => {
+            const ticked = chosen.includes(spell.id);
+            const off = unavailable.includes(spell.id) ? whyOff(option, p.active, p.level) : undefined;
+            return (
+              <div class="spell-option" key={spell.id}>
+                <label class="option">
+                  <input
+                    type="checkbox"
+                    checked={ticked}
+                    disabled={off !== undefined || (!ticked && full)}
+                    onChange={() => p.onChange(ticked ? chosen.filter((id) => id !== spell.id) : [...chosen, spell.id])}
+                  />
+                  <SpellLine spell={spell} level>
+                    {off && <small>{off}</small>}
+                    {freed.includes(spell.id) && (
+                      <small>{spell.level === 0 ? 'Known' : 'Prepared'} already. Picking it here frees a place.</small>
+                    )}
+                  </SpellLine>
+                </label>
+                <button type="button" aria-label={`Read ${spell.name}`} onClick={() => setReading(spell)}>
+                  Read
+                </button>
+              </div>
+            );
+          })}
+          {found.length > rows && (
+            <button type="button" class="show-more" onClick={showMore}>
+              Show more
+            </button>
+          )}
+        </div>
+      </Dialog>
+      {reading && <SpellDialog spell={reading} onClose={() => setReading(null)} />}
+    </>
+  );
+}
+
+function nothingOffered({ choice }: ActiveChoice): string {
+  if (choice.spells?.among === 'book') return 'Put some spells in the spellbook first.';
+  if (choice.spells?.among === 'known') return 'Choose the other spells first.';
+  return 'There are no spells to choose from yet.';
+}

@@ -1,0 +1,454 @@
+import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { describe, expect, it } from 'vitest';
+import { newCharacter, type Character } from '../../character/model';
+import { builtIn } from '../../content';
+import { FULL_SLOTS, PACT_SLOTS } from '../../content/srd52/shared/slots';
+import { byId } from '../../content/testHelpers';
+import type { Choice, Feature, Library, Spell, Spellcasting } from '../../rules/types';
+import { LibraryContext } from '../LibraryContext';
+import { SheetScreen } from '../SheetScreen';
+
+const feature = (id: string, more: Partial<Feature> = {}): Feature => ({ id, name: id, level: 1, text: '', ...more });
+const casting = (more: Partial<Spellcasting> = {}): Feature =>
+  feature('Lamplight', { spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long', ...more } });
+const spellChoice = (id: string, count: number, more: Partial<Choice> = {}): Choice => ({
+  id, label: `Lamplighter ${id}`, count: { 1: count }, kind: 'spell', options: [],
+  spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots' }, ...more,
+});
+const turnipStorm: Spell = {
+  id: 'turnip-storm', name: 'Turnip Storm', level: 1, school: 'conjuration', lists: ['wizard'], time: 'Action',
+  range: '60 feet', components: 'V, S', duration: 'Instantaneous', text: '<b>Turnips</b> <script>fall</script>.',
+  edition: '5.5e', source: 'homebrew',
+};
+
+/** A Lamplighter, and a Turnipfolk, with these features. */
+const lib = (features: Feature[], species: Feature[] = []): Library => ({
+  ...builtIn,
+  spells: [...builtIn.spells, turnipStorm],
+  common: [],
+  subclasses: [],
+  classes: [{ ...byId(builtIn.classes, 'barbarian'), id: 'lamp', name: 'Lamplighter', armor: [], choices: [], features }],
+  species: [{ ...byId(builtIn.species, 'dwarf'), id: 'turnip', name: 'Turnipfolk', choices: [], features: species }],
+});
+const caster = (count = 3, more: Partial<Choice> = {}) =>
+  lib([{ ...casting(), choices: [spellChoice('prepared', count, more)] }]);
+
+function open(library: Library, start: Partial<Character> = {}) {
+  let current: Character = {
+    ...newCharacter(), level: 5, classId: 'lamp', speciesId: 'turnip',
+    baseScores: { str: 10, dex: 10, con: 10, int: 18, wis: 12, cha: 16 }, ...start,
+  };
+  function Host() {
+    const [character, setCharacter] = useState(current);
+    current = character;
+    return (
+      <LibraryContext.Provider value={library}>
+        <SheetScreen character={character} onChange={setCharacter} />
+      </LibraryContext.Provider>
+    );
+  }
+  render(<Host />);
+  return () => current;
+}
+
+const PREPARED = 'lamp:prepared';
+const panelNow = () => screen.queryByRole('region', { name: 'Spells' });
+const panel = () => within(screen.getByRole('region', { name: 'Spells' }));
+const level = (name: string) => within(panel().getByRole('group', { name }));
+const dialog = () => within(screen.getAllByRole('dialog').at(-1)!);
+const click = (el: Element) => fireEvent.click(el);
+const search = (text: string) => fireEvent.input(dialog().getByRole('searchbox', { name: 'Search by name' }), { target: { value: text } });
+const boxes = () => dialog().queryAllByRole<HTMLInputElement>('checkbox');
+const box = (name: string) => boxes().find((b) => b.closest('label')!.querySelector('.spell-name')!.textContent === name)!;
+const offered = () => boxes().map((b) => b.closest('label')!.querySelector('.spell-name')!.textContent);
+const openPicker = (name = /Lamplighter prepared/) =>
+  click(within(screen.getByRole('region', { name: /Holes in the record/ })).getByRole('button', { name }));
+
+describe('the panel', () => {
+  it('is only there for someone with spells', () => {
+    open(lib([]));
+    expect(panelNow()).toBeNull();
+  });
+
+  it('shows the numbers, and the slots and spells of each level', () => {
+    open(caster(), { choices: { [PREPARED]: ['detect-magic', 'fireball', 'magic-missile'] } });
+    const text = screen.getByRole('region', { name: 'Spells' }).textContent;
+    expect(text).toContain('Spell save DC 15');
+    expect(text).toContain('Spell attack +7');
+    expect(text).toContain('Intelligence');
+    expect(['Level 1', 'Level 2', 'Level 3'].map((l) => level(l).getAllByRole('checkbox').length)).toEqual([4, 3, 2]);
+    expect(level('Level 1').getByText('Back after a Long Rest')).toBeDefined();
+    const rows = level('Level 1').getAllByRole('button').map((b) => b.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/^Detect Magic.*Action.*Self.*Concentration.*Ritual/);
+    expect(rows[1]).toMatch(/^Magic Missile.*Action.*120 feet/);
+    expect(rows[1]).not.toMatch(/Concentration|Ritual|Always/);
+    expect(level('Level 2').queryByRole('button')).toBeNull();
+  });
+
+  it('saves a slot spent, and a rest gives it back', async () => {
+    const saved = open(caster());
+    const slot = () => level('Level 2').getByLabelText<HTMLInputElement>('Level 2 slot 1 spent');
+    await click(slot());
+    expect(slot().checked).toBe(true);
+    expect(saved().trackersUsed).toEqual({ 'lamp:Lamplight/slots-2': 1 });
+    await click(screen.getByRole('button', { name: 'Short rest' }));
+    expect(slot().checked).toBe(true);
+    await click(screen.getByRole('button', { name: 'Long rest' }));
+    expect(slot().checked).toBe(false);
+  });
+
+  it('says when a Short Rest is enough', () => {
+    open(lib([casting({ slots: PACT_SLOTS, restore: 'short' })]));
+    expect(level('Level 3').getByText('Back after a Short or Long Rest')).toBeDefined();
+  });
+
+  it('marks what he always has, with boxes for casting it without a slot', async () => {
+    const gift = feature('Turnip Magic', {
+      effects: [
+        { kind: 'spellAbility', ability: 'cha' },
+        { kind: 'spells', spells: { 1: ['light'] }, free: 'atWill' },
+        { kind: 'spells', spells: { 1: ['bless'] }, free: { uses: 2, shortRest: 1, longRest: 'all' } },
+      ],
+    });
+    const saved = open(lib([casting()], [gift]));
+    expect(level('Level 1').getByRole('button', { name: /^Bless/ }).textContent).toMatch(/Always prepared$/);
+    expect(level('Cantrips').getByRole('button', { name: /^Light/ }).textContent).toMatch(/Always$/);
+    // Its own ability differs from the class's.
+    expect(level('Level 1').getByText('From Turnip Magic. Charisma: save DC 14, attack +6.')).toBeDefined();
+    expect(level('Level 1').getByText('Without a slot. 1 back after a Short Rest, all after a Long Rest')).toBeDefined();
+    await click(level('Level 1').getByLabelText('Bless without a slot, 1 spent'));
+    expect(saved().trackersUsed).toEqual({ 'turnip:Turnip Magic/free-bless': 1 });
+    expect(level('Cantrips').getByText('Cast it without a slot, as often as you like.')).toBeDefined();
+  });
+
+  it('shows an ability still to choose', () => {
+    open(builtIn, { classId: null, speciesId: 'elf', choices: { 'elf:elven-lineage': ['drow'] } });
+    expect(panel().getByText('The ability for these spells is still to choose.')).toBeDefined();
+    expect(panel().getByText(/^Spell save DC/).textContent).toBe('Spell save DC —');
+  });
+
+  it('names each kind of casting when there are two', () => {
+    open(lib([casting()], [feature('Pact', { spellcasting: { ability: 'cha', slots: PACT_SLOTS, restore: 'short' } })]));
+    expect(level('Level 3').getByLabelText('Lamplighter level 3 slot 1 spent')).toBeDefined();
+    expect(level('Level 3').getByLabelText('Turnipfolk level 3 slot 1 spent')).toBeDefined();
+  });
+
+  it('warns in armour he isn’t trained in', () => {
+    open(caster(), { armorId: 'plate' });
+    expect(panel().getByText("You can't cast spells in armour you aren't trained in.")).toBeDefined();
+  });
+
+  it('has the spells of the book that aren’t prepared, to read', async () => {
+    open(lib([{
+      ...casting(),
+      choices: [
+        spellChoice('book', 6, { book: true }),
+        spellChoice('prepared', 1, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', among: 'book' } }),
+      ],
+    }]), { choices: { 'lamp:book': ['sleep', 'shield'], [PREPARED]: ['shield'] } });
+    const book = within(panel().getByText(/In the spellbook, not prepared/).closest('details')!);
+    expect(book.getAllByRole('button', { hidden: true }).map((b) => b.querySelector('.spell-name')!.textContent)).toEqual(['Sleep']);
+  });
+
+  it('opens each choice of spells again', async () => {
+    open(caster(2));
+    await click(panel().getByRole('button', { name: /Lamplighter prepared.*0 of 2 chosen/ }));
+    expect(dialog().getByRole('heading', { name: 'Lamplighter prepared' })).toBeDefined();
+  });
+
+  it('counts only what is chosen where he need not choose any', async () => {
+    open(caster(99, { optional: true }));
+    await click(panel().getByRole('button', { name: /^Lamplighter prepared None yet/ }));
+    expect(dialog().getByText('None yet')).toBeDefined();
+    await click(box('Alarm'));
+    expect(dialog().getByText('1 chosen')).toBeDefined();
+    await click(dialog().getByRole('button', { name: 'Done' }));
+    expect(panel().getByRole('button', { name: /^Lamplighter prepared 1 chosen/ })).toBeDefined();
+  });
+
+  it('has the choices at its top, which the choices made lead to', async () => {
+    open(caster(2), { choices: { [PREPARED]: ['sleep'] } });
+    const region = screen.getByRole('region', { name: 'Spells' });
+    const change = panel().getByRole('button', { name: /Lamplighter prepared/ });
+    expect(change.compareDocumentPosition(panel().getByRole('group', { name: 'Level 1' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const made = within(screen.getByRole('region', { name: 'Choices made' }));
+    expect(made.queryByText(/Lamplighter prepared/)).toBeNull();
+    await click(made.getByRole('button', { name: 'Spells: change them under Spells.' }));
+    expect(document.activeElement).toBe(within(region).getByRole('heading', { name: 'Spells' }));
+  });
+
+  it('has nothing under the choices made before a spell is picked', () => {
+    open(caster(2));
+    expect(screen.queryByRole('region', { name: 'Choices made' })).toBeNull();
+  });
+
+  it('names what is marked among his spells', () => {
+    const mark = spellChoice('blast', 2, { label: 'Agonizing Blast cantrip', spells: { lists: { 1: ['wizard'] }, min: 0, max: 9, among: 'known' } });
+    open(lib([{ ...casting(), choices: [spellChoice('prepared', 2), mark] }]), {
+      choices: { [PREPARED]: ['fireball', 'sleep'], 'lamp:blast': ['sleep', 'fireball'] },
+    });
+    expect(panel().getByText('Agonizing Blast cantrip: Fireball, Sleep')).toBeDefined();
+    expect(panel().getByText('Lamplighter prepared')).toBeDefined();
+  });
+
+  it('says which slot to use for a level that has none', () => {
+    const gift = feature('Gift', { effects: [{ kind: 'spells', spells: { 1: ['light', 'bless', 'fireball', 'wish'] } }] });
+    open(lib([casting({ slots: { 1: { 3: 2, 4: 1 } } })], [gift]));
+    expect(level('Level 1').getByText('Use a level 3 slot.')).toBeDefined();
+    for (const name of ['Cantrips', 'Level 3', 'Level 9']) expect(level(name).queryByText(/^Use a/)).toBeNull();
+  });
+
+  it('cuts a long casting time short, and the spell in full has it all', async () => {
+    open(caster(), { choices: { [PREPARED]: ['counterspell'] } });
+    const row = level('Level 3').getByRole('button', { name: /^Counterspell/ });
+    expect(row.textContent).toBe('Counterspell Reaction · 60 feet');
+    await click(row);
+    expect(dialog().getByText(/^Reaction, which you take when you see/)).toBeDefined();
+  });
+});
+
+describe('a spell in full', () => {
+  const read = async (id: string, name: string) => {
+    open(caster(3, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 9 } }), { choices: { [PREPARED]: [id] } });
+    await click(panel().getByRole('button', { name: new RegExp(`^${name}`) }));
+    return screen.getByRole('dialog', { name });
+  };
+
+  it('has everything about it', async () => {
+    const text = (await read('acid-arrow', 'Acid Arrow')).textContent;
+    for (const part of ['Level 2 Evocation', '90 feet', 'V, S, M (powdered rhubarb leaf)', 'Instantaneous', 'A shimmering green arrow'])
+      expect(text).toContain(part);
+    expect(dialog().getByText('Using a Higher-Level Spell Slot.').tagName).toBe('STRONG');
+  });
+
+  it('says that a Ritual is one', async () => {
+    expect((await read('detect-magic', 'Detect Magic')).textContent).toContain('Action or Ritual');
+  });
+
+  it('shows a table as one, under its name', async () => {
+    await read('teleport', 'Teleport');
+    const table = dialog().getByRole('table', { name: 'Teleportation Outcome' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Familiarity', 'Mishap', 'Similar Area', 'Off Target', 'On Target',
+    ]);
+    expect(within(table).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('picks out the entries of a stat block, and nothing else', async () => {
+    const shown = await read('summon-dragon', 'Summon Dragon');
+    const bold = [...shown.querySelectorAll('strong')].map((e) => e.textContent);
+    expect(bold).toEqual([
+      'Using a Higher-Level Spell Slot.', 'AC', 'HP', 'Speed', 'Resistances', 'Immunities', 'Senses', 'Languages', 'CR',
+      'Shared Resistances.', 'Multiattack.', 'Rend.', 'Breath Weapon.',
+    ]);
+  });
+
+  it('leaves such words alone outside one', async () => {
+    const plainWords = { ...turnipStorm, id: 'plain-words', name: 'Plain Words', text: 'Speed is all.\nSenses fail.' };
+    const library = caster();
+    open({ ...library, spells: [...library.spells, plainWords] }, { choices: { [PREPARED]: ['plain-words'] } });
+    await click(panel().getByRole('button', { name: /^Plain Words/ }));
+    expect(screen.getByRole('dialog').querySelector('strong')).toBeNull();
+  });
+
+  it('starts a second table where the headings do', async () => {
+    await read('scrying', 'Scrying');
+    expect(dialog().getAllByRole('table').map((t) => within(t).getAllByRole('row').length)).toEqual([4, 4]);
+  });
+
+  it('shows HTML as text', async () => {
+    const shown = await read('turnip-storm', 'Turnip Storm');
+    expect(shown.textContent).toContain('<b>Turnips</b> <script>fall</script>.');
+    expect(shown.querySelector('b, script')).toBeNull();
+  });
+});
+
+describe('the picker', () => {
+  it('finds a spell by part of its name, in any case', async () => {
+    open(caster());
+    await openPicker();
+    await search('MISS');
+    expect(offered()).toEqual(['Magic Missile']);
+    await search('nothing at all');
+    expect(offered()).toEqual([]);
+    expect(dialog().getByText('No spell here has that in its name.')).toBeDefined();
+  });
+
+  it('finds a name whichever way its apostrophe or accents are typed', async () => {
+    const odd = { ...turnipStorm, id: 'odd', name: 'Élan’s Lamp' };
+    const library = caster();
+    open({ ...library, spells: [...library.spells, odd] });
+    await openPicker();
+    for (const typed of ["elan's", 'elan’s', 'elans', 'Élan']) {
+      await search(typed);
+      expect(offered(), typed).toEqual(['Élan’s Lamp']);
+    }
+  });
+
+  it('finds a name however it is spaced or spelt', async () => {
+    const colour = { ...turnipStorm, id: 'colour', name: 'Turnip-Coloured Lamp' };
+    const library = caster();
+    open({ ...library, spells: [...library.spells, colour] });
+    await openPicker();
+    for (const [typed, name] of [
+      ['mage armour', 'Mage Armor'], ['mage armou', 'Mage Armor'], ['mage armor', 'Mage Armor'], ['colour spr', 'Color Spray'],
+      ['fire ball', 'Fireball'], ['magicmissile', 'Magic Missile'], ['turnip colored', 'Turnip-Coloured Lamp'], ['turnip-coloured', 'Turnip-Coloured Lamp'],
+    ] as const) {
+      await search(typed);
+      expect(offered(), typed).toEqual([name]);
+    }
+  });
+
+  it('shows one spell level at a time', async () => {
+    open(caster());
+    await openPicker();
+    const levels = within(dialog().getByRole('group', { name: 'Spell level' }));
+    expect(levels.getAllByRole('button').map((b) => b.textContent)).toEqual(['All', '1', '2', '3']);
+    await click(levels.getByRole('button', { name: 'Level 3' }));
+    expect(offered()).toContain('Fireball');
+    expect(offered()).not.toContain('Magic Missile');
+    await search('missile');
+    expect(dialog().getByText('No spell of this level has that in its name.')).toBeDefined();
+    await click(levels.getByRole('button', { name: 'All' }));
+    expect(offered()).toEqual(['Magic Missile']);
+  });
+
+  it('has the ticked ones first as it opens, and leaves them there', async () => {
+    const saved = open(caster(), { choices: { [PREPARED]: ['sleep'] } });
+    await openPicker();
+    const before = offered();
+    expect(before[0]).toBe('Sleep');
+    await click(box('Alarm'));
+    expect(offered()).toEqual(before);
+    expect(saved().choices[PREPARED]).toEqual(['sleep', 'alarm']);
+    expect(dialog().getByText(/2 of 3 chosen/)).toBeDefined();
+  });
+
+  it('stops at the count', async () => {
+    open(caster(1));
+    await openPicker();
+    await click(box('Alarm'));
+    expect(dialog().getByText(/Take one back to swap it/).textContent).toBe('1 of 1 chosen. Take one back to swap it.');
+    expect(boxes().filter((b) => !b.disabled).map((b) => b.checked)).toEqual([true]);
+    await click(box('Alarm'));
+    expect(boxes().every((b) => !b.disabled && !b.checked)).toBe(true);
+  });
+
+  it('forgets what he takes back, though a lower level had hidden it', async () => {
+    const saved = open(caster(2), { choices: { [PREPARED]: ['alarm', 'sleep', 'blur'] } });
+    await click(panel().getByRole('button', { name: /Lamplighter prepared/ }));
+    for (const name of ['Alarm', 'Blur', 'Blur', 'Acid Arrow']) await click(box(name));
+    expect(saved().choices[PREPARED]).toEqual(['sleep', 'acid-arrow']);
+  });
+
+  it('reads a spell without picking it', async () => {
+    const saved = open(caster());
+    await openPicker();
+    await search('fireball');
+    await click(dialog().getByRole('button', { name: 'Read Fireball' }));
+    expect(screen.getByRole('dialog', { name: 'Fireball' }).textContent).toContain('8d6 Fire damage');
+    expect(saved().choices).toEqual({});
+    await click(dialog().getByRole('button', { name: 'Close' }));
+    expect(dialog().getByRole('searchbox')).toHaveProperty('value', 'fireball');
+    expect(box('Fireball').checked).toBe(false);
+  });
+
+  it('says why a spell can’t be picked', async () => {
+    open(lib([{ ...casting(), choices: [spellChoice('prepared', 3)] }], [feature('Gift', { effects: [{ kind: 'spells', spells: { 1: ['sleep'] } }] })]));
+    await openPicker();
+    await search('sleep');
+    expect(box('Sleep').disabled).toBe(true);
+    expect(box('Sleep').closest('label')!.textContent).toContain('Already have this');
+  });
+
+  it('says that an always prepared pick frees the place of one he has prepared', async () => {
+    const always: Partial<Choice> = { always: true, spells: { lists: { 1: ['wizard'] }, min: 0, max: 'slots' } };
+    const cantrips: Partial<Choice> = { spells: { lists: { 1: ['wizard'] }, min: 0, max: 0 } };
+    const l = lib([{ ...casting(), choices: [spellChoice('cantrips', 1, cantrips), spellChoice('prepared', 1), spellChoice('discoveries', 2, always)] }]);
+    open(l, { choices: { 'lamp:cantrips': ['light'], [PREPARED]: ['sleep'] } });
+    await openPicker(/Lamplighter discoveries/);
+    const line = async (name: string) => {
+      await search(name);
+      return box(name).closest('label')!.textContent;
+    };
+    expect(await line('Light')).toContain('Known already. Picking it here frees a place.');
+    expect(await line('Alarm')).not.toContain('already');
+    expect(await line('Sleep')).toContain('Prepared already. Picking it here frees a place.');
+    expect(box('Sleep').disabled).toBe(false);
+    await click(box('Sleep'));
+    expect(await line('Sleep')).not.toContain('already');
+    await click(dialog().getByRole('button', { name: 'Done' }));
+    // Where there is nothing to free, it says nothing of the kind.
+    await openPicker();
+    expect(dialog().queryByText(/frees a place/)).toBeNull();
+  });
+
+  it('says what to do when there is nothing to pick from', async () => {
+    open(caster(2, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', among: 'book' } }));
+    await openPicker();
+    expect(dialog().getByText('Put some spells in the spellbook first.')).toBeDefined();
+  });
+
+  it('draws 60 of 339 spells, then more when asked', async () => {
+    const all = { lists: { 1: ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'] }, min: 0, max: 9 };
+    open({ ...caster(20, { spells: all }), spells: builtIn.spells });
+    await openPicker();
+    expect(boxes()).toHaveLength(60);
+    await click(dialog().getByRole('button', { name: 'Show more' }));
+    expect(boxes()).toHaveLength(120);
+    await search('a');
+    expect(boxes()).toHaveLength(60);
+    await search('');
+    for (const drawn of [120, 180, 240, 300, 339]) {
+      const more = dialog().getByRole('button', { name: 'Show more' });
+      more.focus();
+      await click(more);
+      expect(boxes()).toHaveLength(drawn);
+      // The button is gone after the last time.
+      expect(document.activeElement).toBe(drawn === 339 ? boxes()[300] : more);
+    }
+    expect(dialog().queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+describe('other options with conditions', () => {
+  const invocations = (count: number, chosen: string[] = []) => {
+    const library = lib([feature('Invocations', {
+      choices: [{
+        id: 'inv', label: 'Invocations', count: { 1: count }, kind: 'plain',
+        options: [
+          { id: 'blade', name: 'Pact of the Blade' },
+          { id: 'thirst', name: 'Thirsting Blade', level: 5, needs: 'blade' },
+          { id: 'late', name: 'Late Lamp', level: 9 },
+          { id: 'blast', name: 'Glowing Blast', repeat: 2 },
+        ],
+      }],
+    })]);
+    return open(library, { choices: { 'lamp:inv': chosen } });
+  };
+  const row = (name: string) => dialog().getByText(name).closest('.option')!;
+
+  it('say why they are off', async () => {
+    invocations(4);
+    await openPicker(/^Invocations/);
+    expect(row('Thirsting Blade').textContent).toContain('Needs Pact of the Blade');
+    expect(row('Late Lamp').textContent).toContain('From level 9');
+    await click(dialog().getByLabelText('Pact of the Blade'));
+    expect(row('Thirsting Blade').textContent).toBe('Thirsting Blade');
+  });
+
+  it('are counted when they can be picked more than once', async () => {
+    const saved = invocations(4);
+    await openPicker(/^Invocations/);
+    const add = () => dialog().getByRole<HTMLButtonElement>('button', { name: 'Add 1 to Glowing Blast' });
+    await click(add());
+    await click(add());
+    expect(saved().choices['lamp:inv']).toEqual(['blast', 'blast']);
+    expect(add().disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Change/ }).textContent).toContain('Glowing Blast ×2');
+    await click(dialog().getByRole('button', { name: 'Take 1 from Glowing Blast' }));
+    expect(saved().choices['lamp:inv']).toEqual(['blast']);
+  });
+});

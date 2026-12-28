@@ -55,6 +55,11 @@ describe('unfinished parts are left out', () => {
     expect(pick({ count: { 1: 2 } })).toMatchObject({ count: { 1: 0 }, options: [] });
   });
 
+  test('except that spells come from elsewhere, and an option may be picked again', () => {
+    expect(pick({ kind: 'spell', count: { 1: 4 } }).count).toEqual({ 1: 4 });
+    expect(pick({ count: { 1: 5 }, options: [{ id: 'a', name: 'A', repeat: 3 }, { id: 'b', name: 'B' }] }).count).toEqual({ 1: 4 });
+  });
+
   test('points for ability scores can always all be used', () => {
     const boost = (n: number) =>
       pick({ kind: 'abilityBoost', maxEach: 2, count: { 1: 3 }, options: ['str', 'dex', 'con'].slice(0, n).map((id) => ({ id, name: id })) }).count[1];

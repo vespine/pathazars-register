@@ -5,7 +5,11 @@ const printTitle = (name: string): string =>
   name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').replace(/\s+/g, ' ').trim() || 'Unnamed character';
 
 /** Opens the print screen. While this is shown, the browser's own print menu gives the same page. */
-export function PrintButton({ name }: { name: string }) {
+export function PrintButton({ name, descriptions }: {
+  name: string;
+  /** Whether to print what each spell does. Only for a character with spells. */
+  descriptions?: { on: boolean; onChange(on: boolean): void };
+}) {
   const [failed, setFailed] = useState(false);
 
   // A layout effect, so that leaving the sheet puts the title back at once.
@@ -41,6 +45,12 @@ export function PrintButton({ name }: { name: string }) {
       <button type="button" aria-describedby="print-hint" onClick={print}>
         Print or save as PDF
       </button>
+      {descriptions && (
+        <label class="option">
+          <input type="checkbox" checked={descriptions.on} onChange={(e) => descriptions.onChange(e.currentTarget.checked)} />
+          Print the spell descriptions too
+        </label>
+      )}
       <p class="note" id="print-hint">
         For paper or a PDF. To be able to load a character again, post a copy (backup).
       </p>

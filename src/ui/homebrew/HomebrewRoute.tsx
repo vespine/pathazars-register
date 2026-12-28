@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import type { Homebrew } from '../../homebrew/model';
+import { withItem, type Homebrew } from '../../homebrew/model';
 import type { Background, ClassDef, ContentItem, Species, Subclass } from '../../rules/types';
 import { homebrewName, KIND_NAMES } from '../format';
 import { homebrewKeeper } from '../heldHomebrew';
@@ -36,7 +36,7 @@ export function HomebrewRoute({ id, warning }: { id: string; warning: ComponentC
             </ScreenHeading>
             <Form
               homebrew={h}
-              onChange={(item) => onChange({ ...h, item, updatedAt: new Date().toISOString() } as Homebrew)}
+              onChange={(item) => onChange(withItem(h, item))}
             />
           </div>
         </>

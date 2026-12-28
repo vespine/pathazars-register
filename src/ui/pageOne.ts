@@ -2,7 +2,7 @@
 // stylesheet can't move what is too long to another page. Heights and widths are in millimetres, and
 // err on the large side: a browser's own font may be wider than the one this was tried with.
 
-import type { Tracker } from '../rules/types';
+import type { TrackerNow } from '../rules/derive';
 import { restNotes } from './format';
 
 const LINE = 4.8;
@@ -64,7 +64,7 @@ const PART_GAP = 3;
 const SMALL = 9;
 
 /** A name, its boxes or a line to write on, and the notes, which go below each other if they must. */
-export function trackerHeight(t: Tracker, boxes: number | null): number {
+export function trackerHeight(t: TrackerNow, boxes: number | null): number {
   const notes = restNotes(t);
   const parts = [
     { width: textWidth(t.name) * 1.1, height: linesOf(t.name) * LINE },

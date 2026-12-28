@@ -13,8 +13,8 @@ export async function finishCharacter(
   level: string,
   { species = 'dwarf', background = 'soldier', cls = 'barbarian' } = {},
 ) {
-  await page.getByLabel('Name').fill('Thora');
-  await page.getByLabel('Level').selectOption(level);
+  await page.getByLabel('Name', { exact: true }).fill('Thora');
+  await page.getByLabel('Level', { exact: true }).selectOption(level);
   await page.getByLabel('Species').selectOption(species);
   await page.getByLabel('Class', { exact: true }).selectOption(cls);
   await page.getByLabel('Background').selectOption(background);
@@ -40,3 +40,32 @@ export async function finishCharacter(
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
 }
+
+/** Everything the sheet shows: its words and what is in its fields. */
+export const snapshot = (page: Page) =>
+  page.locator('.sheet').evaluate((sheet) => ({
+    text: (sheet as HTMLElement).innerText,
+    fields: [...sheet.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].map((f) =>
+      f instanceof HTMLInputElement && f.type === 'checkbox' ? f.checked : f.value,
+    ),
+  }));
+
+export const clearDatabase = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase('pathazar');
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      }),
+  );
+
+/** Loads a backup from a file, on the roll. */
+export async function load(page: Page, path: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Load a copy (restore)' }).click();
+  await (await chooser).setFiles(path);
+}
+
+/** Resolves once every file is on the device. */
+export const offlineReady = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready));

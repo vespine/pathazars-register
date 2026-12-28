@@ -324,7 +324,7 @@ test('the form shows what another window saved, and what it deleted', async () =
 });
 
 test('homebrew that cannot be read is not called missing', async () => {
-  await elsewhere({ ...TURNIPFOLK, schemaVersion: 2 } as unknown as Homebrew);
+  await elsewhere({ ...TURNIPFOLK, schemaVersion: 3 } as unknown as Homebrew);
   location.hash = `#/h/${TURNIPFOLK.id}`;
   render(<App />);
   expect((await screen.findByRole('alert')).textContent).toBe("Your homebrew couldn't be opened. Nothing has been deleted.");

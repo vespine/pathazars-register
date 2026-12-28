@@ -2,8 +2,8 @@ import type { Character } from '../character/model';
 import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
-import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
-import type { Ability, Option, Tracker } from '../rules/types';
+import type { ActiveChoice, Sheet, SheetFeature, TrackerNow } from '../rules/derive';
+import type { Ability, Option, Restored, Tracker } from '../rules/types';
 import { couldNotOpen } from './heldHomebrew';
 
 export const ABILITY_NAMES: [Ability, string][] = [
@@ -66,6 +66,9 @@ export const signed = (n: number | null): string =>
 
 export const copiesOf = (id: string, picks: string[]): number => picks.filter((p) => p === id).length;
 
+/** Whether it has picks left to make. Never for a choice he need not make. */
+export const stillToChoose = ({ choice, chosen, count }: ActiveChoice): boolean => !choice.optional && chosen.length < count;
+
 /** Longer text is only under the feature, so that page 1 of the paper copy never runs over. */
 const LONGEST_PICK_TEXT = 40;
 export const LONGEST_EQUIPMENT = 300;
@@ -74,9 +77,11 @@ export const LONGEST_EQUIPMENT = 300;
 export function pickedText(active: ActiveChoice): string {
   const { choice, chosen } = active;
   const inWords = (o: Option) => {
-    if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
+    const copies = copiesOf(o.id, chosen);
+    if (choice.kind === 'abilityBoost') return `${o.name} +${copies}`;
     // An equipment package is only called "A" or "B". One too long for a line is written out below.
     if (choice.kind === 'equipment') return o.text && o.text.length <= LONGEST_EQUIPMENT ? o.text : o.name;
+    if (copies > 1) return `${o.name} ×${copies}`;
     // Needed in play, such as a weapon's mastery.
     return choice.kind === 'plain' && o.text && o.text.length <= LONGEST_PICK_TEXT ? `${o.name} (${o.text})` : o.name;
   };
@@ -84,7 +89,7 @@ export function pickedText(active: ActiveChoice): string {
 }
 
 /** What each rest does to a tracker, such as "Long rest restores all." */
-export function restNotes({ mode, shortRest, longRest }: Tracker): string {
+export function restNotes({ mode, shortRest, longRest }: TrackerNow): string {
   const note = (rest: string, amount: number | 'all') => {
     if (amount === 0) return [];
     if (mode !== 'counter') return [`${rest} restores ${amount}.`];
@@ -93,11 +98,27 @@ export function restNotes({ mode, shortRest, longRest }: Tracker): string {
   return [...note('Short rest', shortRest), ...note('Long rest', longRest)].join(' ');
 }
 
+/** What gives back a spell slot, or a casting without one. */
+export function backAfter(shortRest: Restored, longRest: Restored): string {
+  if (shortRest === 'all') return 'Back after a Short or Long Rest';
+  if (shortRest === 0) return longRest === 0 ? '' : `${longRest === 'all' ? 'Back' : `${longRest} back`} after a Long Rest`;
+  return `${shortRest} back after a Short Rest, ${longRest} after a Long Rest`;
+}
+
+/** Why an option that is unavailable at this character level can't be picked. */
+export function whyOff(o: Option, { choice, chosen }: ActiveChoice, level: number): string {
+  if (o.level !== undefined && o.level > level) return `From level ${o.level}`;
+  if (o.needs !== undefined && !chosen.includes(o.needs)) {
+    return `Needs ${choice.options.find((other) => other.id === o.needs)?.name ?? 'another option'}`;
+  }
+  return 'Already have this';
+}
+
 /** The most uses drawn as boxes to tick. */
 const MOST_BOXES = 12;
 
 /** Whether a tracker is boxes to tick. If not, it is a number. */
-export const hasBoxes = ({ mode }: Tracker, max: number | null): max is number =>
+export const hasBoxes = ({ mode }: Pick<Tracker, 'mode'>, max: number | null): max is number =>
   mode !== 'counter' && max !== null && max <= MOST_BOXES;
 
 /** A value from the class's table, such as "Rage Damage: +2". */

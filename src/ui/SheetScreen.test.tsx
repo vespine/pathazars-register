@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn } from '../content';
 import { byId } from '../content/testHelpers';
+import { missingFrom } from '../homebrew/uses';
 import type { ClassDef, Feature, Library, Species } from '../rules/types';
+import type { Loaded } from '../storage/db';
+import { resetHomebrew, takeIn } from './heldHomebrew';
 import { LibraryContext } from './LibraryContext';
 import { SheetScreen } from './SheetScreen';
 
@@ -102,6 +105,116 @@ test('a single choice replaces, and can be cleared', async () => {
   expect(saved().choices['barbarian:equipment']).toEqual([]);
 });
 
+test('“Not chosen” also forgets a pick that is gone, which a backup would warn about', async () => {
+  const key = 'barbarian:subclass';
+  const { saved } = open({ classId: 'barbarian', level: 3, choices: { [key]: ['hb-gone'] } });
+  expect(missingFrom([], saved())).toBe(true);
+  await fireEvent.click(holes().getByRole('button', { name: /Barbarian subclass/ }));
+  await fireEvent.click(picker().getByLabelText(/Berserker/));
+  expect(saved().choices[key]).toEqual(['berserker', 'hb-gone']);
+  expect(missingFrom([], saved())).toBe(false);
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().choices[key]).toEqual([]);
+  expect(missingFrom([], saved())).toBe(false);
+});
+
+test('“Not chosen” can be tapped when it is what shows already', async () => {
+  const key = 'barbarian:subclass';
+  const { saved } = open({ classId: 'barbarian', level: 3, choices: { [key]: ['hb-gone'] } });
+  await fireEvent.click(holes().getByRole('button', { name: /Barbarian subclass/ }));
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().choices[key]).toEqual([]);
+  const { updatedAt } = saved();
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().updatedAt).toBe(updatedAt);
+});
+
+describe('“Not chosen” where more is stored than counts', () => {
+  const KEY = 'gleaner:tricks';
+  const gleaner: ClassDef = {
+    ...byId(builtIn.classes, 'barbarian'),
+    id: 'gleaner',
+    name: 'Gleaner',
+    choices: [{
+      id: 'tricks', label: 'Tricks', count: { 1: 1, 2: 3 }, kind: 'plain',
+      options: ['Hop', 'Skip', 'Jump', 'Spin'].map((name) => ({ id: name.toLowerCase(), name })),
+    }],
+    features: [],
+  };
+  const library = { ...builtIn, classes: [...builtIn.classes, gleaner] };
+  const openTricks = async (...picks: string[]) => {
+    const { saved } = open({ classId: 'gleaner', level: 2, choices: { [KEY]: picks } }, library);
+    await choose('Level', '1');
+    await fireEvent.click(button(/^Tricks/));
+    return saved;
+  };
+  const notChosen = async () => {
+    await fireEvent.click(picker().getByLabelText('Not chosen'));
+    await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
+  };
+  const couldNotRead = (change: Partial<Loaded>) =>
+    takeIn({
+      characters: [], unreadable: [], gone: [], homebrew: [], unreadableHomebrew: [], goneHomebrew: [], homebrewFailed: false,
+      ...change,
+    });
+  afterEach(resetHomebrew);
+
+  test('takes back that pick alone, and the rest return with the level', async () => {
+    const saved = await openTricks('hop', 'skip', 'jump');
+    await notChosen();
+    expect(holes().getByRole('button', { name: /^Tricks/ })).toBeDefined();
+    await choose('Level', '2');
+    expect(button(/^Tricks.*Skip, Jump/)).toBeDefined();
+    expect(saved().choices[KEY]).toEqual(['taken-back:hop', 'skip', 'jump']);
+  });
+
+  test('changes nothing the second time', async () => {
+    const saved = await openTricks('hop', 'skip', 'jump');
+    await fireEvent.click(picker().getByLabelText('Not chosen'));
+    const { updatedAt } = saved();
+    await fireEvent.click(picker().getByLabelText('Not chosen'));
+    expect(saved().updatedAt).toBe(updatedAt);
+  });
+
+  test('forgets deleted homebrew among them, and nothing else that isn’t offered', async () => {
+    const saved = await openTricks('hop', 'hb-gone', 'skip', 'from-a-newer-version');
+    await notChosen();
+    expect(saved().choices[KEY]).toEqual(['taken-back:hop', 'skip', 'from-a-newer-version']);
+  });
+
+  const subclass = 'barbarian:subclass';
+  const clearSubclass = async () => {
+    const { saved } = open({ classId: 'barbarian', level: 3, choices: { [subclass]: ['berserker', 'hb-gone'] } });
+    await fireEvent.click(button(/Barbarian subclass.*Berserker/));
+    await notChosen();
+    return saved().choices[subclass];
+  };
+
+  test.each<[string, Partial<Loaded>]>([
+    ['it couldn’t be read', { unreadableHomebrew: [{ id: 'hb-gone', reason: 'newer' }] }],
+    ['no homebrew could be read', { homebrewFailed: true }],
+  ])('keeps a homebrew subclass if %s', async (_, loaded) => {
+    couldNotRead(loaded);
+    expect(await clearSubclass()).toEqual(['taken-back:berserker', 'hb-gone']);
+  });
+
+  test('forgets one that is gone though other homebrew couldn’t be read', async () => {
+    couldNotRead({ unreadableHomebrew: [{ id: 'hb-other', reason: 'invalid' }] });
+    expect(await clearSubclass()).toEqual([]);
+  });
+
+  test('keeps a homebrew subclass that is here, for a class that doesn’t offer it now', async () => {
+    const elsewhere = { ...byId(builtIn.subclasses, 'thief'), id: 'hb-here' };
+    const { saved } = open(
+      { classId: 'barbarian', level: 3, choices: { [subclass]: ['berserker', 'hb-here'] } },
+      { ...builtIn, subclasses: [...builtIn.subclasses, elsewhere] },
+    );
+    await fireEvent.click(button(/Barbarian subclass.*Berserker/));
+    await notChosen();
+    expect(saved().choices[subclass]).toEqual(['taken-back:berserker', 'hb-here']);
+  });
+});
+
 test('editing a choice at a lower level keeps the picks the level hides', async () => {
   const key = 'barbarian:weapon-mastery';
   const { saved } = open({
@@ -110,7 +223,7 @@ test('editing a choice at a lower level keeps the picks the level hides', async 
   await choose('Level', '3');
   await fireEvent.click(button(/Weapon Mastery.*Change/));
   await fireEvent.click(picker().getByLabelText(/Handaxe/));
-  expect(saved().choices[key]).toEqual(['greataxe']); // the hidden pick does not step in
+  expect(saved().choices[key]).toEqual(['greataxe', 'taken-back:handaxe', 'maul']); // the hidden pick does not step in
   await fireEvent.click(picker().getByLabelText(/Handaxe/));
   await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
   expect(button(/Weapon Mastery.*Change/).textContent).not.toContain('Maul');

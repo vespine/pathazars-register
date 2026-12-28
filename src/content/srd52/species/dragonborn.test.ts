@@ -20,7 +20,7 @@ describe('Dragonborn', () => {
       [5, 'Draconic Flight'],
     ]);
     expect(feature(dragonborn, 'darkvision').text).toBe('You have Darkvision with a range of 60 feet.');
-    expect(feature(dragonborn, 'breath-weapon').column!.values).toEqual({ 1: '1d10', 5: '2d10' });
+    expect(feature(dragonborn, 'breath-weapon').column!.values).toEqual({ 1: '1d10', 5: '2d10', 11: '3d10', 17: '4d10' });
     expect(feature(dragonborn, 'breath-weapon').tracker).toEqual({
       id: 'breath-weapon', name: 'Breath Weapon', max: 'proficiencyBonus', shortRest: 0, longRest: 'all',
     });

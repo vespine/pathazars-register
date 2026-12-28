@@ -37,6 +37,8 @@ export function LevelTable(p: {
   features: Feature[];
   /** For a class: the choices that come with it, whose ids a new one must not share. Subclasses have no subclass choice. */
   classChoices?: Choice[];
+  /** The class's name, if it is a copy. */
+  copyName?: string;
   onChange(features: Feature[]): void;
 }) {
   const { features, classChoices, onChange } = p;
@@ -181,6 +183,7 @@ export function LevelTable(p: {
                   key={editing.id}
                   feature={editing}
                   withLevel
+                  copyName={p.copyName}
                   onChange={(next) => {
                     const moved = next.level !== editing.level;
                     if (moved && toMend()) return redraw((n) => n + 1);

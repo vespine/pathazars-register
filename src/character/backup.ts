@@ -1,8 +1,8 @@
 // Backup files. Anything read from one is untrusted: every record goes through parseCharacter or
 // parseHomebrew.
 
-import { newHomebrewId, parseHomebrew, type Homebrew } from '../homebrew/model';
-import { isDate, isObject, parseCharacter, record, type Character } from './model';
+import { newHomebrewId, parseHomebrew, withSuffix, type Homebrew } from '../homebrew/model';
+import { idOf, isDate, isObject, isTakenBack, parseCharacter, record, TAKEN_BACK, type Character } from './model';
 
 export interface Contents {
   characters: Character[];
@@ -182,6 +182,9 @@ function keyAt(key: string, moved: Moved): string {
   return end < 0 ? key : at(key.slice(0, end), moved) + key.slice(end);
 }
 
+/** A stored pick, or the mark of one taken back, with its id moved. */
+const pickAt = (entry: string, moved: Moved): string => (isTakenBack(entry) ? TAKEN_BACK : '') + at(idOf(entry), moved);
+
 /** The character, using the homebrew under its new ids. */
 function repoint(c: Character, moved: Moved): Character {
   const idAt = (id: string | null) => id && at(id, moved);
@@ -191,7 +194,7 @@ function repoint(c: Character, moved: Moved): Character {
     classId: idAt(c.classId),
     backgroundId: idAt(c.backgroundId),
     choices: record(
-      Object.entries(c.choices).map(([key, picks]) => [keyAt(key, moved), picks.map((p) => at(p, moved))]),
+      Object.entries(c.choices).map(([key, picks]) => [keyAt(key, moved), picks.map((p) => pickAt(p, moved))]),
     ),
     trackersUsed: record(Object.entries(c.trackersUsed).map(([key, used]) => [keyAt(key, moved), used])),
   };
@@ -206,6 +209,40 @@ function moveItem(h: Homebrew, id: string, moved: Moved): Homebrew {
   const classId = classOf(h);
   const change = classId === undefined ? {} : { [h.kind === 'subclass' ? 'classId' : 'subclassesFrom']: at(classId, moved) };
   return { ...h, id, item: { ...h.item, ...change, id } } as Homebrew;
+}
+
+/**
+ * Gives each item that was moved to a new id a number after its name, if something else of its kind has the
+ * name already. The number is the first that is free.
+ */
+function numbered(existing: Homebrew[], merged: Homebrew[], isMoved: (h: Homebrew) => boolean): Homebrew[] {
+  const tag = ({ kind, item }: Homebrew, name = item.name) => `${kind}:${name.trim()}`;
+  const replaced = new Set(merged.map((h) => h.id));
+  const others = [...existing.filter((h) => !replaced.has(h.id)), ...merged.filter((h) => !isMoved(h))];
+  const taken = new Set(others.map((h) => tag(h)));
+  /** Where to go on from a number that is known to be taken, so that thousands of one name stay quick. */
+  const after = new Map<string, number>();
+  const firstFree = (from: number, tagOf: (n: number) => string): number => {
+    const passed: string[] = [];
+    let n = from;
+    for (let key = tagOf(n); taken.has(key); key = tagOf(n)) {
+      passed.push(key);
+      n = after.get(key) ?? n + 1;
+    }
+    for (const key of passed) after.set(key, n);
+    return n;
+  };
+  return merged.map((h) => {
+    if (!isMoved(h)) return h;
+    let { name } = h.item;
+    const [, base, had] = /^(.+?)(?: \((\d{1,4})\))?$/s.exec(name.trim()) ?? [];
+    if (base && taken.has(tag(h))) {
+      const numberedName = (n: number) => withSuffix(base, ` (${n})`);
+      name = numberedName(firstFree(Number(had ?? 1) + 1, (n) => tag(h, numberedName(n))));
+    }
+    taken.add(tag(h, name));
+    return { ...h, item: { ...h.item, name } } as Homebrew;
+  });
 }
 
 /** The homebrew to save, and where to find what has a new id. */
@@ -244,10 +281,9 @@ function mergeHomebrew(
     }
   }
 
-  return {
-    homebrew: entries.filter(({ h, id, fate }) => fate !== 'leave' || id !== h.id).map(({ h, id }) => moveItem(h, id, moved)),
-    moved,
-  };
+  const merged = entries.filter(({ h, id, fate }) => fate !== 'leave' || id !== h.id).map(({ h, id }) => moveItem(h, id, moved));
+  const newIds = new Set(entries.filter(({ h, id }) => id !== h.id).map(({ id }) => id));
+  return { homebrew: numbered(existing, merged, (h) => newIds.has(h.id)), moved };
 }
 
 /**

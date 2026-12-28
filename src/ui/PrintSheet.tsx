@@ -1,22 +1,26 @@
 import type { ComponentChildren } from 'preact';
 import type { Character } from '../character/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
-import type { ActiveChoice, Sheet } from '../rules/derive';
-import type { Tracker } from '../rules/types';
+import type { ActiveChoice, Sheet, TrackerNow } from '../rules/derive';
 import { Expert } from './AbilityPanel';
+import { OnlyNumbers, tooManyBoxes } from './boxes';
 import { FeatureText, PickTexts } from './FeatureText';
-import { ABILITY_NAMES, armorCosts, columnText, contentName, hasBoxes, pickedText, restNotes, signed, trainingText } from './format';
+import {
+  ABILITY_NAMES, armorCosts, columnText, contentName, hasBoxes, pickedText, restNotes, signed, stillToChoose, trainingText,
+} from './format';
 import { useLibrary } from './LibraryContext';
 import { fitOnPageOne, LONG_NAME, lostToNames, lostToWorn, textHeight, trackerHeight } from './pageOne';
+import { Blank, MOST_BLANKS, Stat, TickBoxes, Unmade, WriteCount } from './printParts';
+import { PrintSpells } from './spells/PrintSpells';
 
-/** Kinds of choice whose picks are already printed under equipment or proficiencies. */
+/** Kinds of choice whose picks are already printed under equipment or proficiencies. Spells have a page of their own. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
+
+/** What page 1 had no room for shares a sheet with the spells if it is no higher than this, in millimetres. */
+const LITTLE_LEFT = 90;
 
 /** The start of a name too long for the top of page 1. All of it is on the next page. */
 const shorten = (name: string) => (name.length > 60 ? `${name.slice(0, 59)}…` : name);
-
-/** The most lines to write on for one choice. */
-const MOST_BLANKS = 4;
 
 /** A choice still to be made, with what is picked so far, and how many are left if that is more than the lines. */
 function unmadeText(a: ActiveChoice): string {
@@ -38,10 +42,18 @@ interface Section {
 }
 
 /** The paper copy. Hidden on screen; print.css shows it, and nothing else, on paper. */
-export function PrintSheet({ character: c, sheet }: { character: Character; sheet: Sheet }) {
+export function PrintSheet({ character: c, sheet, describeSpells }: {
+  character: Character;
+  sheet: Sheet;
+  /** Prints what each spell does. */
+  describeSpells: boolean;
+}) {
   const library = useLibrary();
-  const unmade = sheet.choices.filter((a) => a.chosen.length < a.count);
-  const made = sheet.choices.filter((a) => !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind));
+  const choices = sheet.choices.filter((a) => a.choice.kind !== 'spell');
+  const unmade = choices.filter(stillToChoose);
+  const made = choices.filter(
+    (a) => a.chosen.length > 0 && !unmade.includes(a) && !SHOWN_ELSEWHERE.includes(a.choice.kind),
+  );
   // Those of the class and subclass come first, as he uses them most.
   const lessUsed = [c.speciesId, c.backgroundId];
   const trackers = sheet.features
@@ -51,7 +63,8 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         : [],
     )
     .sort((a, b) => Number(a.later) - Number(b.later));
-  const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
+  const onlyNumbers = tooManyBoxes(sheet);
+  const boxes = trackers.filter((t) => !onlyNumbers && hasBoxes(t.tracker, t.max));
   const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
   const category = library.armor.find((a) => a.id === c.armorId)?.category;
@@ -85,11 +98,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         height: trackerHeight(tracker, max),
         node: (
           <Uses key={key} tracker={tracker}>
-            <span class="tick-boxes">
-              {Array.from({ length: max ?? 0 }, (_, i) => (
-                <span class="tick-box" key={i} />
-              ))}
-            </span>
+            <TickBoxes count={max ?? 0} />
           </Uses>
         ),
       })),
@@ -100,10 +109,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         height: trackerHeight(tracker, null),
         node: (
           <Uses key={key} tracker={tracker}>
-            <span class="print-count">
-              <Blank />
-              {tracker.max !== null && <> of {max ?? <Blank />}</>}
-            </span>
+            <WriteCount of={tracker.max === null ? undefined : (max ?? <Blank />)} />
           </Uses>
         ),
       })),
@@ -113,14 +119,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
       items: unmade.map((a) => ({
         // The lines to write on share what the text leaves.
         height: textHeight(`${unmadeText(a)} ${'x'.repeat(12)}`) + 1,
-        node: (
-          <p class="print-unmade" key={a.key}>
-            <span>{unmadeText(a)}</span>
-            {Array.from({ length: Math.min(a.count - a.chosen.length, MOST_BLANKS) }, (_, i) => (
-              <Blank key={i} />
-            ))}
-          </p>
-        ),
+        node: <Unmade key={a.key} choice={a} text={unmadeText(a)} />,
       })),
     },
     {
@@ -155,6 +154,7 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
   const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
   const proficiencies = sections.find((x) => x.title === 'Proficiencies')!;
   const equipment = sections.find((x) => x.title === 'Equipment')!;
+  const left = planned.flatMap((x, i) => x.items.slice(fitted[i])).reduce((sum, item) => sum + item.height, 0);
   const longNames = names.filter((name) => name !== shorten(name));
   const continued = [
     { title: 'Names', items: longNames.map((name) => <p key={name}>{name}</p>), fitted: 0 },
@@ -261,6 +261,10 @@ export function PrintSheet({ character: c, sheet }: { character: Character; shee
         </div>
       )}
 
+      <OnlyNumbers.Provider value={onlyNumbers}>
+        <PrintSpells sheet={sheet} describe={describeSpells} ownSheet={left > LITTLE_LEFT || continued.length === 0} />
+      </OnlyNumbers.Provider>
+
       {sheet.features.length > 0 && (
         <section class="print-features">
           <h2>Features</h2>
@@ -293,9 +297,6 @@ const PageOneSection = ({ section: { title, items, fitted } }: { section: Sectio
     </section>
   );
 
-/** A line to write on, where something is still missing. */
-const Blank = () => <span class="blank" />;
-
 const Mark = ({ on }: { on: boolean }) => <span class="print-mark">{on ? '●' : '○'}</span>;
 
 function Field(p: { label: string; value: string | undefined; long?: boolean }) {
@@ -303,16 +304,6 @@ function Field(p: { label: string; value: string | undefined; long?: boolean }) 
     <div class={p.long ? 'print-field print-long' : 'print-field'}>
       <span class="print-value">{p.value || <Blank />}</span>
       <span class="print-label">{p.label}</span>
-    </div>
-  );
-}
-
-function Stat(p: { label: string; value: string | number | null; children?: ComponentChildren }) {
-  return (
-    <div class="print-box">
-      <h2>{p.label}</h2>
-      <p class="print-big">{p.value ?? <Blank />}</p>
-      {p.children}
     </div>
   );
 }
@@ -325,7 +316,7 @@ function Line(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-function Uses({ tracker, children }: { tracker: Tracker; children: ComponentChildren }) {
+function Uses({ tracker, children }: { tracker: TrackerNow; children: ComponentChildren }) {
   return (
     <div class="print-uses">
       <strong>{tracker.name}</strong>

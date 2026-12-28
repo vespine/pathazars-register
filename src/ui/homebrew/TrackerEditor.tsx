@@ -1,11 +1,13 @@
 import { useRef } from 'preact/hooks';
 import { maxAmount } from '../../rules/amounts';
-import type { Tracker } from '../../rules/types';
+import type { Restored, Tracker } from '../../rules/types';
 import { AmountField } from './AmountField';
 import { Block, SelectField, TextField } from './fields';
+import { restSteps } from './describe';
+import { KeptLines } from './KeptPart';
 import { NumberField } from './NumberField';
 
-type Restored = Tracker['shortRest'];
+type Rest = Tracker['shortRest'];
 
 /** Uses to tick off, or a counter that moves freely. */
 export function TrackerEditor(p: {
@@ -54,15 +56,23 @@ const COUNTER: [Way, string][] = [
   ['all', 'Sets it back to 0'],
 ];
 
-function RestField(p: { rest: string; counter: boolean; value: Restored; onChange(value: Restored): void }) {
-  const way = p.value === 'all' ? 'all' : p.value === 0 ? 'none' : 'some';
+function RestField(p: { rest: string; counter: boolean; value: Rest; onChange(value: Restored): void }) {
+  const label = p.counter ? `A ${p.rest}` : `A ${p.rest} gives back`;
   /** The last number, in case he goes back to it. */
   const some = useRef(1);
+  if (typeof p.value === 'object') {
+    return (
+      <div class="rest-field">
+        <KeptLines lines={[`${label}${p.counter ? ' takes off' : ''}: ${restSteps(p.value.byLevel)}.`]} />
+      </div>
+    );
+  }
+  const way = p.value === 'all' ? 'all' : p.value === 0 ? 'none' : 'some';
   if (way === 'some') some.current = p.value as number;
   return (
     <div class="rest-field">
       <SelectField
-        label={p.counter ? `A ${p.rest}` : `A ${p.rest} gives back`}
+        label={label}
         value={way}
         options={p.counter ? COUNTER : USES}
         onChange={(next) => p.onChange(next === 'all' ? 'all' : next === 'none' ? 0 : some.current)}

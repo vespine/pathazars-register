@@ -4,7 +4,8 @@ import { newCharacter, type Character } from '../character/model';
 import { copyOf } from '../homebrew/model';
 import { maxEach } from '../rules/choices';
 import { derive, type ActiveChoice, type Sheet } from '../rules/derive';
-import { valueAt, type Background, type Choice, type ContentItem, type Library } from '../rules/types';
+import { allowedSpells, highestSlot } from '../rules/spells';
+import { valueAt, type Background, type Choice, type ContentItem, type Library, type Subclass } from '../rules/types';
 import { buildLibrary, builtIn, MAX_LEVEL } from './index';
 
 const { species, classes, subclasses, backgrounds, armor, skills, common } = builtIn;
@@ -81,6 +82,104 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
   });
 });
 
+/** The classes with a spell list in the SRD. Some are in the library later than their lists are used. */
+const SPELL_LISTS = ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
+
+/** Options that need one that isn't beside them, and so can never be picked. */
+const needsProblems = (choices: Choice[]): string[] =>
+  choices.flatMap((c) =>
+    c.options
+      .filter((o) => o.needs !== undefined && !c.options.some((other) => other !== o && other.id === o.needs))
+      .map((o) => `${c.id} option ${o.id} needs ${o.needs}`),
+  );
+
+test.each(items.map((item) => [item.id, item] as const))('%s has options that need only their neighbours', (_, item) => {
+  expect(needsProblems(allChoices(item))).toEqual([]);
+});
+
+test('the check on needs finds what is wrong', () => {
+  const o = (id: string, needs?: string) => ({ id, name: id, ...(needs && { needs }) });
+  const c: Choice = { id: 'tricks', label: '', kind: 'plain', count: { 1: 1 }, options: [o('a'), o('b', 'a'), o('c', 'c'), o('d', 'gone')] };
+  expect(needsProblems([c])).toEqual(['tricks option c needs c', 'tricks option d needs gone']);
+});
+
+/** Spells and lists that an item names but don't exist, and spell choices that offer too few to pick from. */
+function spellProblems(item: ContentItem): string[] {
+  const spellIds = new Set(builtIn.spells.map((s) => s.id));
+  const effects = [
+    ...item.features.flatMap((f) => f.effects ?? []),
+    ...allChoices(item).flatMap((c) => c.options.flatMap((o) => o.effects ?? [])),
+  ];
+  const filters = allChoices(item).flatMap((c) => c.spells ?? []);
+  const named = [
+    ...effects.flatMap((e) => (e.kind === 'spells' ? Object.values(e.spells).flat() : [])),
+    ...filters.flatMap((f) => f.also ?? []),
+  ];
+  const lists = filters.flatMap((f) => Object.values(f.lists).flat());
+
+  const cls = classes.find((c) => c.id === (item as Subclass).classId);
+  const casters = [item, ...(cls ? [cls] : [])].flatMap(({ id, name, features }) =>
+    features.flatMap((f) =>
+      f.spellcasting ? [{ key: f.id, itemId: id, sourceName: name, spellcasting: f.spellcasting }] : [],
+    ),
+  );
+  const parts = [{ level: 1, choices: item.choices }, ...item.features.map((f) => ({ level: f.level, choices: f.choices ?? [] }))];
+  const tooFew = parts.flatMap(({ level: from, choices }) =>
+    withNested(choices).filter((c) => c.kind === 'spell' && !c.optional).flatMap((c) => {
+      const short: string[] = [];
+      for (let level = from; level <= MAX_LEVEL; level++) {
+        const reach = { level, highestSlot: highestSlot(casters, level), book: new Set<string>(), known: new Set<string>() };
+        // What is in the book, or known, depends on other picks. The whole characters below prove those.
+        const offered = c.spells ? allowedSpells({ ...c.spells, among: undefined }, reach, builtIn.spells).length : 0;
+        if (offered < valueAt(c.count, level)) short.push(`choice ${c.id} at level ${level} offers ${offered}`);
+      }
+      return short;
+    }),
+  );
+  return [
+    ...named.filter((id) => !spellIds.has(id)).map((id) => `no spell ${id}`),
+    ...lists.filter((id) => !SPELL_LISTS.includes(id)).map((id) => `no list ${id}`),
+    ...tooFew,
+  ];
+}
+
+test.each(items.map((item) => [item.id, item] as const))('%s names spells that exist, and offers enough', (_, item) => {
+  expect(spellProblems(item)).toEqual([]);
+});
+
+test('every spell is on a list that exists', () => {
+  expect(builtIn.spells.flatMap((s) => s.lists).filter((id) => !SPELL_LISTS.includes(id))).toEqual([]);
+});
+
+test('the spell check finds what is wrong', () => {
+  const pick = (id: string, more: Partial<Choice>): Choice => ({
+    id, label: id, kind: 'spell', count: { 1: 2, 5: 3 }, options: [], spells: { lists: { 1: ['bard'] }, min: 1, max: 'slots' }, ...more,
+  });
+  const lamplighter: ContentItem = {
+    ...species[0]!,
+    id: 'lamplighter',
+    choices: [pick('spare', { optional: true, count: { 1: 99 } })],
+    features: [
+      {
+        id: 'casting', name: 'Casting', level: 4, text: '',
+        spellcasting: { ability: 'int', slots: { 1: {}, 5: { 1: 2 } }, restore: 'long' },
+        effects: [{ kind: 'spells', spells: { 1: ['aid', 'turnip-storm'] } }],
+        choices: [
+          pick('learn', {}),
+          pick('odd', { count: { 1: 1 }, spells: { lists: { 1: ['bard'], 9: ['lamplighter'] }, also: ['turnip-bolt'], min: 0, max: 0 } }),
+          pick('none', { count: { 20: 1 }, spells: undefined }),
+        ],
+      },
+    ],
+  };
+  expect(spellProblems(lamplighter)).toEqual([
+    'no spell turnip-storm', 'no spell turnip-bolt', 'no list lamplighter',
+    'choice learn at level 4 offers 0',
+    ...Array.from({ length: 12 }, (_, i) => `choice odd at level ${i + 9} offers 0`),
+    'choice none at level 20 offers 0',
+  ]);
+});
+
 const choicesByOwner = [
   ...items.map((item) => [item.id, allChoices(item)] as const),
   ['common', withNested(common)] as const,
@@ -90,12 +189,14 @@ test.each(choicesByOwner)('%s asks for picks that can be made', (id, choices) =>
   for (const choice of choices) {
     const { id: choiceId, kind, options } = choice;
     expect(valueAt(choice.count, MAX_LEVEL), `${id} choice ${choiceId}: picks by level ${MAX_LEVEL}`).toBeGreaterThan(0);
-    // These get their options from the character's class and skills.
-    if (kind === 'subclass' || kind === 'expertise') continue;
+    // These get their options from the library and the character.
+    if (kind === 'subclass' || kind === 'expertise' || kind === 'spell') continue;
     for (let level = 1; level <= MAX_LEVEL; level++) {
       const count = valueAt(choice.count, level);
       expect(count, `${id} choice ${choiceId}: picks at level ${level}, more than its options allow`)
-        .toBeLessThanOrEqual(options.length * maxEach({ choice, count }));
+        .toBeLessThanOrEqual(
+          options.filter((o) => (o.level ?? 1) <= level).reduce((sum, o) => sum + maxEach({ choice, count }, o.id), 0),
+        );
     }
   }
 });
@@ -108,6 +209,11 @@ describe.each(classes.map((c) => [c.id, c] as const))('%s', (id, cls) => {
   test('has a subclass to pick', () => {
     expect(allChoices(cls).map((c) => c.kind), `${id} choices`).toContain('subclass');
     expect(subclasses.map((s) => s.classId), `${id} subclasses`).toContain(id);
+  });
+
+  test('offers Boon of Spell Recall if it has spellcasting, and only then', () => {
+    const boons = allChoices(cls).find((c) => c.id === 'epic-boon')!.options.map((o) => o.id);
+    expect(boons.includes('spell-recall')).toBe(cls.features.some((f) => f.spellcasting));
   });
 
   test('suggests the standard scores, once each', () => {
@@ -123,18 +229,32 @@ const switching = buildLibrary([copyOf('species', species[0]!), copyOf('class', 
 const nextAfter = <T extends { id: string }>(list: T[], id: string): T =>
   list[(list.findIndex((x) => x.id === id) + 1) % list.length]!;
 
-const nextOption = (a: ActiveChoice) =>
-  a.choice.options.find(
-    (o) => !a.unavailable.includes(o.id) && a.chosen.filter((p) => p === o.id).length < maxEach(a),
-  )?.id;
+/** The first available options, as many as the choice has left to pick. */
+function nextOptions(a: ActiveChoice, leave: string[]): string[] {
+  const left = a.count - a.chosen.length;
+  const next: string[] = [];
+  for (const { id } of a.choice.options) {
+    if (next.length >= left) break;
+    if (a.unavailable.includes(id) || (a.choice.kind === 'spell' && leave.includes(id))) continue;
+    const more = maxEach(a, id) - a.chosen.filter((p) => p === id).length;
+    next.push(...Array<string>(Math.max(0, Math.min(more, left - next.length))).fill(id));
+  }
+  return next;
+}
 
-/** Picks the first available option, one at a time, in every unfinished choice that `mine` allows. */
-function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true): Character {
-  // Far more picks than a character has, in case two choices keep undoing each other.
-  for (let i = 0; i < 200; i++) {
-    const open = derive(c, lib).choices.find((a) => mine(a.key) && a.chosen.length < a.count && nextOption(a));
-    if (!open) break;
-    c = { ...c, choices: { ...c.choices, [open.key]: [...open.chosen, nextOption(open)!] } };
+/**
+ * Finishes every choice that `mine` allows with the first available options. Where two choices take the
+ * same one, only the first keeps it, so the other picks again. Optional ones are left alone, as they are never asked for. `leave` is spells that are not to be picked.
+ */
+function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true, leave: string[] = []): Character {
+  // Far more rounds than it takes, in case two choices keep undoing each other.
+  for (let i = 0; i < 50; i++) {
+    const picks = derive(c, lib).choices.flatMap((a): [string, string[]][] => {
+      const next = mine(a.key) && !a.choice.optional ? nextOptions(a, leave) : [];
+      return next.length > 0 ? [[a.key, [...a.chosen, ...next]]] : [];
+    });
+    if (picks.length === 0) break;
+    c = { ...c, choices: { ...c.choices, ...Object.fromEntries(picks) } };
   }
   return c;
 }
@@ -216,14 +336,15 @@ const reachable = (itemId: string, choices: Choice[], prefix = '', first: Charac
   });
 
 /**
- * Level 5 characters who have the item, with each thing that can go with it, and last with no
- * background, whose skills may be the very ones an option offers.
+ * Characters of the highest level who have the item, with each thing that can go with it, and with no
+ * background, whose skills may be the very ones an option offers. Each is followed by himself a level
+ * before, as a level 20 feature may give what an option offers.
  */
 function havers(item: ContentItem): Character[] {
   const subclass = subclasses.find((s) => s === item);
   const own = <T extends ContentItem>(list: T[]): T[] => (list.includes(item as T) ? [item as T] : list);
   const ownClasses = subclass ? classes.filter((c) => c.id === subclass.classId) : own(classes);
-  return own(species).flatMap((s) =>
+  const highest = own(species).flatMap((s) =>
     ownClasses.flatMap((cls) =>
       [...own(backgrounds).map((b) => b.id), ...(backgrounds.includes(item as Background) ? [] : [null])].map((b) => {
         const sub = subclass ?? subclasses.find((x) => x.classId === cls.id)!;
@@ -236,7 +357,19 @@ function havers(item: ContentItem): Character[] {
       }),
     ),
   );
+  return highest.flatMap((c) => [c, { ...c, level: MAX_LEVEL - 1 }]);
 }
+
+/** The picks of a finished character with these first in their choice, and in no other of the kind, which could take them away. */
+function swappedIn(c: Character, { key, choice }: ActiveChoice, optionIds: string[]): Character['choices'] {
+  const alike = derive(c, builtIn).choices.filter((a) => a.choice.kind === choice.kind);
+  const others = alike.map((a) => [a.key, a.chosen.filter((id) => !optionIds.includes(id))] as const);
+  const rest = { ...c.choices, ...Object.fromEntries(others) };
+  return { ...rest, [key]: [...optionIds, ...(rest[key] ?? [])] };
+}
+
+const inGroups = <T>(list: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 test.each(items.map((item) => [item.id, item] as const))('%s works with any one of its options', (id, item) => {
   const characters = havers(item);
@@ -248,28 +381,41 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
       (a) => a.key === key,
     );
     expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
+    const { choice: { kind, options }, count } = offered!;
+    // There are hundreds of spells, so as many as he can have are picked together.
+    const size = kind === 'spell' ? count : 1;
 
-    for (const { id: optionId } of offered!.choice.options) {
-      const who = `${key} = ${optionId}`;
-      let taken: Sheet | undefined;
-      let background: string | null = null;
-      // What goes with the item may grant this very thing, so then another is tried.
-      for (const character of characters) {
-        const start = withFirst(character);
-        const sheet = derive(
-          pickEverything({ ...start, choices: { ...start.choices, [key]: [optionId] } }, builtIn),
-          builtIn,
-        );
-        if (sheet.choices.find((a) => a.key === key)?.chosen.includes(optionId)) {
-          taken = sheet;
-          background = character.backgroundId;
-          break;
-        }
+    let left = options.map((o) => o.id);
+    // What goes with the item may grant the very thing an option offers, so those left over are tried with another.
+    for (const character of characters) {
+      if (left.length === 0) break;
+      const finished = pickEverything(withFirst(character), builtIn);
+      const taken = new Set<string>();
+      for (const group of inGroups(left, size)) {
+        const swapped = { ...finished, choices: swappedIn(finished, offered!, group) };
+        const sheet = derive(pickEverything(swapped, builtIn, undefined, group), builtIn);
+        const chosen = sheet.choices.find((a) => a.key === key)?.chosen ?? [];
+        const now = group.filter((o) => chosen.includes(o));
+        if (now.length === 0) continue;
+        now.forEach((o) => taken.add(o));
+        const who = `${key} = ${now.join(', ')}`;
+        expectSound(sheet, who);
+        const unfinished = character.backgroundId === null ? ['name', 'background'] : ['name'];
+        expect(sheet.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
       }
-      expect(taken, `${who}: can never be taken`).toBeDefined();
-      expectSound(taken!, who);
-      const unfinished = background === null ? ['name', 'background'] : ['name'];
-      expect(taken!.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
+      left = left.filter((o) => !taken.has(o));
     }
+    expect(left, `${key}: can never be taken`).toEqual([]);
   }
+});
+
+test('a value that the text says grows with level grows on the sheet too', () => {
+  // As in "at levels 5 (2d10), 11 (3d10), and 17 (4d10)".
+  const steps = items.flatMap((item) =>
+    item.features.flatMap(({ name, text, column }) =>
+      column ? [...text.matchAll(/(\d+) \((\d+d\d+)\)/g)].map((m) => [`${item.name}: ${name}`, column.values[Number(m[1])], m[2]]) : [],
+    ),
+  );
+  expect(steps.length).toBeGreaterThan(0);
+  for (const [who, shown, written] of steps) expect(shown, who as string).toBe(written);
 });

@@ -1,25 +1,6 @@
 import { writeFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { finishCharacter, signTheRegister } from './helpers';
-
-/** Everything the sheet shows: its words and what is in its fields. */
-const snapshot = (page: Page) =>
-  page.locator('.sheet').evaluate((sheet) => ({
-    text: (sheet as HTMLElement).innerText,
-    fields: [...sheet.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].map((f) =>
-      f instanceof HTMLInputElement && f.type === 'checkbox' ? f.checked : f.value,
-    ),
-  }));
-
-const clearDatabase = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const request = indexedDB.deleteDatabase('pathazar');
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
-      }),
-  );
+import { expect, test } from '@playwright/test';
+import { clearDatabase, finishCharacter, load, signTheRegister, snapshot } from './helpers';
 
 test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async ({ page }, info) => {
   await signTheRegister(page);
@@ -56,12 +37,7 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   await page.reload();
   await expect(page.getByText('No names in the register yet.')).toBeVisible();
 
-  const load = async (path: string) => {
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Load a copy (restore)' }).click();
-    await (await chooser).setFiles(path);
-  };
-  await load(good);
+  await load(page, good);
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');
   await entry.getByRole('link', { name: 'Open' }).click();
   await expect(page.getByLabel('Name')).toHaveValue('Thora');
@@ -70,23 +46,23 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
 
   const damaged = info.outputPath('damaged.pathazar.json');
   writeFileSync(damaged, '{"format":"pathazar-backup","version":1,"characters":[{"id":1}],"homebrew":[]}');
-  await load(damaged);
+  await load(page, damaged);
   await expect(page.getByRole('alert')).toHaveText("This backup is damaged and can't be read. Nothing was changed.");
   await expect(entry).toBeVisible();
 
   // The same file can be picked again and again.
-  await load(good);
+  await load(page, good);
   await expect(page.getByRole('status')).toHaveText('Everything in this file is already here. Nothing was changed.');
   await entry.getByRole('link', { name: 'Open' }).click();
   await page.getByLabel('Name').fill('Thorin');
   await page.getByRole('link', { name: 'Back to the roll' }).click();
   await expect(page.getByRole('listitem', { name: 'Thorin' })).toBeVisible();
-  await load(good);
+  await load(page, good);
   await expect(dialog.getByRole('button', { name: 'Replace' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Keep both' }).click();
   await expect(page.getByRole('listitem', { name: /^Thor(a|in)$/ })).toHaveCount(2);
-  await load(good);
+  await load(page, good);
   await dialog.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');
   await expect(page.getByRole('listitem', { name: 'Thora' })).toHaveCount(2);

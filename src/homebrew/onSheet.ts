@@ -3,7 +3,7 @@
 
 import { maxAmount } from '../rules/amounts';
 import type { Amount, Choice, ContentItem, Feature, Option, Tracker } from '../rules/types';
-import { usualLabel, type Homebrew, type HomebrewKind } from './model';
+import { usualFeatureLabel, usualLabel, type Homebrew, type HomebrewKind } from './model';
 
 /** What each kind calls its features. */
 export const FEATURE_WORDS: Record<HomebrewKind, string> = {
@@ -29,10 +29,11 @@ function begun(kind: Choice['kind'], o: Option): boolean {
 function choiceForSheet(choice: Choice, label: string): Choice {
   const result = { ...choice, label: named(choice.label, label) };
   // These get their options from elsewhere.
-  if (choice.kind === 'subclass' || choice.kind === 'expertise') return result;
+  if (choice.kind === 'subclass' || choice.kind === 'expertise' || choice.kind === 'spell') return result;
   const options = choice.options.filter((o) => begun(choice.kind, o)).map(optionForSheet);
   // Asking for more than there is to pick would leave a hole that can never be filled.
-  const most = options.length * (choice.kind === 'abilityBoost' ? (choice.maxEach ?? Infinity) : 1) || 0;
+  const times = (o: Option) => (choice.kind === 'abilityBoost' ? (choice.maxEach ?? Infinity) : (o.repeat ?? 1));
+  const most = options.reduce((sum, o) => sum + times(o), 0);
   const count = Object.fromEntries(Object.entries(choice.count).map(([level, n]) => [level, Math.min(n, most)]));
   return { ...result, options, count };
 }
@@ -55,14 +56,14 @@ function trackerForSheet(t: Tracker, featureName: string): Tracker {
   return { ...t, max, name: named(t.name, featureName) };
 }
 
-function featureForSheet(f: Feature, word: string): Feature {
+function featureForSheet(f: Feature, word: string, copyName: string | undefined): Feature {
   const name = named(f.name, `Unnamed ${word}`);
   const { column, tracker, choices } = f;
   return {
     ...f,
     name,
     ...(tracker && { tracker: trackerForSheet(tracker, name) }),
-    ...(choices && { choices: choices.map((c) => choiceForSheet(c, name)) }),
+    ...(choices && { choices: choices.map((c) => choiceForSheet(c, usualFeatureLabel(name, c.kind, copyName))) }),
     ...(column && {
       column: {
         name: named(column.name, name),
@@ -74,10 +75,11 @@ function featureForSheet(f: Feature, word: string): Feature {
 
 export function forSheet({ kind, item }: Homebrew): ContentItem {
   const name = itemName(kind, item.name);
+  const copyName = 'subclassesFrom' in item ? name : undefined;
   return {
     ...item,
     name,
-    features: item.features.map((f) => featureForSheet(f, FEATURE_WORDS[kind])),
+    features: item.features.map((f) => featureForSheet(f, FEATURE_WORDS[kind], copyName)),
     choices: item.choices.map((c) => choiceForSheet(c, usualLabel(name, c.kind))),
   };
 }

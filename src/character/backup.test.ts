@@ -168,10 +168,10 @@ describe('readBackup', () => {
       'a newer character after a damaged one',
       { characters: [{}, { ...newCharacter(), schemaVersion: 2 }] },
     ],
-    ['newer homebrew', { homebrew: [{ ...newHomebrew('species'), schemaVersion: 2 }] }],
+    ['newer homebrew', { homebrew: [{ ...newHomebrew('species'), schemaVersion: 3 }] }],
     [
       'newer homebrew beside a damaged character',
-      { homebrew: [{ ...newHomebrew('species'), schemaVersion: 2 }], characters: [{}] },
+      { homebrew: [{ ...newHomebrew('species'), schemaVersion: 3 }], characters: [{}] },
     ],
   ])('calls %s newer', (_, over) => {
     expect(readBackup(file(over))).toEqual(refused(NEWER));
@@ -309,6 +309,26 @@ describe('findClashes', () => {
   });
 });
 
+describe('picks taken back', () => {
+  const picks = ['alarm', 'taken-back:sleep', 'shield'];
+  const c = { ...named('Bram', 'bram'), choices: { 'lamp:prepared': picks } };
+
+  it('go through a backup and a merge as they are', () => {
+    const read = readBackup(makeBackup(only(c), NOW, 'all').text);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.characters).toEqual([c]);
+    for (const onClash of ['addMissing', 'replace', 'keepBoth'] as const) {
+      expect(mergeImport(only(), read, onClash, []).characters).toEqual([c]);
+    }
+  });
+
+  it('make a character differ from the one here', () => {
+    const without = { ...c, choices: { 'lamp:prepared': ['alarm', 'shield'] } };
+    expect(findClashes(only(without), only(c)).characters).toHaveLength(1);
+    expect(findClashes(only(c), only(c)).characters).toEqual([]);
+  });
+});
+
 describe('mergeImport with homebrew', () => {
   const player: Character = {
     ...named('Bram', 'bram'),
@@ -347,7 +367,7 @@ describe('mergeImport with homebrew', () => {
       homebrew: [turnipfolk({ speed: 25 }), tollKeeper({ hitDie: 10 }), collector({ description: 'New' })],
     };
     const merged = mergeImport(here, incoming, 'keepBoth', []);
-    const [folk, toll, coll] = ['Turnipfolk', 'Toll Keeper', 'Collector'].map((n) => itemNamed(merged, n));
+    const [folk, toll, coll] = ['Turnipfolk (2)', 'Toll Keeper (2)', 'Collector (2)'].map((n) => itemNamed(merged, n));
     for (const h of merged.homebrew) {
       expect(h.id).toMatch(/^hb-[0-9a-f-]{36}$/);
       expect(h.item.id).toBe(h.id);
@@ -369,6 +389,53 @@ describe('mergeImport with homebrew', () => {
     ]);
   });
 
+  it('moves the ids of picks taken back too, and leaves other marks alone', () => {
+    const picks = ['taken-back:hb-collector', 'hb-collector', 'taken-back:thief', 'taken-back:hb-gone'];
+    const c = { ...player, choices: { 'hb-toll:path': picks } };
+    const here = brew(tollKeeper(), collector());
+    const merged = mergeImport(here, { characters: [c], homebrew: [tollKeeper({ hitDie: 10 }), collector()] }, 'keepBoth', []);
+    const [toll, coll] = [itemNamed(merged, 'Toll Keeper (2)').id, itemNamed(merged, 'Collector (2)').id];
+    expect(coll).not.toBe('hb-collector');
+    expect(merged.characters[0]!.choices).toEqual({
+      [`${toll}:path`]: [`taken-back:${coll}`, coll, 'taken-back:thief', 'taken-back:hb-gone'],
+    });
+  });
+
+  it('numbers the name of the one it moves, past any number that is taken', () => {
+    const names = (...h: Homebrew[]) => h.map((x) => x.item.name);
+    const load = (here: Homebrew[], ...inFile: Homebrew[]) => names(...mergeImport(brew(...here), brew(...inFile), 'keepBoth', []).homebrew);
+    const theirs = tollKeeper({ hitDie: 10 });
+    expect(load([tollKeeper()], theirs)).toEqual(['Toll Keeper (2)']);
+    expect(load([tollKeeper(), tollKeeper({ name: 'Toll Keeper (2)' }, 'hb-b')], theirs)).toEqual(['Toll Keeper (3)']);
+    expect(load([tollKeeper({ name: 'Toll Keeper (2)' })], tollKeeper({ name: 'Toll Keeper (2)', hitDie: 10 }))).toEqual(['Toll Keeper (3)']);
+    // One that comes with the file has it too.
+    expect(load([tollKeeper()], theirs, tollKeeper({ name: 'Toll Keeper (2)' }, 'hb-b'))).toEqual(['Toll Keeper (3)', 'Toll Keeper (2)']);
+    // Renamed there, it needs no number. Nor does another kind of thing, or one with no name.
+    expect(load([tollKeeper()], tollKeeper({ name: 'Bridge Keeper' }))).toEqual(['Bridge Keeper']);
+    expect(load([tollKeeper({ name: 'Bridge' }), turnipfolk({ name: 'Toll Keeper' })], theirs)).toEqual(['Toll Keeper']);
+    expect(load([tollKeeper({ name: '' })], tollKeeper({ name: '', hitDie: 10 }))).toEqual(['']);
+    const long = load([tollKeeper({ name: 'x'.repeat(200) })], tollKeeper({ name: 'x'.repeat(200), hitDie: 10 }))[0]!;
+    expect([long.length, long.slice(-5)]).toEqual([200, 'x (2)']);
+  });
+
+  it('leaves every label alone when it numbers a name', () => {
+    const labelled = (hitDie: number) =>
+      tollKeeper({ hitDie, features: [{ id: 'f', name: 'Path', level: 3, text: '', choices: [{ id: 's', label: 'Toll Keeper subclass', count: { 1: 1 }, kind: 'subclass', options: [] }] }] });
+    const [kept] = mergeImport(brew(labelled(8)), brew(labelled(10)), 'keepBoth', []).homebrew;
+    expect(kept!.item).toEqual({ ...labelled(10).item, id: kept!.id, name: 'Toll Keeper (2)' });
+  });
+
+  it('numbers thousands of the same name quickly, each with its own', () => {
+    const count = 4000;
+    const all = (hitDie: number, name: (i: number) => string) => brew(...Array.from({ length: count }, (_, i) => tollKeeper({ hitDie, name: name(i) }, `hb-${i}`)));
+    for (const name of [() => 'Toll Keeper', (i: number) => `Toll Keeper (${i + 1})`]) {
+      const began = performance.now();
+      const { homebrew } = mergeImport(all(8, name), all(10, name), 'keepBoth', []);
+      expect(performance.now() - began).toBeLessThan(2500);
+      expect(new Set(homebrew.map((h) => h.item.name)).size).toBe(count);
+    }
+  });
+
   it('points a background and a copied class at the new ids', () => {
     const lamplighter = (feet: string): Homebrew => {
       const h = newHomebrew('background');
@@ -381,7 +448,7 @@ describe('mergeImport with homebrew', () => {
       'keepBoth',
       [],
     );
-    expect(itemNamed(merged, 'Copy')).toMatchObject({ id: 'hb-copy', item: { subclassesFrom: itemNamed(merged, 'Toll Keeper').id } });
+    expect(itemNamed(merged, 'Copy')).toMatchObject({ id: 'hb-copy', item: { subclassesFrom: itemNamed(merged, 'Toll Keeper (2)').id } });
     expect(merged.characters[0]!.backgroundId).toBe(merged.homebrew[2]!.id);
     expect(merged.homebrew[2]!.id).not.toBe('hb-lamp');
   });
@@ -392,7 +459,7 @@ describe('mergeImport with homebrew', () => {
     const merged = mergeImport(here, file, 'keepBoth', []);
     const library = buildLibrary([...here.homebrew, ...merged.homebrew]);
     const names = derive(merged.characters[0]!, library).choices.flatMap((a) => a.choice.options.filter((o) => a.chosen.includes(o.id)).map((o) => o.name));
-    expect(names).toEqual(['Collector']);
+    expect(names).toEqual(['Collector (2)']);
     // The one here is still for the class here.
     expect(merged.homebrew.map((h) => h.id)).not.toContain('hb-collector');
   });
@@ -465,7 +532,7 @@ describe('mergeImport with homebrew', () => {
     const read = derive(bram!, library);
     const names = read.choices.flatMap((a) => a.choice.options.filter((o) => a.chosen.includes(o.id)).map((o) => o.name));
     expect(bram!.classId).toBe(itemNamed(merged, 'Toll Keeper').id);
-    expect(names).toEqual(['Collector']);
+    expect(names).toEqual(['Collector (2)']);
   });
 
   it('gives the same sheet on an empty device', () => {

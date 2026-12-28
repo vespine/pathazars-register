@@ -400,6 +400,17 @@ describe('homebrew', () => {
 });
 
 describe('saveAll', () => {
+  it('marks homebrew with the version it needs, whatever it says itself', async () => {
+    const old = brew('Turnipfolk');
+    const grown = { ...old, id: 'hb-lit', item: { ...old.item, id: 'hb-lit', features: [{ id: 'f', name: 'Lit', level: 1, text: '', effects: [{ kind: 'halfProficiency' as const }] }] } } as typeof old;
+    await db.saveAll({ characters: [], homebrew: [{ ...old, schemaVersion: 2 }, { ...grown, schemaVersion: 1 }] });
+    const { homebrew } = await db.loadAll();
+    expect(homebrew.find((h) => h.id === old.id)!.schemaVersion).toBe(1);
+    expect(homebrew.find((h) => h.id === 'hb-lit')!.schemaVersion).toBe(2);
+    // As it is in storage, not only as it is read.
+    expect(await storedRows('homebrew')).toContainEqual(expect.objectContaining({ id: 'hb-lit', schemaVersion: 2 }));
+  });
+
   const bad: [string, () => { characters: Character[]; homebrew: Homebrew[] }][] = [
     ['a damaged character', () => ({ characters: [named('a'), { ...named('b'), level: 0 }], homebrew: [brew('c')] })],
     ['damaged homebrew', () => ({ characters: [named('a')], homebrew: [brew('b'), { ...brew('c'), id: 'dwarf' } as Homebrew] })],

@@ -7,7 +7,7 @@ import { buildLibrary, builtIn } from '../../content';
 import { byId } from '../../content/testHelpers';
 import { copyOf, newHomebrew, parseHomebrew, type Homebrew } from '../../homebrew/model';
 import { derive } from '../../rules/derive';
-import type { ClassDef, Feature, Subclass } from '../../rules/types';
+import type { Choice, ClassDef, Feature, Subclass } from '../../rules/types';
 import * as db from '../../storage/db';
 import { App } from '../App';
 import { reset } from '../unsaved';
@@ -166,7 +166,11 @@ describe('a copied Rogue', () => {
     }
     await type('Name', 'Toll Keeper', region('About the class'));
     await waitFor(async () => expect((await stored(id)).item.name).toBe('Toll Keeper'));
+    // Only the name is stored, and the label of its subclass choice follows it.
     expect((await stored(id)).item).toEqual({ ...before.item, name: 'Toll Keeper' });
+    await tap('Rogue Subclass', level(3));
+    const label = group('Rogue Subclass').getByLabelText<HTMLInputElement>('What is being picked');
+    expect([label.value, label.placeholder]).toEqual(['', 'Toll Keeper subclass']);
   });
 
   test('every level shows what grows, at its value there', async () => {
@@ -454,7 +458,11 @@ test('a copied Elf says what the Wood Elf also changes', async () => {
   await db.saveHomebrew(h);
   await start(`#/h/${h.id}`, 'Species: Elf (copy)');
   expect(group('Elven Lineage').getByText('Also changes: Speed +5.')).toBeDefined();
-  expect(group('Elven Lineage').getByText(/can't be changed here/)).toBeDefined();
+  expect(group('Elven Lineage').getByText(
+    'Also gives spells: Longstrider from level 3, Pass without Trace from level 5.',
+  )).toBeDefined();
+  // The lineages, and the ability for their spells.
+  expect(group('Elven Lineage').getAllByText(/can't be changed here/)).toHaveLength(2);
 });
 
 test('a copied Fighter keeps the rule that no style is picked twice, and says so', async () => {
@@ -507,4 +515,69 @@ test('a long list of options is folded away until he asks for it', async () => {
 
 test('a copied subclass belongs to the same class', () => {
   expect((copyOf('subclass', byId(builtIn.subclasses, 'thief')).item as Subclass).classId).toBe('rogue');
+});
+
+describe('a class that casts spells', () => {
+  const KEPT = "You can't change this here yet, but it is kept.";
+  const glow: Choice = {
+    id: 'glow', label: 'Glows', count: { 1: 2 }, kind: 'spell', options: [], optional: true, free: 'atWill',
+    spells: { lists: { 1: ['wizard'], 10: ['wizard', 'rogue'] }, also: ['light'], min: 1, max: 'slots', schools: ['evocation'], among: 'book' },
+  };
+  const tricks: Choice = {
+    id: 'tricks', label: 'Tricks', count: { 1: 1 }, kind: 'plain',
+    options: [{ id: 'wick', name: 'Wick' }, { id: 'blast', name: 'Blast', level: 5, needs: 'wick', repeat: 3 }],
+  };
+  const caster = () => named(copyOf('class', {
+    ...byId(builtIn.classes, 'rogue'), choices: [],
+    features: [{
+      id: 'lamplight', name: 'Lamplight', level: 1, text: 'You cast.',
+      spellcasting: { ability: 'int', slots: { 1: { 1: 2 }, 3: { 1: 4, 2: 2 } }, restore: 'long' },
+      tracker: { id: 'oil', name: 'Oil', max: 3, shortRest: { byLevel: { 1: 0, 5: 'all' } }, longRest: 'all' },
+      effects: [{ kind: 'halfProficiency' }, { kind: 'spells', spells: { 3: ['light'] } }],
+      choices: [glow, tricks],
+    }],
+  } as ClassDef), 'Toll Keeper');
+  const openForm = async () => {
+    const h = caster();
+    await db.saveHomebrew(h);
+    await start(`#/h/${h.id}`, 'Class: Toll Keeper');
+    await tap('Lamplight', level(1));
+    return { h, text: () => screen.getByRole('group', { name: 'Lamplight' }).textContent! };
+  };
+
+  test('says in words what it can’t change yet', async () => {
+    const { text } = await openForm();
+    const casting = group('Spellcasting');
+    expect(casting.getByText('Spells are cast with Intelligence.')).toBeDefined();
+    expect(casting.getByText('Spell slots at level 1: 2 of level 1.')).toBeDefined();
+    expect(casting.getByText('Spell slots from level 3: 4 of level 1, 2 of level 2.')).toBeDefined();
+    expect(casting.getByText('Spent slots come back after a Long Rest.')).toBeDefined();
+    expect(casting.getByText(KEPT)).toBeDefined();
+    for (const words of [
+      'A Short Rest gives back: none from level 1, all from level 5.',
+      'Also adds half your Proficiency Bonus to other skills.', 'Also gives spells: Light from level 3.',
+      'On the sheet, you pick spells from these lists: Wizard. From level 10: Wizard, Rogue.', 'Also offered: Light.',
+      'From level 1 up to the highest level you have a slot for.', 'Only Evocation.', 'Only from the spellbook.',
+      'You can cast them without a slot.', "You don't have to pick any.",
+      'Only from level 5.', 'Needs Wick.', 'Can be picked 3 times.',
+    ]) expect(text(), words).toContain(words);
+  });
+
+  test('keeps all of it when something else is changed', async () => {
+    const { h } = await openForm();
+    await fireEvent.input(group('Lamplight').getAllByLabelText('What it does')[0]!, { target: { value: 'You glow.' } });
+    await waitFor(async () => expect((await stored(h.id)).item.features[0]!.text).toBe('You glow.'));
+    const now = await stored(h.id);
+    expect(now.schemaVersion).toBe(2);
+    expect(now.item.features).toEqual([{ ...h.item.features[0], text: 'You glow.' }]);
+  });
+
+  test('is an ordinary record again without that part', async () => {
+    const { h } = await openForm();
+    await tap('Remove: Lamplight', group('Lamplight'));
+    expect(dialog().getByText(NO_WAY_BACK)).toBeDefined();
+    await tap('Remove', dialog());
+    await waitFor(async () => expect((await stored(h.id)).item.features).toEqual([]));
+    expect((await stored(h.id)).schemaVersion).toBe(1);
+  });
 });

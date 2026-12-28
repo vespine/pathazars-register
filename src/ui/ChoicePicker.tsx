@@ -1,17 +1,27 @@
+import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
-import { MAX_SCORE, type ActiveChoice } from '../rules/derive';
+import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
-import { copiesOf } from './format';
+import { copiesOf, whyOff } from './format';
 import { MakeYourOwn } from './MakeYourOwn';
+import { SpellPicker } from './spells/SpellPicker';
 
 interface PickProps {
   active: ActiveChoice;
+  /** The character's. */
+  level: number;
   onChange(chosen: string[]): void;
+  /** He says that he wants none, where he can only have one. */
+  onNone(): void;
 }
 
-export function ChoicePicker(p: PickProps & { onClose(): void }) {
+export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): void }) {
+  return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
+}
+
+function OptionPicker(p: PickProps & { onClose(): void }) {
   const { choice, count, chosen } = p.active;
   const left = count - chosen.length;
   const isBoost = choice.kind === 'abilityBoost';
@@ -35,42 +45,43 @@ export function ChoicePicker(p: PickProps & { onClose(): void }) {
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
-      <Options active={p.active} onChange={p.onChange} />
+      <Options active={p.active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
 }
 
-function OptionText({ option, blocked }: { option: Option; blocked: boolean }) {
+function OptionText({ option, off }: { option: Option; off: string | undefined }) {
   return (
     <span class="option-text">
       <span>{option.name}</span>
       {option.text && <small>{option.text}</small>}
-      {blocked && <small>Already have this</small>}
+      {off && <small>{off}</small>}
     </span>
   );
 }
 
-function SingleOptions({ active, onChange }: PickProps) {
+function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
   return (
     <div class="options">
       <label class="option">
-        <input type="radio" name={name} checked={active.chosen.length === 0} onChange={() => onChange([])} />
+        {/* On a click, as a pick that is gone can be stored while this is checked already. */}
+        <input type="radio" name={name} checked={active.chosen.length === 0} onClick={onNone} />
         <span class="option-text">Not chosen</span>
       </label>
       {active.choice.options.map((o) => {
-        const blocked = active.unavailable.includes(o.id);
+        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
         return (
           <label class="option" key={o.id}>
             <input
               type="radio"
               name={name}
               checked={active.chosen.includes(o.id)}
-              disabled={blocked}
+              disabled={off !== undefined}
               onChange={() => onChange([o.id])}
             />
-            <OptionText option={o} blocked={blocked} />
+            <OptionText option={o} off={off} />
           </label>
         );
       })}
@@ -78,25 +89,80 @@ function SingleOptions({ active, onChange }: PickProps) {
   );
 }
 
-function SeveralOptions({ active, onChange }: PickProps) {
+function SeveralOptions({ active, level, onChange }: PickProps) {
   const { chosen, count } = active;
   return (
     <div class="options">
       {active.choice.options.map((o) => {
         const ticked = chosen.includes(o.id);
-        const blocked = active.unavailable.includes(o.id);
+        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
+        if (maxEach(active, o.id) > 1) {
+          const copies = copiesOf(o.id, chosen);
+          return (
+            <CountedOption
+              key={o.id}
+              id={o.id}
+              name={o.name}
+              total={String(copies)}
+              full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
+              chosen={chosen}
+              onChange={onChange}
+            >
+              <OptionText option={o} off={off} />
+            </CountedOption>
+          );
+        }
         return (
           <label class="option" key={o.id}>
             <input
               type="checkbox"
               checked={ticked}
-              disabled={blocked || (!ticked && chosen.length >= count)}
+              disabled={off !== undefined || (!ticked && chosen.length >= count)}
               onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
             />
-            <OptionText option={o} blocked={blocked} />
+            <OptionText option={o} off={off} />
           </label>
         );
       })}
+    </div>
+  );
+}
+
+/** An option that can be picked more than once. */
+function CountedOption(p: {
+  id: string;
+  name: string;
+  total: string;
+  full: boolean;
+  describedBy?: string;
+  chosen: string[];
+  onChange(chosen: string[]): void;
+  children: ComponentChildren;
+}) {
+  const last = p.chosen.lastIndexOf(p.id);
+  return (
+    <div class="option boost">
+      {p.children}
+      <button
+        type="button"
+        class="step"
+        aria-label={`Take 1 from ${p.name}`}
+        disabled={last < 0}
+        onClick={() => p.onChange(p.chosen.filter((_, i) => i !== last))}
+      >
+        −
+      </button>
+      <output class="boost-total">{p.total}</output>
+      <button
+        type="button"
+        class="step"
+        aria-label={`Add 1 to ${p.name}`}
+        aria-describedby={p.describedBy}
+        disabled={p.full}
+        onClick={() => p.onChange([...p.chosen, p.id])}
+      >
+        +
+      </button>
     </div>
   );
 }
@@ -111,10 +177,6 @@ function BoostOptions({ active, onChange }: PickProps) {
   const { choice, chosen, count } = active;
   const limit = maxEach(active);
   const noteId = useId();
-  const takeOne = (id: string) => {
-    const last = chosen.lastIndexOf(id);
-    onChange(chosen.filter((_, i) => i !== last));
-  };
   return (
     <>
       <p>No more than {limit} on any one ability.</p>
@@ -127,32 +189,21 @@ function BoostOptions({ active, onChange }: PickProps) {
           const note = topped && (topped.wasted || !full) ? toppedText(o.name, topped.score, choice.max) : undefined;
           const describedBy = note && `${noteId}-${o.id}`;
           return (
-            <div class="option boost" key={o.id}>
+            <CountedOption
+              key={o.id}
+              id={o.id}
+              name={o.name}
+              total={`+${boost}`}
+              full={full}
+              describedBy={describedBy}
+              chosen={chosen}
+              onChange={onChange}
+            >
               <span class="option-text">
                 {o.name}
                 {note && <small id={describedBy}>{note}</small>}
               </span>
-              <button
-                type="button"
-                class="step"
-                aria-label={`Take 1 from ${o.name}`}
-                disabled={boost === 0}
-                onClick={() => takeOne(o.id)}
-              >
-                −
-              </button>
-              <output class="boost-total">+{boost}</output>
-              <button
-                type="button"
-                class="step"
-                aria-label={`Add 1 to ${o.name}`}
-                aria-describedby={describedBy}
-                disabled={full}
-                onClick={() => onChange([...chosen, o.id])}
-              >
-                +
-              </button>
-            </div>
+            </CountedOption>
           );
         })}
       </div>

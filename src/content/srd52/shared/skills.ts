@@ -23,6 +23,6 @@ export const skills: Library['skills'] = [
   skill('survival', 'Survival', 'wis'),
 ];
 
-/** The named skills as choice options. */
+/** The named skills as choice options, or all of them when none are named. */
 export const skillOptions = (...ids: string[]): Option[] =>
-  skills.filter((s) => ids.includes(s.id)).map(({ id, name }) => ({ id, name }));
+  skills.filter((s) => !ids.length || ids.includes(s.id)).map(({ id, name }) => ({ id, name }));

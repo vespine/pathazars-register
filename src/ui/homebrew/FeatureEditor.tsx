@@ -2,13 +2,16 @@
 
 import type { ComponentChildren } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
-import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId } from '../../homebrew/model';
+import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId, usualFeatureLabel } from '../../homebrew/model';
 import { canAddBack } from '../../homebrew/usualParts';
 import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
+import { useLibrary } from '../LibraryContext';
 import { ChoiceEditor, newOption } from './ChoiceEditor';
 import { ColumnEditor } from './ColumnEditor';
-import { EffectEditor, newBonus } from './EffectEditor';
-import { RemoveButton, SelectField, TextField, useFocusNext } from './fields';
+import { effectText, spellcastingLines } from './describe';
+import { EffectEditor, isEditable, newBonus } from './EffectEditor';
+import { Block, RemoveButton, SelectField, TextField, useFocusNext } from './fields';
+import { KeptLines } from './KeptPart';
 import { TrackerEditor } from './TrackerEditor';
 
 const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => [String(i + 1), String(i + 1)] as const);
@@ -32,19 +35,26 @@ function withParts(feature: Feature, parts: Parts): Feature {
   return result;
 }
 
-const hasContent = ({ name, text, tracker, effects, choices, column }: Feature): boolean =>
-  Boolean(name.trim() || text.trim() || tracker || effects || choices || column);
+const hasContent = ({ name, text, tracker, effects, choices, column, spellcasting }: Feature): boolean =>
+  Boolean(name.trim() || text.trim() || tracker || effects || choices || column || spellcasting);
+
+/** Whether the form could make this feature again, were it taken out. `withLevel` is as for `canAddBack`. */
+const canAddFeatureBack = ({ choices = [], effects = [], spellcasting }: Feature, withLevel: boolean): boolean =>
+  !spellcasting && effects.every(isEditable) && choices.every((c) => canAddBack(c, withLevel));
 
 export function FeatureEditor(p: {
   feature: Feature;
   withLevel: boolean;
+  /** The name of the class it is in, if that is a copy. */
+  copyName?: string;
   onChange(f: Feature): void;
   onRemove(): void;
   /** More buttons, beside the one that removes it. */
   actions?: ComponentChildren;
 }) {
   const { feature: f } = p;
-  const { tracker, effects = [], choices = [], column } = f;
+  const { tracker, effects = [], choices = [], column, spellcasting } = f;
+  const { skills } = useLibrary();
   const prefix = `feature-${f.id}`;
   const addId = `${prefix}-add`;
   const focusNext = useFocusNext();
@@ -107,6 +117,14 @@ export function FeatureEditor(p: {
         )}
       </div>
       <TextField label="What it does" long value={f.text} onChange={(text) => p.onChange({ ...f, text })} />
+      {spellcasting && (
+        <div class="block" role="group" aria-labelledby={`${prefix}-spellcasting`}>
+          <div class="block-head">
+            <h4 id={`${prefix}-spellcasting`}>Spellcasting</h4>
+          </div>
+          <KeptLines lines={spellcastingLines(spellcasting)} />
+        </div>
+      )}
       {tracker && (
         <TrackerEditor
           id={`${prefix}-tracker`}
@@ -116,24 +134,31 @@ export function FeatureEditor(p: {
           onRemove={() => takeOut({ tracker: undefined })}
         />
       )}
-      {effects.map((effect, i) => (
-        <EffectEditor
-          key={effectKeys.current[i]}
-          id={effectId(i)}
-          effect={effect}
-          onChange={(next) => setParts({ effects: effects.map((e, j) => (j === i ? next : e)) })}
-          onRemove={() => {
-            effectKeys.current.splice(i, 1);
-            takeOut({ effects: effects.filter((_, j) => j !== i) });
-          }}
-        />
-      ))}
+      {effects.map((effect, i) => {
+        const onRemove = () => {
+          effectKeys.current.splice(i, 1);
+          takeOut({ effects: effects.filter((_, j) => j !== i) });
+        };
+        return isEditable(effect) ? (
+          <EffectEditor
+            key={effectKeys.current[i]}
+            id={effectId(i)}
+            effect={effect}
+            onChange={(next) => setParts({ effects: effects.map((e, j) => (j === i ? next : e)) })}
+            onRemove={onRemove}
+          />
+        ) : (
+          <Block key={effectKeys.current[i]} id={effectId(i)} title="Something else it does" ask forGood onRemove={onRemove}>
+            <KeptLines lines={[effectText(effect, skills)]} />
+          </Block>
+        );
+      })}
       {choices.map((choice) => (
         <ChoiceEditor
           key={choice.id}
           id={`${prefix}-choice-${choice.id}`}
           choice={choice}
-          placeholder={f.name}
+          placeholder={usualFeatureLabel(f.name, choice.kind, p.copyName)}
           forGood={!canAddBack(choice, p.withLevel)}
           onChange={(next) => setParts({ choices: choices.map((c) => (c === choice ? next : c)) })}
           onRemove={() => takeOut({ choices: choices.filter((c) => c !== choice) })}
@@ -154,7 +179,7 @@ export function FeatureEditor(p: {
         <RemoveButton
           what={f.name.trim() || 'Not named yet'}
           ask={hasContent(f)}
-          forGood={choices.some((c) => !canAddBack(c, p.withLevel))}
+          forGood={!canAddFeatureBack(f, p.withLevel)}
           onRemove={p.onRemove}
         />
       </div>

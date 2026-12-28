@@ -3,10 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
-import { finishCharacter, signTheRegister } from './helpers';
-
-/** Resolves once every file is on the device. */
-const offlineReady = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready));
+import { finishCharacter, offlineReady, signTheRegister } from './helpers';
 
 test('after one visit everything works offline, and nothing goes to another site', async ({ page, context }) => {
   const requested: string[] = [];

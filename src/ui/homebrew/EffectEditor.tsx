@@ -8,7 +8,9 @@ import { NumberField } from './NumberField';
 import { TrainingEditor } from './TrainingEditor';
 
 type Of<K extends Effect['kind']> = Extract<Effect, { kind: K }>;
-type NumberEffect = Exclude<Effect, Of<'training'>>;
+type NumberEffect = Of<'bonus' | 'ability' | 'unarmoredAc'>;
+/** Those that the form has fields for. */
+export type EditableEffect = NumberEffect | Of<'training'>;
 type Target = Of<'bonus'>['target'];
 type Which = Target | 'ability' | 'unarmoredAc';
 
@@ -18,6 +20,7 @@ export const WHICH: [Which, string][] = [
   ['initiative', 'Initiative'],
   ['hpMax', 'Hit Point maximum'],
   ['hpPerLevel', 'Hit Points for every level'],
+  ['saves', 'All saving throws'],
   ['ability', 'An ability score'],
   ['unarmoredAc', 'Armour Class without armour'],
 ];
@@ -35,7 +38,10 @@ const newRaise = (): Of<'ability'> => ({ kind: 'ability', ability: 'str', value:
 /** To begin with, what everyone has. */
 const newArmorClass = (): Of<'unarmoredAc'> => ({ kind: 'unarmoredAc', base: 10, abilities: ['dex'], shield: true });
 
-export function EffectEditor(p: { id: string; effect: Effect; onChange(e: Effect): void; onRemove(): void }) {
+export const isEditable = (e: Effect): e is EditableEffect =>
+  e.kind === 'bonus' || e.kind === 'ability' || e.kind === 'unarmoredAc' || e.kind === 'training';
+
+export function EffectEditor(p: { id: string; effect: EditableEffect; onChange(e: Effect): void; onRemove(): void }) {
   const { effect } = p;
   if (effect.kind === 'training') {
     return (

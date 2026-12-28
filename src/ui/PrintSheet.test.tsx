@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { byId } from '../content/testHelpers';
 import { derive } from '../rules/derive';
-import type { Choice, Library, Tracker } from '../rules/types';
+import { FULL_SLOTS, PACT_SLOTS } from '../content/srd52/shared/slots';
+import type { Choice, Feature, Library, Tracker } from '../rules/types';
 import { EquipmentPanel } from './EquipmentPanel';
 import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
@@ -34,9 +35,9 @@ const THORA: Partial<Character> = {
   },
 };
 
-function print(start: Partial<Character> = {}, lib: Library = library) {
+function print(start: Partial<Character> = {}, lib: Library = library, describeSpells = false) {
   const character = { ...newCharacter(), ...start };
-  const view = render(<PrintSheet character={character} sheet={derive(character, lib)} />);
+  const view = render(<PrintSheet character={character} sheet={derive(character, lib)} describeSpells={describeSpells} />);
   const container = view.container as HTMLElement;
   /** The smallest box or row that holds this label. */
   const part = (label: string) => within(container).getByText(label).parentElement as HTMLElement;
@@ -253,7 +254,7 @@ test('armour too heavy for his Strength says so on paper', () => {
 });
 
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'mirror-mail' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'sage', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }
@@ -277,6 +278,205 @@ test('a name containing HTML is only text', () => {
   const { container } = print({ name: '<img src=x>' });
   expect(container.querySelector('img')).toBeNull();
   expect(container.textContent).toContain('<img src=x>');
+});
+
+describe('the spell page', () => {
+  const spellChoice = (id: string, count: number, more: Partial<Choice> = {}): Choice => ({
+    id, label: `Lamplighter ${id}`, count: { 1: count }, kind: 'spell', options: [],
+    spells: { lists: { 1: ['wizard'] }, min: 0, max: 'slots' }, ...more,
+  });
+  const feature = (id: string, more: Partial<Feature> = {}): Feature => ({ id, name: id, level: 1, text: '', ...more });
+  const casting = feature('Lamplight', { spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' } });
+  const lib = (features: Feature[], species: Feature[] = []): Library => ({
+    ...library, common: [],
+    classes: [{ ...byId(library.classes, 'barbarian'), id: 'lamp', name: 'Lamplighter', choices: [], features }],
+    species: [{ ...byId(library.species, 'dwarf'), id: 'turnip', name: 'Turnipfolk', choices: [], features: species }],
+  });
+  const BRAM: Partial<Character> = {
+    name: 'Bram', level: 5, classId: 'lamp', speciesId: 'turnip', baseScores: { str: 10, dex: 10, con: 10, int: 18, wis: 12, cha: 16 },
+  };
+  const page = (l: Library, choices: Character['choices'] = {}, described = false) => {
+    const { container } = print({ ...BRAM, choices }, l, described);
+    const spells = container.querySelector<HTMLElement>('.print-spells');
+    /** Each spell's row, by its cells. */
+    const rows = [...(spells?.querySelectorAll('tbody tr') ?? [])].map((tr) => [...tr.children].map((td) => td.textContent));
+    return { container, spells: spells!, rows, front: container.querySelector('.print-front')!.textContent! };
+  };
+  const caster = lib([{ ...casting, choices: [spellChoice('prepared', 3)] }]);
+
+  test('is only there for someone with spells', () => {
+    expect(print(THORA).container.querySelector('.print-spells')).toBeNull();
+  });
+
+  test('has the numbers, a box for every slot, and what he needs to cast each spell', () => {
+    const { spells, rows } = page(caster, { 'lamp:prepared': ['detect-magic', 'fireball', 'light'] });
+    const box = (label: string) => within(spells).getByText(label).parentElement!.textContent;
+    expect(box('Spell save DC')).toBe('Spell save DC15');
+    expect(box('Spell attack')).toBe('Spell attack+7');
+    expect(spells.textContent).toContain('Intelligence');
+    const slots = [...spells.querySelectorAll('.print-slot')].map((s) => [s.textContent, s.querySelectorAll('.tick-box').length]);
+    expect(slots).toEqual([['Level 1', 4], ['Level 2', 3], ['Level 3', 2]]);
+    expect(spells.textContent).toContain('Back after a Long Rest');
+    expect(rows).toEqual([
+      ['Cantrip', 'Light', 'Action', 'Touch', 'V, M (a firefly or phosphorescent moss)', ''],
+      ['1', 'Detect Magic', 'Action', 'Self', 'V, S', 'C R'],
+      ['3', 'Fireball', 'Action', '150 feet', 'V, S, M (a ball of bat guano and sulfur)', ''],
+    ]);
+    expect(spells.querySelector('.print-key')!.textContent).toBe('C Concentration, R Ritual');
+  });
+
+  test('prints the descriptions only when asked, each once', () => {
+    const choices = { 'lamp:prepared': ['fireball', 'light'] };
+    expect(page(caster, choices).container.textContent).not.toContain('8d6 Fire damage');
+    cleanup();
+    const { spells } = page(caster, choices, true);
+    expect(spells.textContent!.split('8d6 Fire damage')).toHaveLength(2);
+    const names = [...spells.querySelectorAll('.print-spell-texts h4')].map((h) => h.textContent);
+    expect(names).toEqual(['Light', 'Fireball']);
+  });
+
+  test('has the picks, which are not on page 1 too', () => {
+    const { front, container } = page(caster, { 'lamp:prepared': ['detect-magic', 'fireball', 'light'] });
+    expect(front).not.toMatch(/Fireball|Lamplighter prepared|Choices/);
+    expect(container.textContent!.split('Fireball')).toHaveLength(2);
+  });
+
+  test('leaves out a pick he took back, and has a line for another', () => {
+    const { container, spells, rows } = page(caster, { 'lamp:prepared': ['light', 'taken-back:fireball', 'detect-magic'] });
+    expect(rows.map((r) => r[1])).toEqual(['Light', 'Detect Magic']);
+    expect(within(spells).getByText('Lamplighter prepared: 1 more')).toBeDefined();
+    expect(container.textContent).not.toMatch(/taken-back|Fireball/);
+  });
+
+  test('has lines for the spells still to choose, and says nothing of those he need not', () => {
+    const { spells, front } = page(lib([{ ...casting, choices: [spellChoice('prepared', 9), spellChoice('copied', 99, { optional: true })] }]), {
+      'lamp:prepared': ['light'],
+    });
+    const row = within(spells).getByText('Lamplighter prepared: 8 more').parentElement!;
+    expect(row.querySelectorAll('.blank')).toHaveLength(4);
+    expect(front + spells.textContent!).not.toContain('Lamplighter copied');
+    expect(front).not.toContain('Lamplighter prepared');
+  });
+
+  test('is there for a choice of spells even before any is picked', () => {
+    expect(page(lib([feature('Gift', { choices: [spellChoice('gift', 1, { spells: { lists: { 1: ['wizard'] }, min: 0, max: 0 } })] })])).spells.textContent)
+      .toContain('Lamplighter gift: 1 more');
+  });
+
+  test('says where a spell with numbers of its own comes from, with boxes to cast it without a slot', () => {
+    const gift = feature('Turnip Magic', {
+      effects: [
+        { kind: 'spellAbility', ability: 'cha' },
+        { kind: 'spells', spells: { 1: ['light'] }, free: 'atWill' },
+        { kind: 'spells', spells: { 1: ['bless'] }, free: { uses: 2, shortRest: 0, longRest: 'all' } },
+      ],
+    });
+    const { spells, rows } = page(lib([casting], [gift]));
+    expect(rows[0]![1]).toBe('LightFrom Turnip Magic. Charisma: save DC 14, attack +6.Cast it without a slot, as often as you like.');
+    expect(rows[1]![1]).toBe('BlessFrom Turnip Magic. Charisma: save DC 14, attack +6.Without a slot. Back after a Long Rest');
+    expect(rows[1]![5]).toBe('C A');
+    expect(spells.querySelectorAll('tbody .tick-box')).toHaveLength(2);
+    expect(spells.querySelector('.print-key')!.textContent).toBe('C Concentration, R Ritual, A always prepared');
+  });
+
+  test('has blanks for numbers that need an ability score', () => {
+    const { container } = print({ ...BRAM, baseScores: newCharacter().baseScores }, caster);
+    const spells = container.querySelector('.print-spells')!;
+    expect(spells.querySelectorAll('.print-box .blank')).toHaveLength(2);
+    expect(spells.textContent).not.toMatch(/—|null|NaN/);
+  });
+
+  test('keeps the slots of two kinds of casting apart', () => {
+    const pact = feature('Pact', { spellcasting: { ability: 'cha', slots: PACT_SLOTS, restore: 'short' } });
+    const { spells } = page(lib([casting], [pact]));
+    expect([...spells.querySelectorAll('.print-slots h3')].map((h) => h.textContent)).toEqual([
+      'Turnipfolk spell slots Back after a Short or Long Rest', 'Lamplighter spell slots Back after a Long Rest',
+    ]);
+  });
+
+  test('has a line to write on for more slots than there is room to tick', () => {
+    const { spells } = page(lib([{ ...casting, spellcasting: { ability: 'int', slots: { 1: { 1: 999 } }, restore: 'long' } }]));
+    expect(spells.querySelectorAll('.tick-box')).toHaveLength(0);
+    expect(spells.querySelector('.print-slot')!.textContent).toBe('Level 1 of 999');
+  });
+
+  test('lists what is in the book but not prepared', () => {
+    const book = lib([{ ...casting, choices: [spellChoice('book', 2, { book: true }), spellChoice('prepared', 1, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', among: 'book' } })] }]);
+    const { spells, rows } = page(book, { 'lamp:book': ['sleep', 'shield'], 'lamp:prepared': ['shield'] }, true);
+    expect(within(spells).getByText('In the spellbook, not prepared')).toBeDefined();
+    expect(rows.map((r) => r[1])).toEqual(['Shield', 'Sleep']);
+    expect([...spells.querySelectorAll('.print-spell-texts h4')].map((h) => h.textContent)).toEqual(['Shield', 'Sleep']);
+  });
+
+  describe('what marks a spell he knows', () => {
+    const known: Partial<Choice> = { spells: { lists: {}, also: ['light', 'fire-bolt', 'fireball'], min: 0, max: 9, among: 'known' } };
+    const tricks: Choice = {
+      id: 'tricks', label: 'Tricks', count: { 1: 3 }, kind: 'plain',
+      options: [{ id: 'wick', name: 'Bright Wick', repeat: 2, choices: [spellChoice('wick', 1, known)] }],
+    };
+    const marked = lib([{ ...casting, choices: [spellChoice('prepared', 3), tricks, spellChoice('favourite', 1, known)] }]);
+    const prepared = { 'lamp:prepared': ['light', 'fire-bolt', 'fireball'] };
+
+    test('is printed beside it', () => {
+      const { rows } = page(marked, {
+        ...prepared, 'lamp:tricks': ['wick', 'wick'], 'lamp:tricks/wick/wick': ['light', 'fire-bolt'], 'lamp:favourite': ['light'],
+      });
+      expect(rows.map((r) => r[1])).toEqual(['Fire BoltBright Wick', 'LightBright Wick, Lamplighter favourite', 'Fireball']);
+    });
+
+    test('has a line while it is still to choose', () => {
+      const { spells, rows } = page(marked, { ...prepared, 'lamp:tricks': ['wick'] });
+      expect(rows.map((r) => r[1])).toEqual(['Fire Bolt', 'Light', 'Fireball']);
+      expect(within(spells).getByText('Lamplighter wick: 1 more')).toBeDefined();
+    });
+  });
+
+  describe('where it starts', () => {
+    const ownSheet = (l: Library, choices: Character['choices'] = {}) => page(l, choices).spells.classList.contains('print-own-sheet');
+    const gift = feature('Turnip Magic', { effects: [{ kind: 'spells', spells: { 1: ['light'] } }] });
+    const uses = (n: number) => Array.from({ length: n }, (_, i) => feature(`Trick ${i}`, { tracker: { id: `t${i}`, name: `Trick ${i}`, max: 3, shortRest: 0, longRest: 'all' } }));
+
+    test('is a sheet of its own only with spell slots', () => {
+      expect(ownSheet(caster, { 'lamp:prepared': ['light'] })).toBe(true);
+      expect(ownSheet(lib([], [gift]))).toBe(false);
+    });
+
+    test('is under what page 1 had no room for, if that is little', () => {
+      expect(page(lib([casting, ...uses(20)])).container.querySelector('.print-more')).not.toBeNull();
+      cleanup();
+      expect(ownSheet(lib([casting, ...uses(20)]))).toBe(false);
+      cleanup();
+      expect(ownSheet(lib([casting, ...uses(60)]))).toBe(true);
+    });
+  });
+
+  test('has numbers instead of boxes when there would be far too many', () => {
+    const many = Array.from({ length: 10 }, (_, i) => feature(`Lamp ${i}`, {
+      spellcasting: { ability: 'int', slots: { 1: Object.fromEntries(Array.from({ length: 9 }, (_, n) => [n + 1, 12])) }, restore: 'long' },
+      tracker: { id: `t${i}`, name: `Wicks ${i}`, max: 3, shortRest: 0, longRest: 'all' },
+    }));
+    const { container, spells } = page(lib(many));
+    expect(container.querySelectorAll('.tick-box')).toHaveLength(0);
+    expect(spells.querySelector('.print-slot')!.textContent).toBe('Level 1 of 12');
+    expect(within(container).getByText('Wicks 0').parentElement!.textContent).toContain('of 3');
+  });
+
+  test('prints HTML in a spell as text', () => {
+    const storm = { ...library.spells[0]!, id: 'storm', name: '<b>Turnip Storm</b>', level: 0, lists: ['wizard'], text: '<img src=x>' };
+    const { spells } = page({ ...caster, spells: [...library.spells, storm] }, { 'lamp:prepared': ['storm'] }, true);
+    expect(spells.textContent).toContain('<b>Turnip Storm</b>');
+    expect(spells.querySelector('img, b')).toBeNull();
+  });
+});
+
+test('the print button has a tick box for the descriptions, when it is given one', async () => {
+  const onChange = vi.fn();
+  render(<PrintButton name="Thora" descriptions={{ on: false, onChange }} />);
+  await fireEvent.click(screen.getByLabelText('Print the spell descriptions too'));
+  expect(onChange).toHaveBeenCalledWith(true);
+  cleanup();
+  render(<PrintButton name="Thora" />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
 const printButton = () => screen.getByRole('button', { name: 'Print or save as PDF' });

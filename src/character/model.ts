@@ -13,7 +13,7 @@ export interface Character {
   classId: string | null;
   backgroundId: string | null;
   baseScores: Record<Ability, number | null>;
-  /** Key: `${contentId}:${choiceId}`; boosts repeat an id. */
+  /** Key: `${contentId}:${choiceId}`; boosts repeat an id. One taken back may leave a mark: see `TAKEN_BACK`. */
   choices: Record<string, string[]>;
   armorId: string | null;
   shield: boolean;
@@ -26,6 +26,15 @@ export interface Character {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * In `choices`, goes before the id of a pick he took back while others didn't count. It fills the place that
+ * the pick would, at any level, so that none of the others steps into it. No option has such an id, so a
+ * version of the app that doesn't know them passes over them.
+ */
+export const TAKEN_BACK = 'taken-back:';
+export const isTakenBack = (entry: string): boolean => entry.startsWith(TAKEN_BACK);
+export const idOf = (entry: string): string => (isTakenBack(entry) ? entry.slice(TAKEN_BACK.length) : entry);
 
 /** Above this build's own limit, so that later backups still load. */
 const HIGHEST_STORED_LEVEL = 20;
