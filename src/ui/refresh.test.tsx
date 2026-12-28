@@ -530,7 +530,7 @@ test('homebrew that cannot be read again on return stays as it was', async () =>
 });
 
 test('homebrew from a newer version is reported on the roll and left alone', async () => {
-  const newer = { ...turnipfolk({}), schemaVersion: 2 };
+  const newer = { ...turnipfolk({}), schemaVersion: 3 };
   await elsewhere.save(newer, 'homebrew');
   await db.save({ ...thora, speciesId: blankSpecies.id });
   render(<App />);

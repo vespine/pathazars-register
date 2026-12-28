@@ -38,6 +38,15 @@ test('an old subclass kept behind a newer pick is brought along, but not missed'
   expect(missingFrom([], { ...c, choices: { 'rogue:subclass': [collector.id] } })).toBe(true);
 });
 
+test('one that is gone is not missed once another counts, even if it was picked first', () => {
+  const picked = (...picks: string[]) => character({ classId: 'rogue', choices: { 'rogue:subclass': picks } });
+  expect(missingFrom([], picked(collector.id, 'thief'))).toBe(false);
+  expect(missingFrom([], picked(collector.id))).toBe(true);
+  expect(missingFrom([], picked())).toBe(false);
+  // The one that counts has lost its class.
+  expect(missingFrom([collector], picked('hb-gone', collector.id))).toBe(true);
+});
+
 test('a homebrew subclass brings its homebrew class', () => {
   const c = character({ classId: tollKeeper.id, choices: { [`${tollKeeper.id}:path`]: [collector.id] } });
   expect(neededBy([c], all)).toEqual([collector, tollKeeper]);

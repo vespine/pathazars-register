@@ -186,9 +186,12 @@ export async function saveAll(records: { characters: Character[]; homebrew: Home
   if (!characters.every((c) => parseCharacter(c).ok)) {
     throw new Error('A character is damaged and cannot be saved.');
   }
-  if (!homebrew.every((h) => parseHomebrew(h).ok)) {
-    throw new Error('Some homebrew is damaged and cannot be saved.');
-  }
+  const stamped = homebrew.map((h): Homebrew => {
+    const parsed = parseHomebrew(h);
+    if (!parsed.ok) throw new Error('Some homebrew is damaged and cannot be saved.');
+    // So that an older version of the app never takes a record for one that it knows all of.
+    return { ...h, schemaVersion: parsed.value.schemaVersion };
+  });
   // Only the stores it needs, so that trouble with one never stops the other from saving.
   const stores: RecordStore[] = [];
   if (characters.length > 0) stores.push('characters');
@@ -196,7 +199,7 @@ export async function saveAll(records: { characters: Character[]; homebrew: Home
   if (stores.length === 0) return;
   await write(stores, [
     ...characters.map((c) => (t: Writing) => t.objectStore('characters').put(c)),
-    ...homebrew.map((h) => (t: Writing) => t.objectStore('homebrew').put(h)),
+    ...stamped.map((h) => (t: Writing) => t.objectStore('homebrew').put(h)),
   ]);
   characters.forEach((c) => seen.characters.add(c.id));
   homebrew.forEach((h) => seen.homebrew.add(h.id));

@@ -4,8 +4,9 @@ import { canAddOptionBack } from '../../homebrew/usualParts';
 import type { Choice, Option } from '../../rules/types';
 import { useLibrary } from '../LibraryContext';
 import { AmountField } from './AmountField';
-import { choiceRules, optionExtras } from './describe';
+import { choiceRules, optionExtras, spellChoiceLines } from './describe';
 import { Block, RemoveButton, TextField, useFocusNext } from './fields';
+import { KeptLines } from './KeptPart';
 
 export const newOption = (): Option => ({ id: newInnerId(), name: '', text: '' });
 
@@ -16,7 +17,7 @@ const OWN_OPTIONS: Choice['kind'][] = ['plain', 'tool', 'language'];
 const MOST_SHOWN = 8;
 
 /** Whether there is anything in it to lose. */
-const written = (o: Option): boolean => Boolean(o.name.trim() || o.text?.trim() || o.effects || o.choices);
+const written = (o: Option): boolean => Boolean(o.name.trim() || o.text?.trim() || !canAddOptionBack(o));
 
 /** How many to pick, which may go up with level. */
 export function CountField(p: { label: string; count: Choice['count']; onChange(count: Choice['count']): void }) {
@@ -47,7 +48,7 @@ export function ChoiceEditor(p: {
 }) {
   const { choice } = p;
   const { options } = choice;
-  const { skills } = useLibrary();
+  const { skills, classes } = useLibrary();
   const [folded, setFolded] = useState(options.length > MOST_SHOWN);
   const focusNext = useFocusNext();
   const setOptions = (next: Option[]) => p.onChange({ ...choice, options: next });
@@ -56,7 +57,7 @@ export function ChoiceEditor(p: {
   const optionId = (o: Option) => `option-${choice.id}-${o.id}`;
   const addId = `add-option-${choice.id}`;
   const subclass = choice.kind === 'subclass';
-  const extras = new Map(options.map((o) => [o, optionExtras(o, skills)]));
+  const extras = new Map(options.map((o) => [o, optionExtras(o, skills, options)]));
   const anyExtras = [...extras.values()].some((lines) => lines.length > 0);
 
   return (
@@ -82,6 +83,7 @@ export function ChoiceEditor(p: {
           {rule}
         </p>
       ))}
+      {choice.kind === 'spell' && <KeptLines lines={spellChoiceLines(choice, classes)} />}
       {anyExtras && (
         <p class="note">Some options do more than their words say. That part is kept, but it can't be changed here.</p>
       )}

@@ -136,7 +136,7 @@ const allows = (o: Option, level: number, chosen: string[]): boolean =>
 const copiesIn = (ids: string[], id: string): number => ids.filter((p) => p === id).length;
 
 /** Those left once each of `gone` has been taken out, once for each time it is there. */
-function without(ids: string[], gone: string[]): string[] {
+export function without(ids: string[], gone: string[]): string[] {
   const left = [...gone];
   return ids.filter((id) => {
     const i = left.indexOf(id);

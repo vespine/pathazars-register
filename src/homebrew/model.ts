@@ -16,7 +16,10 @@ import type {
   FreeCasting,
   Option,
   Restored,
+  School,
   Species,
+  Spellcasting,
+  SpellFilter,
   Subclass,
   Tracker,
   Training,
@@ -25,8 +28,11 @@ import type {
 
 export type HomebrewKind = 'species' | 'background' | 'class' | 'subclass';
 
-/** `item.id` is always the same as `id`. */
-export type Homebrew = { schemaVersion: 1; id: string; createdAt: string; updatedAt: string } & (
+/**
+ * `item.id` is always the same as `id`. `schemaVersion` is what `versionFor` gives for the item: every way
+ * to make, change or read a record sets it.
+ */
+export type Homebrew = { schemaVersion: 1 | 2; id: string; createdAt: string; updatedAt: string } & (
   | { kind: 'species'; item: Species }
   | { kind: 'background'; item: Background }
   | { kind: 'class'; item: ClassDef }
@@ -40,6 +46,7 @@ export const LONGEST_TEXT = 20_000;
 export const LONGEST_LIST = 200;
 export const HIGHEST_LEVEL = 20;
 export const HIGHEST_SCORE = 30;
+const HIGHEST_SPELL_LEVEL = 9;
 export const BIGGEST_NUMBER = 999;
 
 /** The prefix means a file can never pass its content off as built in. */
@@ -51,12 +58,18 @@ const LEVEL = /^[1-9]\d?$/;
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const ARMOR: Armor['category'][] = ['light', 'medium', 'heavy'];
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
-// Only what the included species use so far. The other new kinds are not read yet.
-const EFFECT_KINDS = ['bonus', 'unarmoredAc', 'training', 'ability', 'spells', 'spellAbility'] satisfies Effect['kind'][];
-const TARGETS: Extract<Effect, { kind: 'bonus' }>['target'][] = ['ac', 'speed', 'initiative', 'hpMax', 'hpPerLevel'];
+const EFFECT_KINDS: Effect['kind'][] = [
+  'bonus', 'unarmoredAc', 'training', 'ability', 'spells', 'spellAbility', 'halfProficiency', 'skillBonus', 'size',
+];
+const TARGETS: Extract<Effect, { kind: 'bonus' }>['target'][] = ['ac', 'speed', 'initiative', 'hpMax', 'hpPerLevel', 'saves'];
 const WHENS: When[] = ['always', 'armored', 'unarmored', 'unarmoredNoShield', 'notHeavy'];
 const CHOICE_KINDS: Choice['kind'][] = [
-  'skill', 'expertise', 'abilityBoost', 'subclass', 'equipment', 'language', 'tool', 'plain',
+  'skill', 'expertise', 'abilityBoost', 'subclass', 'equipment', 'language', 'tool', 'spell', 'plain',
+];
+/** Of the lists above, those that came with version 2. */
+const SINCE_2 = new Set<unknown>(['spells', 'spellAbility', 'halfProficiency', 'skillBonus', 'size', 'saves', 'spell']);
+const SCHOOLS: School[] = [
+  'abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation',
 ];
 
 export const isHomebrewId = (id: string): boolean => HOMEBREW_ID.test(id);
@@ -79,11 +92,28 @@ const CHOICE_NOUNS: Record<Choice['kind'], string> = {
 };
 
 /** What a choice that comes with an item is called, such as "Soldier ability scores". */
-export const usualLabel = (itemName: string, kind: Choice['kind']): string => `${itemName} ${CHOICE_NOUNS[kind]}`;
+export const usualLabel = (itemName: string, kind: Choice['kind']): string =>
+  `${itemName} ${CHOICE_NOUNS[kind]}`.slice(0, LONGEST_NAME);
+
+const withChoices = (f: Feature, change: (c: Choice) => Choice): Feature =>
+  f.choices ? { ...f, choices: f.choices.map(change) } : f;
+
+/** Under a new name, which the labels of its features' choices follow if they had the old one. */
+export function renamed<T extends ContentItem>(item: T, name: string): T {
+  const relabel = (c: Choice) =>
+    c.label === usualLabel(item.name, c.kind) ? { ...c, label: usualLabel(name, c.kind) } : c;
+  return { ...item, name, features: item.features.map((f) => withChoices(f, relabel)) };
+}
+
+/** The record with its item changed, as of now. */
+export function withItem(h: Homebrew, item: ContentItem): Homebrew {
+  const named = item.name === h.item.name ? item : renamed({ ...item, name: h.item.name }, item.name);
+  return { ...h, schemaVersion: versionFor(h.kind, named), item: named, updatedAt: new Date().toISOString() } as Homebrew;
+}
 
 function wrap(kind: HomebrewKind, id: string, item: ContentItem): Homebrew {
   const now = new Date().toISOString();
-  return { schemaVersion: 1, id, kind, item, createdAt: now, updatedAt: now } as Homebrew;
+  return { schemaVersion: versionFor(kind, item), id, kind, item, createdAt: now, updatedAt: now } as Homebrew;
 }
 
 export function newHomebrew(kind: HomebrewKind): Homebrew {
@@ -98,43 +128,65 @@ export function newHomebrew(kind: HomebrewKind): Homebrew {
   return wrap(kind, id, { ...blank, ...rest });
 }
 
-function withoutRepeatedNames(f: Feature): Feature {
+/** 'Rogue Epic Boon' becomes 'Epic Boon'. */
+function withoutItemName(label: string, itemName: string): string {
+  if (!label.startsWith(`${itemName} `)) return label;
+  const rest = label.slice(itemName.length + 1);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/** A part named after its feature is left blank, to follow it. The original's own name goes from the rest. */
+function withoutRepeatedNames(f: Feature, itemName: string): Feature {
   const own = (name: string) => (name === f.name ? '' : name);
+  // `renamed` changes the usual labels.
+  const label = (c: Choice) => (c.label === usualLabel(itemName, c.kind) ? c.label : own(withoutItemName(c.label, itemName)));
   return {
     ...f,
     ...(f.tracker && { tracker: { ...f.tracker, name: own(f.tracker.name) } }),
-    ...(f.choices && { choices: f.choices.map((c) => ({ ...c, label: own(c.label) })) }),
+    ...(f.choices && { choices: f.choices.map((c) => ({ ...c, label: label(c) })) }),
     ...(f.column && { column: { ...f.column, name: own(f.column.name) } }),
   };
 }
 
+/** What goes after a name to tell two apart, with the name cut short if it must be. */
+export const withSuffix = (name: string, suffix: string): string => name.slice(0, LONGEST_NAME - suffix.length) + suffix;
+
 /** Inner ids are kept, so that a character moved to the copy could keep its picks. */
 export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
   const id = newHomebrewId();
-  const suffix = ' (copy)';
+  const original = structuredClone(item);
+  // In homebrew he may have typed the same names himself.
+  if (item.source === 'srd') original.features = original.features.map((f) => withoutRepeatedNames(f, item.name));
   const copy: ContentItem & { subclassesFrom?: string } = {
-    ...structuredClone(item),
+    // "(copy)" alone is not a name.
+    ...renamed(original, item.name.trim() ? withSuffix(item.name, ' (copy)') : item.name),
     id,
     source: 'homebrew',
-    // "(copy)" alone is not a name.
-    name: item.name.trim() ? item.name.slice(0, LONGEST_NAME - suffix.length) + suffix : item.name,
   };
   // Left blank, a label follows the copy's own name.
   for (const c of copy.choices) if (c.label === usualLabel(item.name, c.kind)) c.label = '';
-  // The same for parts named after their feature. In homebrew he may have typed the same name himself.
-  if (item.source === 'srd') copy.features = copy.features.map(withoutRepeatedNames);
   if (kind === 'class') copy.subclassesFrom ??= item.id;
   return wrap(kind, id, copy);
 }
 
 type Parsed = { ok: true; value: Homebrew } | { ok: false; reason: 'invalid' | 'newer' };
 
+/**
+ * 2 if the item uses anything that version 1 can't hold, else 1. An older copy of the app then says that
+ * it needs updating, and doesn't drop what it can't read.
+ */
+export function versionFor(kind: HomebrewKind, item: Homebrew['item'] | ContentItem): 1 | 2 {
+  const reader = new Reader();
+  reader.item(kind, item);
+  return reader.version;
+}
+
 /** Checks untrusted data and builds fresh homebrew from the fields it knows. */
 export function parseHomebrew(raw: unknown): Parsed {
   if (!isObject(raw)) return { ok: false, reason: 'invalid' };
   const { schemaVersion } = raw;
   // Checked first: a later version may have changed any other field.
-  if (typeof schemaVersion === 'number' && Number.isInteger(schemaVersion) && schemaVersion > 1) {
+  if (typeof schemaVersion === 'number' && Number.isInteger(schemaVersion) && schemaVersion > 2) {
     return { ok: false, reason: 'newer' };
   }
   const reader = new Reader();
@@ -158,6 +210,8 @@ class Reader {
   invalid = false;
   /** It has a kind of thing that only a later version of the app can know. */
   newer = false;
+  /** The lowest that can hold what has been read so far. */
+  version: 1 | 2 = 1;
 
   private refuse<T>(instead: T): T {
     this.invalid = true;
@@ -182,6 +236,7 @@ class Reader {
     return this.check(typeof raw === 'string' && raw.length <= LONGEST_NAME && pattern.test(raw), raw, '');
   }
   private innerId = (raw: unknown): string => this.id(raw);
+  private ids = (raw: unknown): string[] => this.list(raw, this.innerId);
 
   private boolean = (raw: unknown): boolean => this.check(typeof raw === 'boolean', raw, false);
 
@@ -196,20 +251,31 @@ class Reader {
   /**
    * As `oneOf`, but for a list that later versions will add to. Amounts and tracker modes are not read
    * this way: adding one must raise `schemaVersion`, or older copies of the app will call good files damaged.
-   * So must any new saved field: this parser drops the fields it doesn't know, so an older copy would
-   * save the record back without them.
+   * So must any new saved field, as `since2` does: this parser drops the fields it doesn't know, so an older
+   * copy would save the record back without them.
    */
   private oneOfGrowing<T extends string>(raw: unknown, known: T[]): T {
     if (typeof raw === 'string' && !known.includes(raw as T)) {
       this.newer = true;
       return known[0]!;
     }
+    if (SINCE_2.has(raw)) this.version = 2;
     return this.oneOf(raw, known);
   }
 
   private optional<T>(raw: unknown, read: (raw: unknown) => T): T | undefined {
     return raw === undefined ? undefined : read(raw);
   }
+
+  /** An optional field that came with version 2. */
+  private since2<T>(raw: unknown, read: (raw: unknown) => T): T | undefined {
+    if (raw === undefined) return undefined;
+    this.version = 2;
+    return read(raw);
+  }
+
+  /** A field that is either there or not. */
+  private yes = (raw: unknown): true => this.check(raw === true, raw, true);
 
   private list<T>(raw: unknown, read: (raw: unknown) => T, most = LONGEST_LIST): T[] {
     if (!Array.isArray(raw) || raw.length > most) return this.refuse([]);
@@ -221,9 +287,9 @@ class Reader {
     if (new Set(ids).size !== ids.length) this.invalid = true;
   }
 
-  private levels<T>(raw: unknown, read: (raw: unknown) => T): Record<number, T> {
+  private levels<T>(raw: unknown, read: (raw: unknown) => T, highest = HIGHEST_LEVEL): Record<number, T> {
     const entries = Object.entries(this.object(raw)).map(([key, value]): [string, T] => {
-      if (!LEVEL.test(key) || Number(key) > HIGHEST_LEVEL) this.invalid = true;
+      if (!LEVEL.test(key) || Number(key) > highest) this.invalid = true;
       return [key, read(value)];
     });
     return Object.fromEntries(entries);
@@ -297,11 +363,17 @@ class Reader {
       case 'spells':
         return present({
           kind,
-          spells: this.levels(e.spells, (ids) => this.list(ids, this.innerId)),
+          spells: this.levels(e.spells, this.ids),
           free: this.optional(e.free, this.freeCasting),
         });
       case 'spellAbility':
         return { kind, ability: this.oneOf(e.ability, ABILITIES) };
+      case 'halfProficiency':
+        return { kind };
+      case 'skillBonus':
+        return { kind, skills: this.ids(e.skills), value: this.amount(e.value) };
+      case 'size':
+        return { kind, size: this.name(e.size) };
     }
   };
   private effects = (raw: unknown): Effect[] => this.list(raw, this.effect);
@@ -313,6 +385,36 @@ class Reader {
     const f = this.object(raw);
     return { uses: this.amount(f.uses, 0), shortRest: this.restored(f.shortRest), longRest: this.restored(f.longRest) };
   };
+
+  private spellcasting = (raw: unknown): Spellcasting => {
+    const s = this.object(raw);
+    return {
+      ability: this.oneOf(s.ability, ABILITIES),
+      slots: this.levels(s.slots, (row) => this.levels(row, (n) => this.whole(n, 0), HIGHEST_SPELL_LEVEL)),
+      restore: this.oneOf(s.restore, ['short', 'long']),
+    };
+  };
+
+  private spellFilter = (raw: unknown): SpellFilter => {
+    const f = this.object(raw);
+    const spellLevel = (n: unknown) => this.whole(n, 0, HIGHEST_SPELL_LEVEL);
+    return present({
+      lists: this.levels(f.lists, this.ids),
+      also: this.optional(f.also, this.ids),
+      min: spellLevel(f.min),
+      max: f.max === 'slots' ? f.max : spellLevel(f.max),
+      schools: this.optional(f.schools, (list) => this.list(list, (s) => this.oneOf(s, SCHOOLS))),
+      ritual: this.optional(f.ritual, this.yes),
+      time: this.optional(f.time, this.name),
+      among: this.optional(f.among, (among) => this.oneOf(among, ['book', 'known'])),
+    });
+  };
+
+  /** What a rest gives back of a tracker, which may grow with level. */
+  private rest = (raw: unknown): Tracker['shortRest'] =>
+    isObject(raw)
+      ? { byLevel: this.since2(raw.byLevel, (steps) => this.levels(steps, this.restored)) ?? this.refuse({}) }
+      : this.restored(raw);
 
   private trackerMax(raw: unknown): Tracker['max'] {
     if (raw === null || raw === 'proficiencyBonus') return raw;
@@ -328,8 +430,8 @@ class Reader {
       name: this.name(t.name),
       mode: this.optional(t.mode, (mode) => this.oneOf(mode, ['uses', 'counter'])),
       max: this.trackerMax(t.max),
-      shortRest: this.restored(t.shortRest),
-      longRest: this.restored(t.longRest),
+      shortRest: this.rest(t.shortRest),
+      longRest: this.rest(t.longRest),
     });
   };
 
@@ -350,6 +452,11 @@ class Reader {
           maxEach: this.optional(c.maxEach, (n) => this.whole(n, 1)),
           max: this.optional(c.max, (n) => this.whole(n, 1, HIGHEST_SCORE)),
           distinct: this.optional(c.distinct, this.name),
+          spells: this.since2(c.spells, this.spellFilter),
+          book: this.since2(c.book, this.yes),
+          always: this.since2(c.always, this.yes),
+          free: this.since2(c.free, this.freeCasting),
+          optional: this.since2(c.optional, this.yes),
         });
       },
       most,
@@ -364,6 +471,9 @@ class Reader {
       id: this.id(o.id),
       name: this.name(o.name),
       text: this.optional(o.text, this.text),
+      level: this.since2(o.level, (n) => this.whole(n, 1, HIGHEST_LEVEL)),
+      needs: this.since2(o.needs, this.innerId),
+      repeat: this.since2(o.repeat, (n) => this.whole(n, 1)),
       effects: this.optional(o.effects, this.effects),
       // One level deep only.
       choices: this.optional(o.choices, (choices) => this.choices(choices, true, nested ? 0 : undefined)),
@@ -382,6 +492,7 @@ class Reader {
         return { name: this.name(name), values: this.levels(values, this.name) };
       }),
       effects: this.optional(f.effects, this.effects),
+      spellcasting: this.since2(f.spellcasting, this.spellcasting),
       tracker: this.optional(f.tracker, this.tracker),
       choices: this.optional(f.choices, (choices) => this.choices(choices)),
     });
@@ -447,14 +558,18 @@ class Reader {
     classId: i.classId === '' ? '' : this.id(i.classId),
   });
 
+  item(kind: HomebrewKind, raw: unknown): ContentItem {
+    const read = { species: this.species, background: this.background, class: this.classDef, subclass: this.subclass };
+    return read[kind](this.object(raw));
+  }
+
   homebrew(raw: Record<string, unknown>): Homebrew {
     const { schemaVersion, createdAt, updatedAt } = raw;
-    if (schemaVersion !== 1 || !isDate(createdAt) || !isDate(updatedAt)) this.invalid = true;
+    if ((schemaVersion !== 1 && schemaVersion !== 2) || !isDate(createdAt) || !isDate(updatedAt)) this.invalid = true;
     const id = this.id(raw.id, HOMEBREW_ID);
     const kind = this.oneOfGrowing(raw.kind, KINDS);
-    const item = this.object(raw.item);
+    const item = this.item(kind, raw.item);
     if (item.id !== id) this.invalid = true;
-    const read = { species: this.species, background: this.background, class: this.classDef, subclass: this.subclass };
-    return { schemaVersion, id, kind, item: read[kind](item), createdAt, updatedAt } as Homebrew;
+    return { schemaVersion: this.version, id, kind, item, createdAt, updatedAt } as Homebrew;
   }
 }

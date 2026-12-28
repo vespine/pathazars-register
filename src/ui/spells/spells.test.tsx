@@ -151,10 +151,20 @@ describe('the panel', () => {
     expect(book.getAllByRole('button', { hidden: true }).map((b) => b.querySelector('.spell-name')!.textContent)).toEqual(['Sleep']);
   });
 
-  it('opens each choice of spells again, one that never makes a hole too', async () => {
-    open(caster(2, { optional: true }));
+  it('opens each choice of spells again', async () => {
+    open(caster(2));
     await click(panel().getByRole('button', { name: /Lamplighter prepared.*0 of 2 chosen/ }));
     expect(dialog().getByRole('heading', { name: 'Lamplighter prepared' })).toBeDefined();
+  });
+
+  it('counts only what is chosen where he need not choose any', async () => {
+    open(caster(99, { optional: true }));
+    await click(panel().getByRole('button', { name: /^Lamplighter prepared None yet/ }));
+    expect(dialog().getByText('None yet')).toBeDefined();
+    await click(box('Alarm'));
+    expect(dialog().getByText('1 chosen')).toBeDefined();
+    await click(dialog().getByRole('button', { name: 'Done' }));
+    expect(panel().getByRole('button', { name: /^Lamplighter prepared 1 chosen/ })).toBeDefined();
   });
 });
 
@@ -252,6 +262,13 @@ describe('the picker', () => {
     expect(boxes().filter((b) => !b.disabled).map((b) => b.checked)).toEqual([true]);
     await click(box('Alarm'));
     expect(boxes().every((b) => !b.disabled && !b.checked)).toBe(true);
+  });
+
+  it('forgets what he takes back, though a lower level had hidden it', async () => {
+    const saved = open(caster(2), { choices: { [PREPARED]: ['alarm', 'sleep', 'blur'] } });
+    await click(panel().getByRole('button', { name: /Lamplighter prepared/ }));
+    for (const name of ['Alarm', 'Blur', 'Blur', 'Acid Arrow']) await click(box(name));
+    expect(saved().choices[PREPARED]).toEqual(['sleep', 'acid-arrow']);
   });
 
   it('reads a spell without picking it', async () => {

@@ -66,6 +66,9 @@ export const signed = (n: number | null): string =>
 
 export const copiesOf = (id: string, picks: string[]): number => picks.filter((p) => p === id).length;
 
+/** Whether it has picks left to make. Never for a choice he need not make. */
+export const stillToChoose = ({ choice, chosen, count }: ActiveChoice): boolean => !choice.optional && chosen.length < count;
+
 /** Longer text is only under the feature, so that page 1 of the paper copy never runs over. */
 const LONGEST_PICK_TEXT = 40;
 export const LONGEST_EQUIPMENT = 300;
@@ -115,7 +118,7 @@ export function whyOff(o: Option, { choice, chosen }: ActiveChoice, level: numbe
 const MOST_BOXES = 12;
 
 /** Whether a tracker is boxes to tick. If not, it is a number. */
-export const hasBoxes = ({ mode }: Tracker, max: number | null): max is number =>
+export const hasBoxes = ({ mode }: Pick<Tracker, 'mode'>, max: number | null): max is number =>
   mode !== 'counter' && max !== null && max <= MOST_BOXES;
 
 /** A value from the class's table, such as "Rage Damage: +2". */

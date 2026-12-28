@@ -13,6 +13,8 @@ interface PickProps {
   /** The character's. */
   level: number;
   onChange(chosen: string[]): void;
+  /** He says that he wants none, where he can only have one. */
+  onNone(): void;
 }
 
 export function ChoicePicker(p: PickProps & { onClose(): void }) {
@@ -43,7 +45,7 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
-      <Options active={p.active} level={p.level} onChange={p.onChange} />
+      <Options active={p.active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
@@ -59,12 +61,13 @@ function OptionText({ option, off }: { option: Option; off: string | undefined }
   );
 }
 
-function SingleOptions({ active, level, onChange }: PickProps) {
+function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
   return (
     <div class="options">
       <label class="option">
-        <input type="radio" name={name} checked={active.chosen.length === 0} onChange={() => onChange([])} />
+        {/* On a click, as a pick that is gone can be stored while this is checked already. */}
+        <input type="radio" name={name} checked={active.chosen.length === 0} onClick={onNone} />
         <span class="option-text">Not chosen</span>
       </label>
       {active.choice.options.map((o) => {

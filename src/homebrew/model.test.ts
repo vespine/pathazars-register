@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { builtIn } from '../content';
 import { byId } from '../content/testHelpers';
-import type { Choice, Effect, Feature, Tracker } from '../rules/types';
-import { copyOf, newHomebrew, parseHomebrew, type Homebrew, type HomebrewKind } from './model';
+import { FULL_SLOTS } from '../content/srd52/shared/slots';
+import type { Choice, ClassDef, ContentItem, Effect, Feature, Option, SpellFilter, Tracker } from '../rules/types';
+import { copyOf, newHomebrew, parseHomebrew, versionFor, withItem, type Homebrew, type HomebrewKind } from './model';
 
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
 const barbarian = byId(builtIn.classes, 'barbarian');
@@ -74,6 +75,155 @@ describe('copyOf', () => {
   });
 });
 
+const FILTER: SpellFilter = { lists: { 1: ['wizard'], 10: ['wizard', 'hb-toll'] }, min: 0, max: 'slots' };
+const SPELL_CHOICE: Choice = { id: 'lamp-spells', label: 'Glows', count: { 1: 4, 20: 25 }, kind: 'spell', options: [], spells: FILTER };
+/** Has every field that came with spells. */
+const lamplighter: ClassDef = {
+  ...barbarian, id: 'lamplighter', name: 'Lamplighter', choices: [],
+  features: [
+    {
+      ...FEATURE, id: 'casting', name: 'Lamplight',
+      spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' },
+      tracker: { ...TRACKER, shortRest: { byLevel: { 1: 0, 5: 'all' } }, longRest: { byLevel: { 1: 1 } } },
+      effects: [
+        { kind: 'bonus', target: 'saves', value: { ability: 'cha', min: 1 } },
+        { kind: 'spells', spells: { 1: ['light'], 5: ['fireball', 'sleep'] }, free: 'atWill' },
+        { kind: 'spellAbility', ability: 'cha' },
+        { kind: 'halfProficiency' },
+        { kind: 'skillBonus', skills: ['arcana'], value: { ability: 'wis', min: 1 } },
+        { kind: 'size', size: 'Small' },
+      ],
+      choices: [
+        SPELL_CHOICE,
+        { ...SPELL_CHOICE, id: 'book', label: 'Lamplighter book', book: true, optional: true },
+        {
+          ...SPELL_CHOICE, id: 'signature', label: 'Signature', always: true,
+          free: { uses: 1, shortRest: 'all', longRest: 'all' },
+          spells: { lists: {}, also: ['light'], min: 1, max: 9, schools: ['evocation'], ritual: true, time: 'Action', among: 'book' },
+        },
+      ],
+    },
+    {
+      ...FEATURE, id: 'tricks', name: 'Tricks',
+      choices: [{
+        ...CHOICE, id: 'tricks', count: { 1: 3 },
+        options: [
+          { id: 'wick', name: 'Wick' },
+          { id: 'blast', name: 'Blast', level: 5, needs: 'wick', repeat: 3, choices: [{ ...SPELL_CHOICE, spells: { ...FILTER, among: 'known' } }] },
+        ],
+      }],
+    },
+  ],
+};
+
+describe('a copied spellcaster', () => {
+  const copy = copyOf('class', lamplighter);
+
+  test('keeps every part of its spellcasting, through a backup', () => {
+    expect(parseHomebrew(JSON.parse(JSON.stringify(copy)))).toEqual({ ok: true, value: copy });
+    const [casting, tricks] = copy.item.features;
+    const [was, wasTricks] = lamplighter.features;
+    expect({ ...casting, choices: [] }).toEqual({ ...was, choices: [] });
+    expect(tricks).toEqual(wasTricks);
+    expect(casting!.choices!.map(({ label: _, ...c }) => c)).toEqual(was!.choices!.map(({ label: _, ...c }) => c));
+  });
+
+  test('goes on using the original’s spell list', () => {
+    expect(copy.item.features[0]!.choices![0]!.spells!.lists).toEqual({ 1: ['wizard'], 10: ['wizard', 'hb-toll'] });
+  });
+});
+
+describe('the labels of a copy', () => {
+  const labels = (i: ContentItem) => i.features.flatMap((f) => (f.choices ?? []).map((c) => c.label || f.name));
+  const rename = (h: Homebrew, name: string) => withItem(h, { ...h.item, name });
+
+  test('follow its own name', () => {
+    const copy = copyOf('class', byId(builtIn.classes, 'rogue'));
+    expect(labels(copy.item)).toContain('Rogue (copy) subclass');
+    // As it is typed, and past a moment with no name at all.
+    const typed = ['', 'T', 'Toll', 'Toll Keeper'].reduce(rename, copy);
+    expect(labels(typed.item)).toEqual(expect.arrayContaining(['Toll Keeper subclass', 'Epic Boon']));
+    expect(labels(typed.item).join()).not.toMatch(/Rogue/);
+    expect(labels(copyOf('class', typed.item).item)).toContain('Toll Keeper (copy) subclass');
+  });
+
+  test('never have the original’s, whatever is copied', () => {
+    const kinds = { species: builtIn.species, background: builtIn.backgrounds, class: [...builtIn.classes, lamplighter], subclass: builtIn.subclasses };
+    for (const [kind, items] of Object.entries(kinds)) {
+      for (const original of items) {
+        const renamed = rename(copyOf(kind as HomebrewKind, original), 'Turnip');
+        const choices = [...renamed.item.choices, ...renamed.item.features.flatMap((f) => f.choices ?? [])];
+        const all = [...choices, ...choices.flatMap((c) => c.options.flatMap((o) => o.choices ?? []))].map((c) => c.label);
+        expect(all.filter((l) => l.includes(original.name)), original.name).toEqual([]);
+      }
+    }
+    expect(labels(copyOf('class', lamplighter).item)).toContain('Book');
+  });
+
+  test('stay as they are in a copy made before', () => {
+    const { item: i } = copyOf('class', byId(builtIn.classes, 'rogue'));
+    const old = { ...i, features: byId(builtIn.classes, 'rogue').features };
+    const before = labels(old);
+    expect(before).toEqual(expect.arrayContaining(['Rogue subclass', 'Rogue Epic Boon']));
+    expect(labels(rename({ ...copyOf('class', old), item: old } as Homebrew, 'Toll Keeper').item)).toEqual(before);
+  });
+
+  test('are never too long to save', () => {
+    const copy = rename(copyOf('class', byId(builtIn.classes, 'rogue')), 'x'.repeat(200));
+    expect(reasonFor(copy)).toBe('ok');
+    expect(labels(rename(copy, 'Toll Keeper').item)).toContain('Toll Keeper subclass');
+  });
+});
+
+describe('versionFor', () => {
+  const of = (h: Pick<Homebrew, 'kind' | 'item'>) => versionFor(h.kind, h.item);
+  const casting = lamplighter.features[0]!;
+
+  test('is 1 for whatever the version before this one could make', () => {
+    for (const kind of KINDS) expect(of(newHomebrew(kind)), kind).toBe(1);
+    for (const c of builtIn.classes) expect(of(copyOf('class', c)), c.name).toBe(1);
+    expect(of(copyOf('species', dwarf))).toBe(1);
+    expect(of(feature({ effects: [BONUS], tracker: TRACKER, choices: [CHOICE] }) as Homebrew)).toBe(1);
+  });
+
+  const only = (change: object) => feature(change) as Homebrew;
+  test.each<[string, Homebrew]>([
+    ['spellcasting', only({ spellcasting: casting.spellcasting })],
+    ['a rest that gives more by level', only({ tracker: { ...TRACKER, shortRest: { byLevel: { 1: 1 } } } })],
+    ['a long rest that gives more by level', only({ tracker: { ...TRACKER, longRest: { byLevel: { 1: 1 } } } })],
+    ...casting.effects!.flatMap((e): [string, Homebrew][] => {
+      const what = `the effect ${e.kind}`;
+      return [[what, only({ effects: [e] })], [`${what} on an option`, option({ effects: [e] }) as Homebrew]];
+    }),
+    ...[{ level: 2 }, { needs: 'clay' }, { repeat: 2 }].map((o: Partial<Option>): [string, Homebrew] => [`an option’s ${Object.keys(o)}`, option(o) as Homebrew]),
+    ...[{ kind: 'spell' }, { spells: FILTER }, { book: true }, { always: true }, { free: 'atWill' }, { optional: true }].map(
+      (c): [string, Homebrew] => [`a choice’s ${Object.keys(c)}`, choice(c) as Homebrew],
+    ),
+    ['a choice of spells in an option', nested({ kind: 'spell' }) as Homebrew],
+  ])('is 2 with %s', (_, h) => {
+    expect(of(h)).toBe(2);
+    const read = parseHomebrew(h);
+    expect(read).toMatchObject({ ok: true, value: { schemaVersion: 2, item: h.item } });
+  });
+
+  test('every way to make or change a record stamps it', () => {
+    expect(copyOf('class', lamplighter).schemaVersion).toBe(2);
+    expect(copyOf('species', byId(builtIn.species, 'elf')).schemaVersion).toBe(2);
+    expect(copyOf('species', dwarf).schemaVersion).toBe(1);
+    const h = newHomebrew('class');
+    const casts = withItem(h, { ...h.item, features: lamplighter.features });
+    expect(casts.schemaVersion).toBe(2);
+    expect(withItem(casts, { ...casts.item, features: [] }).schemaVersion).toBe(1);
+  });
+
+  test('a stored version 1 record is read as it was', () => {
+    const old = JSON.parse(JSON.stringify(copyOf('class', barbarian)));
+    expect(old.schemaVersion).toBe(1);
+    const read = parseHomebrew(old);
+    expect(read.ok && JSON.parse(JSON.stringify(read.value))).toEqual(old);
+  });
+});
+
 describe('parseHomebrew accepts', () => {
   test.each<[string, Homebrew]>([
     ...builtIn.species.map((i): [string, Homebrew] => [i.name, copyOf('species', i)]),
@@ -129,7 +279,7 @@ describe('parseHomebrew accepts', () => {
         },
       ],
     });
-    expect(parseHomebrew(JSON.parse(JSON.stringify(full)))).toEqual({ ok: true, value: full });
+    expect(parseHomebrew(JSON.parse(JSON.stringify(full)))).toEqual({ ok: true, value: { ...full, schemaVersion: 2 } });
   });
 
   test('the largest values allowed', () => {
@@ -170,6 +320,8 @@ describe('parseHomebrew builds afresh', () => {
 describe('parseHomebrew refuses', () => {
   const base = newHomebrew('species');
   const withId = (id: unknown) => ({ ...base, id, item: { ...base.item, id } });
+  const casts = (change: object) => feature({ spellcasting: { ability: 'int', slots: {}, restore: 'long', ...change } });
+  const filter = (change: object) => choice({ kind: 'spell', spells: { ...FILTER, ...change } });
   /** As a file would hold it: an own key, not the prototype. */
   const proto = (json: string) => JSON.parse(`{"__proto__": ${json}}`) as object;
 
@@ -291,16 +443,54 @@ describe('parseHomebrew refuses', () => {
     ['subclasses from an odd id', item({ subclassesFrom: 'a:b' }, 'class')],
     ['a subclass with no classId', item({ classId: undefined }, 'subclass')],
     ['a subclass of an odd id', item({ classId: 'a:b' }, 'subclass')],
+    ['spellcasting with an unknown ability', casts({ ability: 'luck' })],
+    ['spellcasting with no slots', casts({ slots: undefined })],
+    ['spellcasting that comes back at dawn', casts({ restore: 'dawn' })],
+    ['a slot table for level 21', casts({ slots: { 21: { 1: 1 } } })],
+    ['a slot table with spell level 10', casts({ slots: { 1: { 10: 1 } } })],
+    ['a slot table with spell level 0', casts({ slots: { 1: { 0: 1 } } })],
+    ['1000 slots', casts({ slots: { 1: { 1: 1000 } } })],
+    ['-1 slots', casts({ slots: { 1: { 1: -1 } } })],
+    ['__proto__ as a level of the slot table', casts({ slots: proto('{"1": 1}') })],
+    ['__proto__ as a spell level', casts({ slots: { 1: proto('1') } })],
+    ['a rest by level of -1', tracker({ shortRest: { byLevel: { 1: -1 } } })],
+    ['a rest by level 21', tracker({ longRest: { byLevel: { 21: 'all' } } })],
+    ['a filter with a negative level', filter({ min: -1 })],
+    ['a filter up to level 10', filter({ max: 10 })],
+    ['a filter up to something else', filter({ max: 'all' })],
+    ['a filter with no lists', filter({ lists: undefined })],
+    ['a filter with __proto__ as a level', filter({ lists: proto('["wizard"]') })],
+    ['a filter with 201 lists', filter({ lists: { 1: many(201, (i) => `c${i}`) } })],
+    ['a filter with 201 spells', filter({ also: many(201, (i) => `s${i}`) })],
+    ['a filter with a spell that is not an id', filter({ also: ['a b'] })],
+    ['a filter with an unknown school', filter({ schools: ['turnips'] })],
+    ['a filter with ritual false', filter({ ritual: false })],
+    ['a filter with a time that is not text', filter({ time: 1 })],
+    ['a filter among something else', filter({ among: 'all' })],
+    ['a filter that is not one', choice({ kind: 'spell', spells: ['light'] })],
+    ['a book that is not yes', choice({ kind: 'spell', book: 'yes' })],
+    ['an optional that is not yes', choice({ optional: 1 })],
+    ['an always that is not yes', choice({ always: false })],
+    ['a free casting with no rest', choice({ free: { uses: 1 } })],
+    ['-1 free castings', choice({ free: { uses: -1, shortRest: 0, longRest: 'all' } })],
+    ['an option for level 21', option({ level: 21 })], ['an option for level 0', option({ level: 0 })],
+    ['an option that needs an odd id', option({ needs: 'a:b' })],
+    ['an option picked 0 times', option({ repeat: 0 })], ['an option picked 1000 times', option({ repeat: 1000 })],
+    ['201 spells in a list', effect({ kind: 'spells', spells: { 1: many(201, (i) => `s${i}`) } })],
+    ['spells given at __proto__', effect({ kind: 'spells', spells: proto('["light"]') })],
+    ['a skill bonus on an odd id', effect({ kind: 'skillBonus', skills: ['a b'], value: 1 })],
+    ['a skill bonus with no value', effect({ kind: 'skillBonus', skills: [] })],
+    ['a size that is a number', effect({ kind: 'size', size: 1 })],
   ])('%s', (_, raw) => {
     expect(reasonFor(raw)).toBe('invalid');
   });
 
   test.each<[string, unknown]>([
-    ['a later version', { schemaVersion: 2 }],
+    ['a later version', { schemaVersion: 3 }],
     ['an unknown kind of homebrew', { ...base, kind: 'spell' }],
     ['an unknown kind of effect', effect({ kind: 'resistance', damage: 'cold' })],
     ['an unknown kind of effect on an option', option({ effects: [{ kind: 'resistance' }] })],
-    ['an unknown kind of choice', choice({ kind: 'spell' })],
+    ['an unknown kind of choice', choice({ kind: 'beast' })],
     ['an unknown target', effect({ ...BONUS, target: 'damage' })],
     ['an unknown condition', effect({ ...BONUS, when: 'raging' })],
     ['one of those beside something else it cannot read', feature({ level: 25, effects: [{ kind: 'resistance' }] })],

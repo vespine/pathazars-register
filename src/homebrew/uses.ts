@@ -40,12 +40,15 @@ export const lacksClass = (homebrew: Homebrew[], h: Homebrew): boolean =>
   h.kind === 'subclass' && isHomebrewId(h.item.classId) && !homebrew.some(({ id }) => id === h.item.classId);
 
 /**
- * Whether the character uses homebrew that is not among these, or a subclass whose class is not. Behind a
- * newer subclass, an old one is kept only in case it comes back.
+ * Whether the character uses homebrew that is not among these, or a subclass whose class is not. A subclass
+ * that is gone doesn't count while another is picked: it is kept only in case it comes back.
  */
-export const missingFrom = (homebrew: Homebrew[], c: Character): boolean =>
-  [c.speciesId, c.classId, c.backgroundId, ...classPicks(c).map(([first]) => first ?? null)].some((id) => {
+export function missingFrom(homebrew: Homebrew[], c: Character): boolean {
+  const here = (id: string) => !isHomebrewId(id) || homebrew.some((h) => h.id === id);
+  const picked = classPicks(c).map((picks) => picks.find(here) ?? picks[0] ?? null);
+  return [c.speciesId, c.classId, c.backgroundId, ...picked].some((id) => {
     if (id === null || !isHomebrewId(id)) return false;
     const item = homebrew.find((h) => h.id === id);
     return !item || lacksClass(homebrew, item);
   });
+}

@@ -54,11 +54,12 @@ export const extraAttackFeature = (): Feature => ({
 });
 
 /** Whether the form could make this option again, were it taken out. */
-export const canAddOptionBack = (o: Option): boolean => !o.effects && !o.choices;
+export const canAddOptionBack = (o: Option): boolean =>
+  !o.effects && !o.choices && o.level === undefined && o.needs === undefined && o.repeat === undefined;
 
 /** The same for a choice. With `levels`, the usual parts are there to add too. */
 export function canAddBack(c: Choice, levels: boolean): boolean {
-  if (c.distinct !== undefined) return false;
+  if (c.distinct !== undefined || c.optional) return false;
   if (c.kind === 'plain') return c.options.every(canAddOptionBack);
   if (!levels) return false;
   if (c.kind === 'subclass') return true;

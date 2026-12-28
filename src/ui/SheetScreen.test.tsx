@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn } from '../content';
 import { byId } from '../content/testHelpers';
+import { missingFrom } from '../homebrew/uses';
 import type { ClassDef, Feature, Library, Species } from '../rules/types';
 import { LibraryContext } from './LibraryContext';
 import { SheetScreen } from './SheetScreen';
@@ -100,6 +101,30 @@ test('a single choice replaces, and can be cleared', async () => {
   expect(saved().choices['barbarian:equipment']).toEqual(['b']);
   await fireEvent.click(picker().getByLabelText('Not chosen'));
   expect(saved().choices['barbarian:equipment']).toEqual([]);
+});
+
+test('“Not chosen” also forgets a pick that is gone, which a backup would warn about', async () => {
+  const key = 'barbarian:subclass';
+  const { saved } = open({ classId: 'barbarian', level: 3, choices: { [key]: ['hb-gone'] } });
+  expect(missingFrom([], saved())).toBe(true);
+  await fireEvent.click(holes().getByRole('button', { name: /Barbarian subclass/ }));
+  await fireEvent.click(picker().getByLabelText(/Berserker/));
+  expect(saved().choices[key]).toEqual(['berserker', 'hb-gone']);
+  expect(missingFrom([], saved())).toBe(false);
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().choices[key]).toEqual([]);
+  expect(missingFrom([], saved())).toBe(false);
+});
+
+test('“Not chosen” can be tapped when it is what shows already', async () => {
+  const key = 'barbarian:subclass';
+  const { saved } = open({ classId: 'barbarian', level: 3, choices: { [key]: ['hb-gone'] } });
+  await fireEvent.click(holes().getByRole('button', { name: /Barbarian subclass/ }));
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().choices[key]).toEqual([]);
+  const { updatedAt } = saved();
+  await fireEvent.click(picker().getByLabelText('Not chosen'));
+  expect(saved().updatedAt).toBe(updatedAt);
 });
 
 test('editing a choice at a lower level keeps the picks the level hides', async () => {

@@ -5,7 +5,7 @@ import { backAfter, shown, signed } from '../format';
 import { Uses } from '../Uses';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
-import { abilityName, levelName, originText } from './words';
+import { abilityName, howMany, levelName, originText } from './words';
 
 type Numbers = Pick<SheetSpell, 'key' | 'ability' | 'dc' | 'attack'>;
 
@@ -101,16 +101,14 @@ export function SpellsPanel(p: {
       )}
       {picks.length > 0 && (
         <ul class="rows spell-choices">
-          {picks.map(({ key, choice, chosen, count }) => (
-            <li key={key}>
-              <button type="button" class="row" onClick={() => p.onOpenChoice(key)}>
+          {picks.map((a) => (
+            <li key={a.key}>
+              <button type="button" class="row" onClick={() => p.onOpenChoice(a.key)}>
                 <span>
-                  {choice.label}{' '}
-                  <small>
-                    {chosen.length} of {count} chosen
-                  </small>
+                  {a.choice.label}{' '}
+                  <small>{howMany(a)}</small>
                 </span>{' '}
-                <span class="row-action">{chosen.length > 0 ? 'Change' : 'Choose'}</span>
+                <span class="row-action">{a.chosen.length > 0 ? 'Change' : 'Choose'}</span>
               </button>
             </li>
           ))}
@@ -126,7 +124,7 @@ export function SpellsPanel(p: {
 }
 
 /** The numbers at the top. Without a class that casts, they are those of his spells if all have the same. */
-function numbersFor(castings: SheetCasting[], spells: SheetSpell[]): Numbers[] {
+export function numbersFor(castings: SheetCasting[], spells: SheetSpell[]): Numbers[] {
   if (castings.length > 0) return castings;
   const [first] = spells;
   return first && spells.every((s) => s.ability === first.ability) ? [first] : [];

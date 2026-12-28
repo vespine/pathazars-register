@@ -162,7 +162,7 @@ function freeCasting({ free }: KnownSpell, standing: Standing, used: Spent): She
   return { key, max, used: spent(used, key, max), shortRest: casting.shortRest, longRest: casting.longRest };
 }
 
-const inOrder = (a: Spell, b: Spell): number => a.level - b.level || a.name.localeCompare(b.name);
+export const inOrder = (a: Spell, b: Spell): number => a.level - b.level || a.name.localeCompare(b.name);
 
 /** By level, then by name. */
 export const spellsOf = (known: KnownSpell[], standing: Standing, used: Spent): SheetSpell[] =>

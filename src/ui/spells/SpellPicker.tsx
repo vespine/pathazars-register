@@ -6,7 +6,7 @@ import { whyOff } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
-import { levelName, plain } from './words';
+import { howMany, levelName, plain } from './words';
 
 /** The rows drawn at first, and added each time. More would make it slow to open. */
 const ROWS = 60;
@@ -93,9 +93,7 @@ export function SpellPicker(p: {
         buttons={(close) => (
           <>
             <p class="spell-count" aria-live="polite">
-              <strong>
-                {chosen.length} of {count} chosen
-              </strong>
+              <strong>{howMany(p.active)}</strong>
               {full && '. Take one back to swap it.'}
             </p>
             <button type="button" class="primary" onClick={close}>

@@ -1,7 +1,7 @@
 // In plain words, the parts of a choice that the forms keep but have no fields for.
 
 import { builtIn } from '../../content';
-import type { Ability, Amount, Choice, Effect, Library, Option } from '../../rules/types';
+import type { Ability, Amount, ByLevel, Choice, Effect, Library, Option, Restored, Spellcasting, SpellFilter } from '../../rules/types';
 import { ABILITY_NAMES, signed } from '../format';
 import { WHENS, WHICH } from './EffectEditor';
 import { ARMOR } from './TrainingEditor';
@@ -22,7 +22,7 @@ function amountText(a: Amount): string {
   return steps.join(', ') || signed(0);
 }
 
-function effectText(e: Effect, skills: Skills): string {
+export function effectText(e: Effect, skills: Skills): string {
   switch (e.kind) {
     case 'bonus': {
       const when = e.when && e.when !== 'always' ? `, ${wordsFor(WHENS, e.when).toLowerCase()}` : '';
@@ -62,8 +62,62 @@ function effectText(e: Effect, skills: Skills): string {
   }
 }
 
-/** What an option does beside its text. */
-export const optionExtras = (o: Option, skills: Skills): string[] => [
+/** What a rest gives back where that grows with level: "none from level 1, all from level 5". */
+export const restSteps = (steps: Record<number, Restored>): string =>
+  Object.entries(steps).map(([level, n]) => `${n || 'none'} from level ${level}`).join(', ') || 'none';
+
+/** Slots as "4 of level 1, 2 of level 2". */
+const slotsText = (row: ByLevel): string =>
+  Object.entries(row).map(([spellLevel, n]) => `${n} of level ${spellLevel}`).join(', ') || 'none';
+
+/** How a feature casts. Of its slots, only the first row and the last, as there can be 20. */
+export function spellcastingLines({ ability, slots, restore }: Spellcasting): string[] {
+  const rows = Object.entries(slots);
+  const [first, last] = [rows[0], rows.at(-1)];
+  return [
+    `Spells are cast with ${abilityName(ability)}.`,
+    ...(first ? [`Spell slots at level ${first[0]}: ${slotsText(first[1])}.`] : ['There are no spell slots yet.']),
+    ...(last && last !== first ? [`Spell slots from level ${last[0]}: ${slotsText(last[1])}.`] : []),
+    `Spent slots come back after a ${restore === 'short' ? 'Short or Long' : 'Long'} Rest.`,
+  ];
+}
+
+const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+function levelsText({ min, max }: SpellFilter): string {
+  if (max === 0) return 'Only cantrips.';
+  const from = min === 0 ? 'Cantrips, and' : `From level ${min}`;
+  if (max === 'slots') return `${from} up to the highest level you have a slot for.`;
+  return min === max ? `Only level ${min}.` : `${from} up to level ${max}.`;
+}
+
+/** What a choice of spells offers, and what comes of the picks. */
+export function spellChoiceLines({ spells, book, always, free, optional }: Choice, classes: Library['classes']): string[] {
+  const listNames = (ids: string[]) => ids.map((id) => classes.find((c) => c.id === id)?.name ?? capital(id)).join(', ') || 'none';
+  const lines: string[] = [];
+  if (spells) {
+    const steps = Object.entries(spells.lists).map(([level, ids]) => (level === '1' ? listNames(ids) : `From level ${level}: ${listNames(ids)}`));
+    if (steps.length > 0) lines.push(`On the sheet, you pick spells from these lists: ${steps.join('. ')}.`);
+    if (spells.also) lines.push(`${steps.length > 0 ? 'Also offered' : 'On the sheet, you pick from'}: ${spells.also.map(spellName).join(', ')}.`);
+    lines.push(levelsText(spells));
+    if (spells.schools) lines.push(`Only ${spells.schools.map(capital).join(', ')}.`);
+    if (spells.ritual) lines.push('Only Rituals.');
+    if (spells.time !== undefined) lines.push(`Only with this casting time: ${spells.time}.`);
+    if (spells.among === 'book') lines.push('Only from the spellbook.');
+    if (spells.among === 'known') lines.push('Only from the spells you already have.');
+  }
+  if (book) lines.push('They go in the spellbook.');
+  if (always) lines.push('They are always prepared.');
+  if (free) lines.push('You can cast them without a slot.');
+  if (optional) lines.push("You don't have to pick any.");
+  return lines;
+}
+
+/** What an option does beside its text. `among` is the options of its choice, itself included. */
+export const optionExtras = (o: Option, skills: Skills, among: Option[] = []): string[] => [
+  ...(o.level === undefined ? [] : [`Only from level ${o.level}.`]),
+  ...(o.needs === undefined ? [] : [`Needs ${among.find((other) => other.id === o.needs)?.name.trim() || 'another option'}.`]),
+  ...(o.repeat === undefined ? [] : [`Can be picked ${o.repeat} ${o.repeat === 1 ? 'time' : 'times'}.`]),
   ...(o.effects ?? []).map((e) => effectText(e, skills)),
   ...(o.choices ?? []).map((c) => {
     const options = c.options.map((inner) => inner.name.trim() || 'Not named yet').join(', ');

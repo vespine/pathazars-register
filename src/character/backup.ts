@@ -1,7 +1,7 @@
 // Backup files. Anything read from one is untrusted: every record goes through parseCharacter or
 // parseHomebrew.
 
-import { newHomebrewId, parseHomebrew, type Homebrew } from '../homebrew/model';
+import { newHomebrewId, parseHomebrew, renamed, withSuffix, type Homebrew } from '../homebrew/model';
 import { isDate, isObject, parseCharacter, record, type Character } from './model';
 
 export interface Contents {
@@ -208,6 +208,25 @@ function moveItem(h: Homebrew, id: string, moved: Moved): Homebrew {
   return { ...h, id, item: { ...h.item, ...change, id } } as Homebrew;
 }
 
+/**
+ * Gives each item that was moved to a new id a number after its name, if something else of its kind has the
+ * name already. The number is the first that is free.
+ */
+function numbered(existing: Homebrew[], merged: Homebrew[], isMoved: (h: Homebrew) => boolean): Homebrew[] {
+  const tag = ({ kind, item }: Homebrew, name = item.name) => `${kind}:${name.trim()}`;
+  const replaced = new Set(merged.map((h) => h.id));
+  const others = [...existing.filter((h) => !replaced.has(h.id)), ...merged.filter((h) => !isMoved(h))];
+  const taken = new Set(others.map((h) => tag(h)));
+  return merged.map((h) => {
+    if (!isMoved(h)) return h;
+    let { name } = h.item;
+    const [, base, had] = /^(.+?)(?: \((\d{1,4})\))?$/s.exec(name.trim()) ?? [];
+    if (base) for (let n = Number(had ?? 1) + 1; taken.has(tag(h, name)); n++) name = withSuffix(base, ` (${n})`);
+    taken.add(tag(h, name));
+    return { ...h, item: renamed<Homebrew['item']>(h.item, name) } as Homebrew;
+  });
+}
+
 /** The homebrew to save, and where to find what has a new id. */
 function mergeHomebrew(
   existing: Homebrew[],
@@ -244,10 +263,9 @@ function mergeHomebrew(
     }
   }
 
-  return {
-    homebrew: entries.filter(({ h, id, fate }) => fate !== 'leave' || id !== h.id).map(({ h, id }) => moveItem(h, id, moved)),
-    moved,
-  };
+  const merged = entries.filter(({ h, id, fate }) => fate !== 'leave' || id !== h.id).map(({ h, id }) => moveItem(h, id, moved));
+  const newIds = new Set(entries.filter(({ h, id }) => id !== h.id).map(({ id }) => id));
+  return { homebrew: numbered(existing, merged, (h) => newIds.has(h.id)), moved };
 }
 
 /**

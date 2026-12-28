@@ -1,0 +1,163 @@
+import type { ComponentChildren } from 'preact';
+import type { Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
+import { inOrder } from '../../rules/spells';
+import type { Spell } from '../../rules/types';
+import { backAfter, hasBoxes, signed, stillToChoose } from '../format';
+import { Blank, Stat, TickBoxes, Unmade, WriteCount } from '../printParts';
+import { numbersFor } from './SpellsPanel';
+import { SpellText } from './SpellText';
+import { abilityName, originText } from './words';
+
+/** The paper page for spells, with the full text of each if `describe` is set. */
+export function PrintSpells({ sheet, describe }: { sheet: Sheet; describe: boolean }) {
+  const { castings, spells, choices } = sheet;
+  const book = [...sheet.book].sort(inOrder);
+  const unmade = choices.filter((a) => a.choice.kind === 'spell' && stillToChoose(a));
+  if (castings.length + spells.length + book.length + unmade.length === 0) return null;
+
+  const numbers = numbersFor(castings, spells);
+  /** Whether a spell needs its own numbers beside it, or a word on which of two it is. */
+  const standsOut = (s: SheetSpell) =>
+    numbers.length !== 1 ||
+    s.ability !== numbers[0]!.ability ||
+    spells.some((other) => other !== s && other.spell.id === s.spell.id);
+
+  return (
+    <section class="print-spells">
+      <h2>Spells</h2>
+      <div class="print-castings">
+        {numbers.map((n) => (
+          <div class="print-casting" key={n.key}>
+            {castings.length > 1 && <h3>{castings.find((c) => c.key === n.key)!.sourceName}</h3>}
+            <Stat label="Spell save DC" value={n.dc} />
+            <Stat label="Spell attack" value={n.attack === null ? null : signed(n.attack)} />
+            <p>{n.ability ? abilityName(n.ability) : 'The ability for these spells is still to choose.'}</p>
+          </div>
+        ))}
+      </div>
+      {castings.map((c) => (
+        <Slots key={c.key} casting={c} title={castings.length > 1 ? `${c.sourceName} spell slots` : 'Spell slots'} />
+      ))}
+      {spells.length + book.length > 0 && (
+        <p class="print-key">C Concentration, R Ritual{spells.some((s) => s.always) && ', A always prepared'}</p>
+      )}
+      {spells.length > 0 && (
+        <SpellTable>
+          {spells.map((s, i) => (
+            <SpellRow key={s.key} spell={s.spell} above={spells[i - 1]?.spell} always={s.always}>
+              {standsOut(s) && <small>{originText(s)}</small>}
+              <Free spell={s} />
+            </SpellRow>
+          ))}
+        </SpellTable>
+      )}
+      {book.length > 0 && (
+        <>
+          <h3>In the spellbook, not prepared</h3>
+          <SpellTable>
+            {book.map((spell, i) => (
+              <SpellRow key={spell.id} spell={spell} above={book[i - 1]} />
+            ))}
+          </SpellTable>
+        </>
+      )}
+      {unmade.length > 0 && (
+        <div class="print-spells-unmade">
+          <h3>Still to choose</h3>
+          {unmade.map((a) => (
+            <Unmade key={a.key} choice={a} text={`${a.choice.label}: ${a.count - a.chosen.length} more`} />
+          ))}
+        </div>
+      )}
+      {describe && <Descriptions spells={[...spells.map((s) => s.spell), ...book]} />}
+    </section>
+  );
+}
+
+function Slots({ casting: { slots, restore }, title }: { casting: SheetCasting; title: string }) {
+  if (slots.length === 0) return null;
+  return (
+    <div class="print-slots">
+      <h3>
+        {title} <small>{backAfter(restore === 'short' ? 'all' : 0, 'all')}</small>
+      </h3>
+      <div class="print-slot-grid">
+        {slots.map(({ key, level, max }) => (
+          <div class="print-slot" key={key}>
+            <strong>Level {level}</strong>
+            <Boxes max={max} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Boxes, or a line to write on where there would be too many or their number isn't known yet. */
+const Boxes = ({ max }: { max: number | null }) =>
+  hasBoxes({}, max) ? <TickBoxes count={max} /> : <WriteCount of={max ?? <Blank />} />;
+
+const SpellTable = ({ children }: { children: ComponentChildren }) => (
+  <table class="print-spell-table">
+    <thead>
+      <tr>
+        <th scope="col">Level</th>
+        <th scope="col">Spell</th>
+        <th scope="col">Casting time</th>
+        <th scope="col">Range</th>
+        <th scope="col">Components</th>
+        <th />
+      </tr>
+    </thead>
+    <tbody>{children}</tbody>
+  </table>
+);
+
+function SpellRow(p: { spell: Spell; above: Spell | undefined; always?: boolean; children?: ComponentChildren }) {
+  const { spell, above } = p;
+  const marks = [...(spell.concentration ? ['C'] : []), ...(spell.ritual ? ['R'] : []), ...(p.always ? ['A'] : [])];
+  return (
+    <tr class={above && above.level !== spell.level ? 'print-new-level' : undefined}>
+      <td>{spell.level === 0 ? 'Cantrip' : spell.level}</td>
+      <td>
+        <strong>{spell.name}</strong>
+        {p.children}
+      </td>
+      <td>{spell.time}</td>
+      <td>{spell.range}</td>
+      <td>{spell.components}</td>
+      <td class="print-marks">{marks.join(' ')}</td>
+    </tr>
+  );
+}
+
+function Free({ spell: { free } }: { spell: SheetSpell }) {
+  if (!free) return null;
+  if (free === 'atWill') return <small>Cast it without a slot, as often as you like.</small>;
+  return (
+    <span class="print-free">
+      <small>Without a slot. </small>
+      <Boxes max={free.max} />
+      <small>{backAfter(free.shortRest, free.longRest)}</small>
+    </span>
+  );
+}
+
+/** Each spell once, even if he has it from two places. */
+function Descriptions({ spells }: { spells: Spell[] }) {
+  const each = [...new Map(spells.map((s) => [s.id, s])).values()];
+  if (each.length === 0) return null;
+  return (
+    <div class="print-spell-texts">
+      <h3 class="print-spell-texts-title">Spell descriptions</h3>
+      <div class="print-feature-columns">
+        {each.map((spell) => (
+          <section key={spell.id}>
+            <h4>{spell.name}</h4>
+            <SpellText spell={spell} />
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

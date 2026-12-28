@@ -1,6 +1,6 @@
 // How spells are put into words.
 
-import type { SheetSpell } from '../../rules/derive';
+import type { ActiveChoice, SheetSpell } from '../../rules/derive';
 import type { Ability, Spell } from '../../rules/types';
 import { ABILITY_NAMES, shown, signed } from '../format';
 
@@ -18,6 +18,12 @@ export function kindOfSpell({ level, school }: Spell): string {
 export function originText({ from, ability, dc, attack }: SheetSpell): string {
   if (ability === null) return `From ${from}. Its ability is still to choose.`;
   return `From ${from}. ${abilityName(ability)}: save DC ${shown(dc)}, attack ${signed(attack)}.`;
+}
+
+/** How far a choice is. One he need not make has no total to reach. */
+export function howMany({ choice, chosen, count }: ActiveChoice): string {
+  if (!choice.optional) return `${chosen.length} of ${count} chosen`;
+  return chosen.length === 0 ? 'None yet' : `${chosen.length} chosen`;
 }
 
 /** As typed in a search: case, accents, apostrophes and extra spaces make no difference. */

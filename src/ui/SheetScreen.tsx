@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
-import { hiddenPicks, withHidden } from '../rules/choices';
-import { derive, rest, type Hole } from '../rules/derive';
+import { hiddenPicks, withHidden, without } from '../rules/choices';
+import { derive, rest, type ActiveChoice, type Hole } from '../rules/derive';
 import { AbilityPanel, scoreFieldId } from './AbilityPanel';
 import { ChoicePicker } from './ChoicePicker';
 import { ChoiceRows } from './ChoiceRows';
@@ -18,7 +18,7 @@ import { SpellsPanel } from './spells/SpellsPanel';
 
 interface OpenedChoice {
   key: string;
-  /** Stored picks that the level hides, kept while he edits the rest. */
+  /** Stored picks that the level hides, kept while he edits the rest. One that he takes back himself goes. */
   hidden: string[];
   /** The button that opened it, and the place of its hole in the list. */
   opener: Element | null;
@@ -26,7 +26,12 @@ interface OpenedChoice {
 }
 
 /** The whole sheet. Whoever renders it keeps the character and saves it. */
-export function SheetScreen(p: { character: Character; onChange(c: Character): void }) {
+export function SheetScreen(p: {
+  character: Character;
+  onChange(c: Character): void;
+  /** Whether the paper copy has the text of his spells. */
+  printSpellTexts?: boolean;
+}) {
   const { character } = p;
   const library = useLibrary();
   const [opened, setOpened] = useState<OpenedChoice | null>(null);
@@ -41,6 +46,18 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
     p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
 
   const use = (key: string, used: number) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } });
+
+  const pick = (active: ActiveChoice, { hidden, ...rest }: OpenedChoice, chosen: string[]) => {
+    const kept = without(hidden, without(active.chosen, chosen));
+    setOpened({ ...rest, hidden: kept });
+    change({ choices: { ...character.choices, [active.key]: withHidden(chosen, kept, active) } });
+  };
+  /** Forgets every pick of a choice, one that is gone too: otherwise backups would warn about it for ever. */
+  const pickNone = (key: string, from: OpenedChoice) => {
+    if (!character.choices[key]?.length) return;
+    setOpened({ ...from, hidden: [] });
+    change({ choices: { ...character.choices, [key]: [] } });
+  };
 
   const openChoice = (key: string) => {
     const active = sheet.choices.find((a) => a.key === key)!;
@@ -106,16 +123,13 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
           <ChoicePicker
             active={open}
             level={character.level}
-            onChange={(chosen) =>
-              change({
-                choices: { ...character.choices, [open.key]: withHidden(chosen, opened.hidden, open) },
-              })
-            }
+            onChange={(chosen) => pick(open, opened, chosen)}
+            onNone={() => pickNone(open.key, opened)}
             onClose={closeChoice}
           />
         )}
       </div>
-      <PrintSheet character={character} sheet={sheet} />
+      <PrintSheet character={character} sheet={sheet} describeSpells={p.printSpellTexts ?? false} />
     </>
   );
 }

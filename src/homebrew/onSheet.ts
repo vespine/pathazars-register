@@ -29,10 +29,11 @@ function begun(kind: Choice['kind'], o: Option): boolean {
 function choiceForSheet(choice: Choice, label: string): Choice {
   const result = { ...choice, label: named(choice.label, label) };
   // These get their options from elsewhere.
-  if (choice.kind === 'subclass' || choice.kind === 'expertise') return result;
+  if (choice.kind === 'subclass' || choice.kind === 'expertise' || choice.kind === 'spell') return result;
   const options = choice.options.filter((o) => begun(choice.kind, o)).map(optionForSheet);
   // Asking for more than there is to pick would leave a hole that can never be filled.
-  const most = options.length * (choice.kind === 'abilityBoost' ? (choice.maxEach ?? Infinity) : 1) || 0;
+  const times = (o: Option) => (choice.kind === 'abilityBoost' ? (choice.maxEach ?? Infinity) : (o.repeat ?? 1));
+  const most = options.reduce((sum, o) => sum + times(o), 0);
   const count = Object.fromEntries(Object.entries(choice.count).map(([level, n]) => [level, Math.min(n, most)]));
   return { ...result, options, count };
 }

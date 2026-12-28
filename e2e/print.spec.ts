@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import spells from '../src/content/srd52/spells.json' with { type: 'json' };
 import { finishCharacter, signTheRegister } from './helpers';
 
 const printButton = (page: Page) => page.getByRole('button', { name: 'Print or save as PDF' });
@@ -88,8 +89,8 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
   await check('no background');
 });
 
-/** With more ticks and choices than page 1 holds, the last of them follow it, before the features. */
-const PAST_PAGE_ONE = '.print-more, .print-features';
+/** With more ticks and choices than page 1 holds, the last of them follow it, before the spells and the features. */
+const PAST_PAGE_ONE = '.print-more, .print-spells, .print-features';
 /** All the features. The finished Monk takes 5 pages with every font. */
 const MOST_AT_20 = 5;
 
@@ -132,7 +133,11 @@ test('a finished Wood Elf Monk Criminal has page 1 on one page', async ({ page }
   await signTheRegister(page);
   await page.setViewportSize(PRINTED_AREA);
   await finishCharacter(page, '5', { species: 'elf', background: 'criminal', cls: 'monk' });
-  await expectPageOne(page, 'Monk', PAST_PAGE_ONE);
+  // The spells of the Wood Elf start on a sheet of their own, and add no more than that one.
+  await expectPageOne(page, 'Monk', PAST_PAGE_ONE, 5);
+  const spellPage = await page.addStyleTag({ content: '.print-spells { display: none !important }' });
+  expect((await pdf(page)).pages).toBeLessThanOrEqual(4);
+  await spellPage.evaluate((style) => (style as unknown as HTMLElement).remove());
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.print-sheet')).toContainText('Focus Points');
 });
@@ -338,4 +343,103 @@ test('the button opens the print screen once', async ({ page }) => {
   await signTheRegister(page);
   await printButton(page).click();
   expect(await page.evaluate(() => (window as unknown as { calls: number }).calls)).toBe(1);
+});
+
+/** Opens the sheet of Bram, a level 20 caster of an invented class, with 25 of the 44 spells in his book prepared. */
+async function openCaster(page: Page) {
+  const wizard = spells.filter((s) => s.lists.includes('wizard') && s.level > 0);
+  // The widest table and the longest times and components, then five of each level.
+  const longest = ['teleport', 'counterspell', 'secret-chest', 'clone', 'wish'];
+  const others = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => wizard.filter((s) => s.level === n).slice(0, 5).map((s) => s.id));
+  const book = [...new Set([...longest, ...others])].slice(0, 44);
+  const choice = (id: string, label: string, count: number, filter: object, more = {}) => ({
+    id, label, count: { 1: count }, kind: 'spell', options: [], spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', ...filter }, ...more,
+  });
+  const dates = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+  const homebrew = {
+    schemaVersion: 2, id: 'hb-lamplighter', kind: 'class', ...dates,
+    item: {
+      id: 'hb-lamplighter', name: 'Lamplighter', edition: '5.5e', source: 'homebrew', hitDie: 6, fixedHp: 4, saves: ['int', 'wis'],
+      weapons: [], armor: [], shields: false, tools: [], choices: [],
+      features: [{
+        id: 'lamplight', name: 'Lamplight', level: 1, text: 'You cast by lamplight.',
+        spellcasting: { ability: 'int', restore: 'long', slots: { 1: { 1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 1, 9: 1 } } },
+        choices: [
+          choice('book', 'Lamplighter spellbook', 44, {}, { book: true }),
+          choice('prepared', 'Lamplighter spells', 25, { among: 'book' }),
+        ],
+      }],
+    },
+  };
+  const character = {
+    schemaVersion: 1, id: 'bram', edition: '5.5e', name: 'Bram', level: 20, speciesId: 'elf', classId: 'hb-lamplighter',
+    backgroundId: 'criminal', baseScores: { str: 8, dex: 14, con: 13, int: 18, wis: 12, cha: 10 },
+    choices: { 'hb-lamplighter:book': book, 'hb-lamplighter:prepared': book.slice(0, 25) },
+    armorId: null, shield: false, trackersUsed: {}, currentHp: null, overrides: {}, ...dates,
+  };
+  await page.goto('');
+  await page.getByRole('heading', { name: 'The roll' }).waitFor();
+  await page.evaluate(async (records) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('pathazar');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction(['homebrew', 'characters'], 'readwrite');
+    transaction.objectStore('homebrew').put(records.homebrew);
+    transaction.objectStore('characters').put(records.character);
+    await new Promise((resolve) => (transaction.oncomplete = resolve));
+    db.close();
+  }, { homebrew, character });
+  await page.goto('#/c/bram');
+  await page.reload();
+  await page.getByLabel('Species').waitFor();
+}
+
+test('a level 20 caster has page 1 on one page, then a spell page, with descriptions only when ticked', async ({ page }) => {
+  await openCaster(page);
+  await page.setViewportSize(PRINTED_AREA);
+  await expectPageOne(page, 'caster', PAST_PAGE_ONE, 5);
+  const listed = (await pdf(page)).pages;
+
+  /** What sticks out on the right of the paper, or of its column. */
+  const cutOff = () =>
+    page.locator('.print-sheet').evaluate((sheet) => {
+      const { right } = sheet.getBoundingClientRect();
+      const wide = [...sheet.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > right + 1);
+      const tables = [...sheet.querySelectorAll('.spell-table')].filter((e) => e.scrollWidth > e.clientWidth + 1);
+      return [...wide, ...tables].map((e) => `${e.className}: ${e.textContent!.slice(0, 40)}`);
+    });
+  await page.emulateMedia({ media: 'print' });
+  const spellPage = page.locator('.print-spells');
+  await expect(spellPage).toHaveCSS('break-before', 'page');
+  await expect(page.locator('.print-front')).not.toContainText('Counterspell');
+  // The 25 prepared and the 19 others in the book.
+  await expect(spellPage.locator('tbody').nth(0).locator('tr')).toHaveCount(25);
+  await expect(spellPage.locator('tbody').nth(1).locator('tr')).toHaveCount(19);
+  await expect(spellPage.locator('.print-slot .tick-box')).toHaveCount(22);
+  // Big enough for a pencil: 5 mm.
+  const box = (await spellPage.locator('.tick-box').first().boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThan(18.9);
+  await expect(spellPage).not.toContainText('Teleportation Outcome');
+  expect(await cutOff()).toEqual([]);
+
+  await page.emulateMedia({ media: null });
+  await page.getByLabel('Print the spell descriptions too').check();
+  expect((await pdf(page)).pages).toBeGreaterThan(listed);
+  await page.emulateMedia({ media: 'print' });
+  await expect(spellPage).toContainText('Teleportation Outcome');
+  await expect(spellPage.locator('h4')).toHaveCount(44);
+  expect(await cutOff()).toEqual([]);
+
+  // The tick isn't kept.
+  await page.emulateMedia({ media: null });
+  await page.reload();
+  await expect(page.getByLabel('Print the spell descriptions too')).not.toBeChecked();
+});
+
+test('nobody without spells is asked about their descriptions', async ({ page }) => {
+  await signTheRegister(page);
+  await expect(printButton(page)).toBeVisible();
+  await expect(page.getByLabel('Print the spell descriptions too')).toHaveCount(0);
 });
