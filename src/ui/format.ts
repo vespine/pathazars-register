@@ -38,15 +38,23 @@ export const armorCosts = ({ stealthDisadvantage, tooHeavy }: Sheet): string[] =
 
 /**
  * A training list in words. An empty one is "None" when nothing can still fill it, and otherwise '', to be
- * filled in. Tools can come from the background and from its choices or the class's.
+ * filled in. A species, class, subclass or background still to choose can always add to it.
  */
 export function trainingText(kind: 'weapons' | 'armor' | 'tools', sheet: Sheet): string {
   const items = sheet.proficiencies[kind];
   if (items.length > 0) return items.join(', ');
-  const missing = (id: string) => sheet.holes.some((h) => h.id === id);
-  const toolsToCome =
-    missing('background') || sheet.choices.some((a) => a.choice.kind === 'tool' && a.chosen.length < a.count);
-  return missing('class') || (kind === 'tools' && toolsToCome) ? '' : 'None';
+  const trains = (o: Option) =>
+    (o.effects ?? []).some(
+      (e) => e.kind === 'training' && (e.training[kind]?.length || (kind === 'armor' && e.training.shields)),
+    );
+  const toCome =
+    sheet.holes.some((h) => ['species', 'class', 'background'].includes(h.id)) ||
+    sheet.choices.some(
+      ({ choice, chosen, count }) =>
+        chosen.length < count &&
+        (choice.kind === 'subclass' || (choice.kind === 'tool' && kind === 'tools') || choice.options.some(trains)),
+    );
+  return toCome ? '' : 'None';
 }
 
 /** A number, or a dash when it can't be worked out yet. */

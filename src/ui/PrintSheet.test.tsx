@@ -5,7 +5,7 @@ import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { byId } from '../content/testHelpers';
 import { derive } from '../rules/derive';
-import type { Library, Tracker } from '../rules/types';
+import type { Choice, Library, Tracker } from '../rules/types';
 import { EquipmentPanel } from './EquipmentPanel';
 import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
@@ -321,7 +321,7 @@ test.each([
   expect(document.title).toBe('The app');
 });
 
-const MONK: Partial<Character> = { ...THORA, classId: 'monk', choices: { ...THORA.choices, 'monk:tool': ['lute'] } };
+const MONK: Partial<Character> = { ...THORA, classId: 'monk', choices: { ...THORA.choices, 'monk:tool': ['lute'], 'monk:subclass': ['open-hand'] } };
 
 /** What the screen says in one training list. */
 function onScreen(label: string, start: Partial<Character>, lib: Library = library) {
@@ -364,6 +364,31 @@ test('Tools say None only with a class and a background that give none', () => {
   cleanup();
   expect(onScreen('Tools', { ...THORA, backgroundId: 'idle' }, lib)).toBe('None');
   expect(onScreen('Tools', { ...THORA, backgroundId: null }, lib)).toBe('—');
+});
+
+test('no training list says None while a species, background or subclass is still to choose', () => {
+  for (const change of [{ speciesId: null }, { backgroundId: null }, { choices: { ...MONK.choices, 'monk:subclass': [] } }]) {
+    const { part, blanks } = print({ ...MONK, ...change });
+    expect(blanks(part('Armour')), JSON.stringify(change)).toBe(1);
+    cleanup();
+    expect(onScreen('Armour', { ...MONK, ...change })).toBe('—');
+  }
+  // Before level 3 there is no subclass to choose.
+  expect(print({ ...MONK, level: 2, choices: { ...MONK.choices, 'monk:subclass': [] } }).part('Armour').textContent).toBe('Armour None');
+});
+
+test('nor while an option still to pick could train him', () => {
+  const pick: Choice = {
+    id: 'way', label: 'Way', count: { 1: 1 }, kind: 'plain',
+    options: [{ id: 'a', name: 'A', effects: [{ kind: 'training', training: { shields: true } }] }, { id: 'b', name: 'B' }],
+  };
+  const dwarf = byId(library.species, 'dwarf');
+  const lib = { ...library, species: [{ ...dwarf, id: 'picky', choices: [pick] }] };
+  const start = { ...MONK, speciesId: 'picky' };
+  const { part, blanks } = print(start, lib);
+  expect(blanks(part('Armour'))).toBe(1);
+  cleanup();
+  expect(print({ ...start, choices: { ...start.choices, 'picky:way': ['b'] } }, lib).part('Armour').textContent).toBe('Armour None');
 });
 
 test('armour and a shield worn without training say so on paper', () => {
