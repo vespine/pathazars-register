@@ -1,5 +1,5 @@
 import { useContext, useId } from 'preact/hooks';
-import type { TrackerNow } from '../rules/derive';
+import type { SheetFeature, TrackerNow } from '../rules/derive';
 import { OnlyNumbers } from './boxes';
 import { hasBoxes, restNotes, shown } from './format';
 import { NumberStepper } from './NumberStepper';
@@ -45,6 +45,12 @@ export function Uses(p: UsesProps) {
     </fieldset>
   );
 }
+
+/** The uses of a feature, if it has any. */
+export const FeatureUses = ({ of: { feature, tracker }, onUse }: { of: SheetFeature; onUse(key: string, used: number): void }) =>
+  feature.tracker && tracker ? (
+    <Uses tracker={feature.tracker} {...tracker} onUse={(used) => onUse(tracker.key, used)} />
+  ) : null;
 
 /** Too many uses for boxes, or a counter. */
 function Count({ tracker, max, used, onUse, note }: UsesProps) {

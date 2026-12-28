@@ -16,6 +16,7 @@ import { useLibrary } from './LibraryContext';
 import { NumbersPanel } from './NumbersPanel';
 import { PrintSheet } from './PrintSheet';
 import { SkillsPanel } from './SkillsPanel';
+import { countedWithSpells } from './spells/counters';
 import { goToSpells, hasSpells, SpellsPanel } from './spells/SpellsPanel';
 
 interface OpenedChoice {
@@ -42,6 +43,8 @@ export function SheetScreen(p: {
   const open = sheet.choices.find((a) => a.key === opened?.key);
   const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment' && a.choice.kind !== 'spell');
   const spellsChosen = hasSpells(sheet) && sheet.choices.some((a) => a.choice.kind === 'spell' && a.chosen.length > 0);
+
+  const withSpells = countedWithSpells(sheet, character.classId);
 
   const change = (patch: Partial<Character>) =>
     p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
@@ -118,12 +121,13 @@ export function SheetScreen(p: {
         <SkillsPanel skills={sheet.skills} />
         <SpellsPanel
           sheet={sheet}
+          counted={withSpells}
           untrainedArmor={armor !== undefined && !sheet.trained.armor.includes(armor.category)}
           onUse={use}
           onOpenChoice={openChoice}
         />
         <EquipmentPanel character={character} sheet={sheet} onChange={change} onOpenChoice={openChoice} />
-        <FeatureList features={sheet.features} onUse={use} />
+        <FeatureList features={sheet.features} withSpells={withSpells} onUse={use} />
         {open && opened && (
           <ChoicePicker
             active={open}

@@ -68,18 +68,26 @@ test('a Bard picks spells by searching, casts, and comes back from a backup, all
     await expect(panel.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   const slot = (level: number, n: number) => panel.getByRole('checkbox', { name: `Level ${level} slot ${n} spent` });
-  await expect(panel.getByRole('checkbox')).toHaveCount(6);
+  // His uses are beside the slots, and nowhere else.
+  const inspiration = panel.getByRole('group', { name: 'Bardic Inspiration' }).getByRole('checkbox');
+  await expect(inspiration).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'Bardic Inspiration' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Features' }).getByText('Uses: under Spells.')).toHaveCount(1);
+  await expect(panel.getByRole('checkbox')).toHaveCount(6 + 2);
+  await inspiration.first().check();
   await slot(1, 1).check();
   await slot(2, 1).check();
   await page.getByRole('button', { name: 'Short rest' }).click();
   await expect(slot(1, 1)).toBeChecked();
+  await expect(inspiration.first()).toBeChecked();
   await expect(slot(2, 1)).toBeChecked();
   await page.getByRole('button', { name: 'Long rest' }).click();
   await expect(panel.getByRole('checkbox', { checked: true })).toHaveCount(0);
 
+  await inspiration.first().check();
   await slot(1, 1).check();
   const built = await snapshot(page);
-  await expect.poll(() => storedUses(page)).toMatchObject({ 'bard:spellcasting/slots-1': 1 });
+  await expect.poll(() => storedUses(page)).toMatchObject({ 'bard:spellcasting/slots-1': 1, 'bard:bardic-inspiration': 1 });
   await page.reload();
   await expect(slot(1, 1)).toBeChecked();
   expect(await snapshot(page)).toEqual(built);

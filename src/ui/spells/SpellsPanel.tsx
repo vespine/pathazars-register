@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
-import type { Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
+import type { Sheet, SheetCasting, SheetFeature, SheetSpell } from '../../rules/derive';
 import type { Restored, Spell } from '../../rules/types';
 import { backAfter, pickedText, shown, signed } from '../format';
-import { Uses } from '../Uses';
+import { FeatureUses, Uses } from '../Uses';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
 import { abilityName, howMany, levelName, originText } from './words';
@@ -24,6 +24,8 @@ export function goToSpells(): void {
 /** Everything about spells that he needs in play. Shown only to those who have any. */
 export function SpellsPanel(p: {
   sheet: Sheet;
+  /** The features whose uses are here, and not beside the features. */
+  counted: SheetFeature[];
   /** The armour worn is of a kind he isn't trained in. */
   untrainedArmor: boolean;
   onUse(key: string, used: number): void;
@@ -62,6 +64,13 @@ export function SpellsPanel(p: {
           <p class="note">{n.ability ? abilityName(n.ability) : 'The ability for these spells is still to choose.'}</p>
         </div>
       ))}
+      {p.counted.length > 0 && (
+        <div class="counted">
+          {p.counted.map((f) => (
+            <FeatureUses key={f.key} of={f} onUse={p.onUse} />
+          ))}
+        </div>
+      )}
       {picks.length > 0 && (
         <ul class="spell-choices">
           {picks.map((a) => (

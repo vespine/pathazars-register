@@ -1,9 +1,14 @@
 import type { SheetFeature } from '../rules/derive';
 import { FeatureText, PickTexts } from './FeatureText';
 import { columnText } from './format';
-import { Uses } from './Uses';
+import { FeatureUses } from './Uses';
 
-export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: string, used: number): void }) {
+export function FeatureList(p: {
+  features: SheetFeature[];
+  /** Those whose uses are in the Spells panel instead. */
+  withSpells: SheetFeature[];
+  onUse(trackerKey: string, used: number): void;
+}) {
   // Features of one source arrive together.
   const sources = [...new Set(p.features.map((f) => f.sourceName))];
   return (
@@ -15,19 +20,17 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
           <h3>{source}</h3>
           {p.features
             .filter((f) => f.sourceName === source)
-            .map(({ key, feature, column, picks, tracker }) => (
-              <div class="feature" key={key}>
+            .map((f) => (
+              <div class="feature" key={f.key}>
                 <details>
                   <summary>
-                    {feature.name}
-                    {column && <> <small>{columnText(column)}</small></>}
+                    {f.feature.name}
+                    {f.column && <> <small>{columnText(f.column)}</small></>}
                   </summary>
-                  <FeatureText text={feature.text} />
-                  <PickTexts picks={picks} />
+                  <FeatureText text={f.feature.text} />
+                  <PickTexts picks={f.picks} />
                 </details>
-                {feature.tracker && tracker && (
-                  <Uses tracker={feature.tracker} {...tracker} onUse={(used) => p.onUse(tracker.key, used)} />
-                )}
+                {p.withSpells.includes(f) ? <p class="note">Uses: under Spells.</p> : <FeatureUses of={f} onUse={p.onUse} />}
               </div>
             ))}
         </div>

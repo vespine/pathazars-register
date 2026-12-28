@@ -209,6 +209,63 @@ describe('the panel', () => {
   });
 });
 
+describe('the counters of a class with slots', () => {
+  const counted = (name: string, more: Partial<Feature> = {}): Feature =>
+    feature(name, { tracker: { id: name.toLowerCase(), name: `${name} uses`, max: 2, shortRest: 1, longRest: 'all' }, ...more });
+  const features = () => within(screen.getByRole('region', { name: 'Features' }));
+  const inPanel = () => (panelNow() ? panel().queryAllByRole('group', { name: / uses$/ }).map((g) => g.querySelector('legend')!.textContent) : []);
+  const inFeatures = () => features().queryAllByRole('group', { name: / uses$/ }).map((g) => g.querySelector('legend')!.textContent);
+  const notes = () => features().queryAllByText('Uses: under Spells.').map((n) => n.closest('.feature')!.querySelector('summary')!.textContent);
+  /** With a subclass, a species and a background that count something too. */
+  const everywhere = (classFeatures: Feature[], subclassFeatures: Feature[] = [counted('Glow')]): Library => {
+    const path: Choice = { id: 'path', label: 'Path', count: { 1: 1 }, kind: 'subclass', options: [] };
+    return {
+      ...lib([...classFeatures, feature('Path', { choices: [path] })], [counted('Root')]),
+      subclasses: [{ ...byId(builtIn.subclasses, 'thief'), id: 'wick', name: 'Wick', classId: 'lamp', features: subclassFeatures }],
+      backgrounds: [{ ...byId(builtIn.backgrounds, 'criminal'), id: 'toll', name: 'Toll Keeper', choices: [], features: [counted('Toll')] }],
+    };
+  };
+  const start = { backgroundId: 'toll', choices: { 'lamp:path': ['wick'] } };
+
+  it('are in the panel, before the spells, and only there', () => {
+    open(everywhere([casting(), counted('Flame'), counted('Ember', { level: 9 })]), start);
+    expect(inPanel()).toEqual(['Flame uses', 'Glow uses']);
+    expect(inFeatures()).toEqual(['Root uses', 'Toll uses']);
+    expect(notes()).toEqual(['Flame', 'Glow']);
+    const flame = panel().getByRole('group', { name: 'Flame uses' });
+    expect(flame.compareDocumentPosition(panel().getByRole('group', { name: 'Level 1' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('are saved and rested as before', async () => {
+    const saved = open(everywhere([casting(), counted('Flame')]), start);
+    const use = (n: number) => within(panel().getByRole('group', { name: 'Flame uses' })).getByLabelText<HTMLInputElement>(`Use ${n} spent`);
+    await click(use(1));
+    await click(use(2));
+    expect(saved().trackersUsed).toEqual({ 'lamp:flame': 2 });
+    await click(screen.getByRole('button', { name: 'Short rest' }));
+    expect([use(1).checked, use(2).checked]).toEqual([true, false]);
+    await click(screen.getByRole('button', { name: 'Long rest' }));
+    expect(use(1).checked).toBe(false);
+  });
+
+  it.each([
+    ['a class that casts nothing', [counted('Flame')], undefined],
+    ['a class with no slots yet', [casting({ slots: { 1: {}, 9: { 1: 2 } } }), counted('Flame')], undefined],
+    ['a class whose subclass alone has slots', [counted('Flame')], [casting(), counted('Glow')]],
+  ])('stay with their features for %s', (_, classFeatures, subclassFeatures) => {
+    open(everywhere(classFeatures, subclassFeatures), start);
+    expect(inPanel()).toEqual([]);
+    expect(inFeatures()).toEqual(['Root uses', 'Flame uses', 'Glow uses', 'Toll uses']);
+    expect(notes()).toEqual([]);
+  });
+
+  it('say nothing of a feature with no uses', () => {
+    open(everywhere([casting(), counted('Flame', { tracker: { id: 'f', name: 'Flame uses', max: { 9: 1 }, shortRest: 0, longRest: 'all' } })]), start);
+    expect(inPanel()).toEqual(['Glow uses']);
+    expect(notes()).toEqual(['Glow']);
+  });
+});
+
 describe('a spell in full', () => {
   const read = async (id: string, name: string) => {
     open(caster(3, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 9 } }), { choices: { [PREPARED]: [id] } });
