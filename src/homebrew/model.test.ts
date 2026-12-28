@@ -253,6 +253,10 @@ describe('versionFor', () => {
     expect(of(feature({ effects: [BONUS], tracker: TRACKER, choices: [CHOICE] }) as Homebrew)).toBe(1);
   });
 
+  test('is 1 with expertise in any skill, as a Rogue has it', () => {
+    expect(of(choice({ kind: 'expertise', options: [] }) as Homebrew)).toBe(1);
+  });
+
   test('is 2 for a copied class with spellcasting', () => {
     expect(of(copyOf('class', byId(builtIn.classes, 'bard')))).toBe(2);
   });
@@ -271,6 +275,7 @@ describe('versionFor', () => {
       (c): [string, Homebrew] => [`a choice’s ${Object.keys(c)}`, choice(c) as Homebrew],
     ),
     ['a choice of spells in an option', nested({ kind: 'spell' }) as Homebrew],
+    ['expertise in only some skills', choice({ kind: 'expertise', options: [{ id: 'arcana', name: 'Arcana' }] }) as Homebrew],
   ])('is 2 with %s', (_, h) => {
     expect(of(h)).toBe(2);
     const read = parseHomebrew(h);

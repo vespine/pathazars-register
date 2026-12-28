@@ -132,9 +132,9 @@ export interface Choice {
   label: string;
   count: ByLevel;
   /**
-   * Empty for a subclass choice, whose options are the class's subclasses in the library, for an
-   * expertise choice, whose options are the skills the character is proficient in, and for a spell
-   * choice, whose options are the library's spells that `spells` allows.
+   * Empty for a subclass choice, whose options are the class's subclasses in the library, and for a
+   * spell choice, whose options are the library's spells that `spells` allows. An expertise choice offers
+   * the skills the character is proficient in: only those named here, or any of them when it is empty.
    */
   options: Option[];
   kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'spell' | 'plain';

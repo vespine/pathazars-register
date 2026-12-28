@@ -10,6 +10,7 @@ import { druid, land } from './srd52/classes/druid';
 import { champion, fighter } from './srd52/classes/fighter';
 import { monk, openHand } from './srd52/classes/monk';
 import { rogue, thief } from './srd52/classes/rogue';
+import { draconic, sorcerer } from './srd52/classes/sorcerer';
 import { armor } from './srd52/shared/armor';
 import { grantedLanguages, languageChoice } from './srd52/shared/languages';
 import { skills } from './srd52/shared/skills';
@@ -23,8 +24,8 @@ export const MAX_LEVEL = 20;
 /** The SRD content alone. Screens use `useLibrary`, which has his homebrew too. */
 export const builtIn: Library = {
   species: [dragonborn, dwarf, elf],
-  classes: [barbarian, bard, cleric, druid, fighter, monk, rogue],
-  subclasses: [berserker, champion, land, life, lore, openHand, thief],
+  classes: [barbarian, bard, cleric, druid, fighter, monk, rogue, sorcerer],
+  subclasses: [berserker, champion, draconic, land, life, lore, openHand, thief],
   backgrounds: [criminal, soldier],
   armor,
   spells,

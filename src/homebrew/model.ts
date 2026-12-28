@@ -455,6 +455,8 @@ class Reader {
         const options = this.list(c.options, (o) => this.option(o, nested));
         this.unique(options.map((o) => o.id));
         if (c.kind === 'spell') this.spellChoices++;
+        // Version 1 takes no notice of the skills it names, and offers them all.
+        if (c.kind === 'expertise' && options.length > 0) this.version = 2;
         return present({
           id: this.id(c.id),
           label: this.name(c.label),
