@@ -571,7 +571,8 @@ describe('an edit keeps the picks that don’t count for now', () => {
     expect(active(visit({ ...c, level: 5 }, l, TRICKS, tick('blade')), l, TRICKS).chosen).toEqual(['blade', 'sharper', 'mask', 'sight']);
   });
 
-  it('whatever he does at whatever level', () => {
+  // In several runs, as one long one can pass the time limit on a busy machine.
+  it.each([7, 11, 13, 17])('whatever he does at whatever level, run %i', (start) => {
     const l = lib({ features: [
       feature('casting', {
         spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' },
@@ -587,7 +588,7 @@ describe('an edit keeps the picks that don’t count for now', () => {
       ] })] }),
     ] });
     // The same run each time.
-    let seed = 7;
+    let seed = start;
     const random = (below: number) => {
       seed = (seed * 48271) % 2147483647;
       return seed % below;
@@ -596,7 +597,7 @@ describe('an edit keeps the picks that don’t count for now', () => {
     let c = hero({}, { level: 5 });
     let kept = 0;
     let unfinished = 0;
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 750; i++) {
       c = { ...c, level: 1 + random(6) };
       const keys = derive(c, l).choices.map((a) => a.key);
       const key = keys[random(keys.length)]!;
@@ -649,8 +650,8 @@ describe('an edit keeps the picks that don’t count for now', () => {
         expect(extra.filter((id) => id !== added && !id.startsWith('sharp')), `step ${i}: ${added} in ${between} to ${after} at ${c.level}`).toEqual([]);
       }
     }
-    expect(kept).toBeGreaterThan(500);
-    expect(unfinished).toBeGreaterThan(200);
+    expect(kept).toBeGreaterThan(125);
+    expect(unfinished).toBeGreaterThan(50);
   });
 });
 

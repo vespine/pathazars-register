@@ -20,7 +20,8 @@ async function pickSpells(page: Page, choice: string, spells: [typed: string, na
   }
   await expect(dialog.getByText(`${spells.length} of ${spells.length} chosen`)).toBeVisible();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(dialog).toHaveCount(0);
+  // Once closed it has no role, but it is on the page for a moment more, and its fields could be found.
+  await expect(page.locator('dialog')).toHaveCount(0);
 }
 
 const CANTRIPS: [string, string][] = [['danc', 'Dancing Lights'], ['vicious', 'Vicious Mockery']];

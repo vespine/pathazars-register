@@ -13,7 +13,7 @@ export async function finishCharacter(
   level: string,
   { species = 'dwarf', background = 'soldier', cls = 'barbarian' } = {},
 ) {
-  await page.getByLabel('Name').fill('Thora');
+  await page.getByLabel('Name', { exact: true }).fill('Thora');
   await page.getByLabel('Level', { exact: true }).selectOption(level);
   await page.getByLabel('Species').selectOption(species);
   await page.getByLabel('Class', { exact: true }).selectOption(cls);

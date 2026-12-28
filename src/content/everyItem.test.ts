@@ -224,26 +224,32 @@ const switching = buildLibrary([copyOf('species', species[0]!), copyOf('class', 
 const nextAfter = <T extends { id: string }>(list: T[], id: string): T =>
   list[(list.findIndex((x) => x.id === id) + 1) % list.length]!;
 
-const nextOption = (a: ActiveChoice, leave?: string) =>
-  a.choice.options.find(
-    (o) =>
-      !(a.choice.kind === 'spell' && o.id === leave) &&
-      !a.unavailable.includes(o.id) &&
-      a.chosen.filter((p) => p === o.id).length < maxEach(a, o.id),
-  )?.id;
+/** The first available options, as many as the choice has left to pick. */
+function nextOptions(a: ActiveChoice, leave: string[]): string[] {
+  const left = a.count - a.chosen.length;
+  const next: string[] = [];
+  for (const { id } of a.choice.options) {
+    if (next.length >= left) break;
+    if (a.unavailable.includes(id) || (a.choice.kind === 'spell' && leave.includes(id))) continue;
+    const more = maxEach(a, id) - a.chosen.filter((p) => p === id).length;
+    next.push(...Array<string>(Math.max(0, Math.min(more, left - next.length))).fill(id));
+  }
+  return next;
+}
 
 /**
- * Picks the first available option, one at a time, in every unfinished choice that `mine` allows. Optional
- * ones are left alone, as they are never asked for. `leave` is a spell that is not to be picked.
+ * Finishes every choice that `mine` allows with the first available options. Where two choices take the
+ * same one, only the first keeps it, so the other picks again. Optional ones are left alone, as they are never asked for. `leave` is spells that are not to be picked.
  */
-function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true, leave?: string): Character {
-  // Far more picks than a character has, in case two choices keep undoing each other.
-  for (let i = 0; i < 200; i++) {
-    const open = derive(c, lib).choices.find(
-      (a) => mine(a.key) && !a.choice.optional && a.chosen.length < a.count && nextOption(a, leave),
-    );
-    if (!open) break;
-    c = { ...c, choices: { ...c.choices, [open.key]: [...open.chosen, nextOption(open, leave)!] } };
+function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true, leave: string[] = []): Character {
+  // Far more rounds than it takes, in case two choices keep undoing each other.
+  for (let i = 0; i < 50; i++) {
+    const picks = derive(c, lib).choices.flatMap((a): [string, string[]][] => {
+      const next = mine(a.key) && !a.choice.optional ? nextOptions(a, leave) : [];
+      return next.length > 0 ? [[a.key, [...a.chosen, ...next]]] : [];
+    });
+    if (picks.length === 0) break;
+    c = { ...c, choices: { ...c.choices, ...Object.fromEntries(picks) } };
   }
   return c;
 }
@@ -326,8 +332,8 @@ const reachable = (itemId: string, choices: Choice[], prefix = '', first: Charac
 
 /**
  * Characters of the highest level who have the item, with each thing that can go with it, and with no
- * background, whose skills may be the very ones an option offers. Last, those of the level before, as a
- * level 20 feature may give what an option offers.
+ * background, whose skills may be the very ones an option offers. Each is followed by himself a level
+ * before, as a level 20 feature may give what an option offers.
  */
 function havers(item: ContentItem): Character[] {
   const subclass = subclasses.find((s) => s === item);
@@ -346,57 +352,55 @@ function havers(item: ContentItem): Character[] {
       }),
     ),
   );
-  return [...highest, ...highest.map((c) => ({ ...c, level: MAX_LEVEL - 1 }))];
+  return highest.flatMap((c) => [c, { ...c, level: MAX_LEVEL - 1 }]);
 }
 
-/** The picks of a finished character with this one first in its choice, and in no other of the kind, which could take it away. */
-function swappedIn(c: Character, { key, choice }: ActiveChoice, optionId: string): Character['choices'] {
+/** The picks of a finished character with these first in their choice, and in no other of the kind, which could take them away. */
+function swappedIn(c: Character, { key, choice }: ActiveChoice, optionIds: string[]): Character['choices'] {
   const alike = derive(c, builtIn).choices.filter((a) => a.choice.kind === choice.kind);
-  const others = alike.map((a) => [a.key, a.chosen.filter((id) => id !== optionId)] as const);
+  const others = alike.map((a) => [a.key, a.chosen.filter((id) => !optionIds.includes(id))] as const);
   const rest = { ...c.choices, ...Object.fromEntries(others) };
-  return { ...rest, [key]: [optionId, ...(rest[key] ?? [])] };
+  return { ...rest, [key]: [...optionIds, ...(rest[key] ?? [])] };
 }
+
+const inGroups = <T>(list: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 test.each(items.map((item) => [item.id, item] as const))('%s works with any one of its options', (id, item) => {
   const characters = havers(item);
   const top = [...item.choices, ...item.features.flatMap((f) => f.choices ?? [])];
   for (const { key, first } of reachable(id, top)) {
     const withFirst = (c: Character): Character => ({ ...c, choices: { ...c.choices, ...first } });
-    // Expertise needs every skill first, and a choice of spells has hundreds, so these start from finished characters.
-    const finished = new Map<Character, Character>();
-    const finish = (c: Character) => {
-      if (!finished.has(c)) finished.set(c, pickEverything(withFirst(c), builtIn));
-      return finished.get(c)!;
-    };
     // An expertise or subclass choice gets its options from the character.
     const offered = derive(pickEverything(withFirst(characters[0]!), builtIn), builtIn).choices.find(
       (a) => a.key === key,
     );
     expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
+    const { choice: { kind, options }, count } = offered!;
+    // There are hundreds of spells, so as many as he can have are picked together.
+    const size = kind === 'spell' ? count : 1;
 
-    for (const { id: optionId } of offered!.choice.options) {
-      const who = `${key} = ${optionId}`;
-      let taken: Sheet | undefined;
-      let background: string | null = null;
-      // What goes with the item may grant this very thing, so then another is tried.
-      for (const character of characters) {
-        const start = withFirst(character);
-        const picked =
-          offered!.choice.kind === 'spell' || offered!.choice.kind === 'expertise'
-            ? swappedIn(finish(character), offered!, optionId)
-            : { ...start.choices, [key]: [optionId] };
-        const sheet = derive(pickEverything({ ...start, choices: picked }, builtIn, undefined, optionId), builtIn);
-        if (sheet.choices.find((a) => a.key === key)?.chosen.includes(optionId)) {
-          taken = sheet;
-          background = character.backgroundId;
-          break;
-        }
+    let left = options.map((o) => o.id);
+    // What goes with the item may grant the very thing an option offers, so those left over are tried with another.
+    for (const character of characters) {
+      if (left.length === 0) break;
+      const finished = pickEverything(withFirst(character), builtIn);
+      const taken = new Set<string>();
+      for (const group of inGroups(left, size)) {
+        const swapped = { ...finished, choices: swappedIn(finished, offered!, group) };
+        const sheet = derive(pickEverything(swapped, builtIn, undefined, group), builtIn);
+        const chosen = sheet.choices.find((a) => a.key === key)?.chosen ?? [];
+        const now = group.filter((o) => chosen.includes(o));
+        if (now.length === 0) continue;
+        now.forEach((o) => taken.add(o));
+        const who = `${key} = ${now.join(', ')}`;
+        expectSound(sheet, who);
+        const unfinished = character.backgroundId === null ? ['name', 'background'] : ['name'];
+        expect(sheet.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
       }
-      expect(taken, `${who}: can never be taken`).toBeDefined();
-      expectSound(taken!, who);
-      const unfinished = background === null ? ['name', 'background'] : ['name'];
-      expect(taken!.holes.map((h) => h.id), `${who}: choices that can't be finished`).toEqual(unfinished);
+      left = left.filter((o) => !taken.has(o));
     }
+    expect(left, `${key}: can never be taken`).toEqual([]);
   }
 });
 
