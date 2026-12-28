@@ -3,7 +3,7 @@ import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { stepAt, valueAt } from '../../../rules/types';
 import { builtIn as library } from '../../index';
-import { byId, choice, feature, steps } from '../../testHelpers';
+import { byId, choice, feature, steps, testCasterTable, type CasterRow } from '../../testHelpers';
 import { skills } from '../shared/skills';
 import { musicalInstruments } from '../shared/tools';
 import { bard, lore } from './bard';
@@ -25,7 +25,7 @@ const levelsOf = (ids: string[]) => [...new Set(ids.map((id) => byId(library.spe
 const listsOf = (ids: string[]) => ids.map((id) => byId(library.spells, id).lists);
 
 /** The Bard Features table, page 31, as printed: features, Bardic Die, Cantrips, Prepared Spells, slots by spell level. */
-const TABLE: [string[], string, number, number, number[]][] = [
+const TABLE: CasterRow<string>[] = [
   [['Bardic Inspiration', 'Spellcasting'], 'D6', 2, 4, [2]],
   [['Expertise', 'Jack of All Trades'], 'D6', 2, 5, [3]],
   [['Bard Subclass'], 'D6', 2, 6, [4, 2]],
@@ -69,17 +69,7 @@ describe('Bard', () => {
     ]);
   });
 
-  test.each(TABLE.map((row, i) => [i + 1, ...row] as const))(
-    'has row %i of the features table', (level, features, die, cantrips, prepared, slots) => {
-      expect(bard.features.filter((f) => f.level === level).map((f) => f.name)).toEqual(features);
-      const { castings } = sheet({ level });
-      expect(inspiration({ level }).column).toEqual({ name: 'Bardic Die', value: die });
-      expect(offers({ level }, 'bard:cantrips').count).toBe(cantrips);
-      expect(offers({ level }, 'bard:prepared').count).toBe(prepared);
-      expect(castings).toHaveLength(1);
-      expect(castings[0]!.slots.map((s) => [s.level, s.max])).toEqual(slots.map((max, i) => [i + 1, max]));
-    },
-  );
+  testCasterTable(bard, (s) => s.features.find((f) => f.key === 'bard:bardic-inspiration')!.column!.value, TABLE);
 
   test('starts with 2 cantrips, 4 prepared spells of level 1 and 2 slots', () => {
     const { castings, holes } = sheet();

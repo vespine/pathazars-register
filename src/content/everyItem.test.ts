@@ -211,6 +211,11 @@ describe.each(classes.map((c) => [c.id, c] as const))('%s', (id, cls) => {
     expect(subclasses.map((s) => s.classId), `${id} subclasses`).toContain(id);
   });
 
+  test('offers Boon of Spell Recall if it has spellcasting, and only then', () => {
+    const boons = allChoices(cls).find((c) => c.id === 'epic-boon')!.options.map((o) => o.id);
+    expect(boons.includes('spell-recall')).toBe(cls.features.some((f) => f.spellcasting));
+  });
+
   test('suggests the standard scores, once each', () => {
     const scores = Object.values(cls.suggestedScores ?? {}).sort((a, b) => b - a);
     expect(scores, `${id} suggestedScores`).toEqual([15, 14, 13, 12, 10, 8]);

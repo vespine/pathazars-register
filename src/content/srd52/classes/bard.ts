@@ -2,7 +2,7 @@ import type { Choice, ClassDef, Subclass } from '../../../rules/types';
 import { epicBoon } from '../shared/epicBoons';
 import { improvement, laterImprovement } from '../shared/feats';
 import { skillOptions } from '../shared/skills';
-import { FULL_SLOTS } from '../shared/slots';
+import { FULL_PREPARED, FULL_SLOTS } from '../shared/slots';
 import { musicalInstruments } from '../shared/tools';
 
 const skillChoice: Choice = {
@@ -103,10 +103,7 @@ export const bard: ClassDef = {
         {
           id: 'prepared',
           label: 'Prepared Bard spells',
-          count: {
-            1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15, 11: 16, 13: 17, 15: 18, 17: 19, 18: 20,
-            19: 21, 20: 22,
-          },
+          count: FULL_PREPARED,
           kind: 'spell',
           options: [],
           // Magical Secrets, at level 10, adds the other lists.

@@ -24,6 +24,24 @@ async function pickSpells(page: Page, choice: string, spells: [typed: string, na
   await expect(page.locator('dialog')).toHaveCount(0);
 }
 
+/** What the only character has spent, as saved on the device. */
+const storedUses = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('pathazar');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const all = request.result.transaction('characters').objectStore('characters').getAll();
+          all.onerror = () => reject(all.error);
+          all.onsuccess = () => {
+            request.result.close();
+            resolve(all.result[0]?.trackersUsed);
+          };
+        };
+      }),
+  );
+
 const CANTRIPS: [string, string][] = [['danc', 'Dancing Lights'], ['vicious', 'Vicious Mockery']];
 /** The four that the rules recommend, and two of level 2. */
 const PREPARED: [string, string][] = [
@@ -61,8 +79,7 @@ test('a Bard picks spells by searching, casts, and comes back from a backup, all
 
   await slot(1, 1).check();
   const built = await snapshot(page);
-  // As long as a change takes to be saved.
-  await page.waitForTimeout(600);
+  await expect.poll(() => storedUses(page)).toMatchObject({ 'bard:spellcasting/slots-1': 1 });
   await page.reload();
   await expect(slot(1, 1)).toBeChecked();
   expect(await snapshot(page)).toEqual(built);

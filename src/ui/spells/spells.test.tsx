@@ -363,6 +363,28 @@ describe('the picker', () => {
     expect(box('Sleep').closest('label')!.textContent).toContain('Already have this');
   });
 
+  it('says that an always prepared pick frees the place of one he has prepared', async () => {
+    const always: Partial<Choice> = { always: true, spells: { lists: { 1: ['wizard'] }, min: 0, max: 'slots' } };
+    const cantrips: Partial<Choice> = { spells: { lists: { 1: ['wizard'] }, min: 0, max: 0 } };
+    const l = lib([{ ...casting(), choices: [spellChoice('cantrips', 1, cantrips), spellChoice('prepared', 1), spellChoice('discoveries', 2, always)] }]);
+    open(l, { choices: { 'lamp:cantrips': ['light'], [PREPARED]: ['sleep'] } });
+    await openPicker(/Lamplighter discoveries/);
+    const line = async (name: string) => {
+      await search(name);
+      return box(name).closest('label')!.textContent;
+    };
+    expect(await line('Light')).toContain('Known already. Picking it here frees a place.');
+    expect(await line('Alarm')).not.toContain('already');
+    expect(await line('Sleep')).toContain('Prepared already. Picking it here frees a place.');
+    expect(box('Sleep').disabled).toBe(false);
+    await click(box('Sleep'));
+    expect(await line('Sleep')).not.toContain('already');
+    await click(dialog().getByRole('button', { name: 'Done' }));
+    // Where there is nothing to free, it says nothing of the kind.
+    await openPicker();
+    expect(dialog().queryByText(/frees a place/)).toBeNull();
+  });
+
   it('says what to do when there is nothing to pick from', async () => {
     open(caster(2, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', among: 'book' } }));
     await openPicker();

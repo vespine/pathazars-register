@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
-import { MAX_SCORE, type ActiveChoice } from '../rules/derive';
+import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf, whyOff } from './format';
@@ -17,7 +17,7 @@ interface PickProps {
   onNone(): void;
 }
 
-export function ChoicePicker(p: PickProps & { onClose(): void }) {
+export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): void }) {
   return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
 }
 

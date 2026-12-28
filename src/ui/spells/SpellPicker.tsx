@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ActiveChoice } from '../../rules/derive';
+import type { ActiveChoice, SheetSpell } from '../../rules/derive';
 import type { Spell } from '../../rules/types';
 import { Dialog } from '../Dialog';
 import { whyOff } from '../format';
@@ -16,6 +16,8 @@ export function SpellPicker(p: {
   active: ActiveChoice;
   /** The character's. */
   level: number;
+  /** Those he has. */
+  spells: SheetSpell[];
   onChange(chosen: string[]): void;
   onClose(): void;
 }) {
@@ -64,6 +66,8 @@ export function SpellPicker(p: {
   }, [rows]);
 
   const full = chosen.length >= count;
+  // An always prepared pick takes over from an ordinary one, which can then be of another spell.
+  const freed = choice.always ? p.spells.filter((s) => !s.always).map((s) => s.spell.id) : [];
   return (
     <>
       <Dialog
@@ -133,6 +137,9 @@ export function SpellPicker(p: {
                   />
                   <SpellLine spell={spell} level>
                     {off && <small>{off}</small>}
+                    {freed.includes(spell.id) && (
+                      <small>{spell.level === 0 ? 'Known' : 'Prepared'} already. Picking it here frees a place.</small>
+                    )}
                   </SpellLine>
                 </label>
                 <button type="button" aria-label={`Read ${spell.name}`} onClick={() => setReading(spell)}>
