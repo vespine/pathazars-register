@@ -200,37 +200,57 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
 
-for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
-  // Every choice and counter is somewhere on paper, whichever page has room for it.
-  const expectAll = async (page: Page, labels: string[]) => {
-    const text = await page.locator('.print-front, .print-more, .print-spells-unmade').allTextContents();
-    for (const label of labels) expect(text.join('\n'), label).toContain(label);
-  };
-  const trackers = {
-    barbarian: ['Rages', 'Relentless Rage uses', 'Persistent Rage', 'Intimidating Presence'],
-    bard: ['Bardic Inspiration'],
-    fighter: ['Second Wind', 'Action Surge', 'Indomitable'],
-    monk: ['Focus Points', 'Uncanny Metabolism', 'Wholeness of Body'],
-    rogue: ['Stroke of Luck'],
-  }[cls]!;
-  const ofSubclass = ['Intimidating Presence', 'Wholeness of Body'];
-  const improvements = { barbarian: [8, 12, 16], bard: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
-    cls
-  ]!.map((level) => `Ability Score Improvement (level ${level})`);
-  const ownChoice = {
-    barbarian: 'Weapon Mastery', bard: 'Bonus Proficiencies', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise',
-  }[cls]!;
-  const notTrained = ['bard', 'monk', 'rogue'].includes(cls);
+/** What the finished level 20 character of each class must have on paper. A new class adds one record. */
+interface OnPaper {
+  trackers: string[];
+  /** Those of its subclass, which are only there once it is chosen. */
+  subclassTrackers?: string[];
+  /** The levels of the Ability Score Improvements after the first. */
+  improvements: number[];
+  /** The label of a choice of its own. */
+  ownChoice: string;
+  /** The end of its longest starting equipment, and which of the packages that is: A when missing. */
+  equipment: string;
+  longest?: 'B';
+  /** It has no training in heavy armour or shields. */
+  notTrained?: true;
+  /** On page 1, where only some have room for it. */
+  front?: string;
+}
+const CLASSES: Record<string, OnPaper> = {
+  barbarian: {
+    trackers: ['Rages', 'Relentless Rage uses', 'Persistent Rage'], subclassTrackers: ['Intimidating Presence'],
+    improvements: [8, 12, 16], ownChoice: 'Weapon Mastery', equipment: 'Explorer’s Pack, 15 GP',
+  },
+  bard: {
+    trackers: ['Bardic Inspiration'],
+    improvements: [8, 12, 16], ownChoice: 'Bonus Proficiencies', equipment: 'Entertainer’s Pack, 19 GP', notTrained: true,
+  },
+  fighter: {
+    trackers: ['Second Wind', 'Action Surge', 'Indomitable'],
+    improvements: [6, 8, 12, 14, 16], ownChoice: 'Weapon Mastery', equipment: 'Dungeoneer’s Pack, 11 GP', longest: 'B',
+  },
+  monk: {
+    trackers: ['Focus Points', 'Uncanny Metabolism'], subclassTrackers: ['Wholeness of Body'],
+    improvements: [8, 12, 16], ownChoice: 'Monk skills', equipment: 'Explorer’s Pack, 11 GP', notTrained: true, front: 'Focus Points',
+  },
+  rogue: {
+    trackers: ['Stroke of Luck'],
+    improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', notTrained: true,
+  },
+};
+
+/** Every choice and counter is somewhere on paper, whichever page has room for it. */
+async function expectAll(page: Page, labels: string[]) {
+  const text = await page.locator('.print-front, .print-more, .print-spells-unmade').allTextContents();
+  for (const label of labels) expect(text.join('\n'), label).toContain(label);
+}
+
+for (const [cls, { trackers, subclassTrackers = [], notTrained, ...own }] of Object.entries(CLASSES)) {
+  const improvements = own.improvements.map((level) => `Ability Score Improvement (level ${level})`);
   const worn = notTrained
     ? 'Plate Armor (not trained) (Disadvantage on Stealth) (needs Strength 15: speed −10 ft), Shield (not trained)'
     : 'Half Plate Armor (Disadvantage on Stealth), Shield';
-  const ownEquipment = {
-    barbarian: 'Explorer’s Pack, 15 GP',
-    bard: 'Entertainer’s Pack, 19 GP',
-    fighter: 'Dungeoneer’s Pack, 11 GP',
-    monk: 'Explorer’s Pack, 11 GP',
-    rogue: 'Burglar’s Pack, 8 GP',
-  }[cls]!;
 
   test(`a finished level 20 ${cls} has page 1 on one page, and loses nothing`, async ({ page }) => {
     await signTheRegister(page);
@@ -239,7 +259,7 @@ for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
     // The longest there is to fit: the equipment spelled out, and the most to say about what is worn.
     for (const item of [cls, 'Soldier']) {
       await page.getByRole('button', { name: new RegExp(`${item} starting equipment`, 'i') }).click();
-      const longest = item === 'fighter' ? /^B / : /^A /;
+      const longest = item === cls && own.longest === 'B' ? /^B / : /^A /;
       await page.getByRole('dialog').getByRole('radio', { name: longest }).check();
       await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
     }
@@ -254,10 +274,10 @@ for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
     await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
-    if (cls === 'monk') await expect(page.locator('.print-front')).toContainText('Focus Points');
+    if (own.front) await expect(page.locator('.print-front')).toContainText(own.front);
     await expectAll(page, [
-      ...trackers, ...improvements, ownChoice, 'Epic Boon', 'Boon of Truesight ability score',
-      worn, 'Traveler’s Clothes, 14 GP', ownEquipment,
+      ...trackers, ...subclassTrackers, ...improvements, own.ownChoice, 'Epic Boon', 'Boon of Truesight ability score',
+      worn, 'Traveler’s Clothes, 14 GP', own.equipment,
     ]);
     await expect(page.locator('.print-features')).toContainText('Truesight. You have Truesight with a range of 60 feet.');
     // Hit Dice such as 20d12 stay on one line, inside their box.
@@ -296,7 +316,7 @@ for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
     await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
-    await expectAll(page, [...choices, ...trackers.filter((name) => !ofSubclass.includes(name))]);
+    await expectAll(page, [...choices, ...trackers]);
   });
 }
 
