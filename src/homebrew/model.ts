@@ -128,10 +128,10 @@ export function newHomebrew(kind: HomebrewKind): Homebrew {
   return wrap(kind, id, { ...blank, ...rest });
 }
 
-/** 'Rogue Epic Boon' becomes 'Epic Boon'. */
+/** 'Rogue Epic Boon' becomes 'Epic Boon', and 'Prepared Bard spells' 'Prepared spells'. */
 function withoutItemName(label: string, itemName: string): string {
-  if (!label.startsWith(`${itemName} `)) return label;
-  const rest = label.slice(itemName.length + 1);
+  const rest = ` ${label} `.replace(` ${itemName} `, ' ').trim();
+  if (rest === label || !rest) return label;
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 

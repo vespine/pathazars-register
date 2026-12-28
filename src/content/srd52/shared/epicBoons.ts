@@ -20,7 +20,9 @@ const boon = (id: string, name: string, benefits: string[], ...abilities: Abilit
 
 const ANY_ABILITY = 'Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.';
 
-/** The Epic Boon feats, without Boon of Spell Recall, which needs the Spellcasting feature. */
+const SPELL_RECALL = 'spell-recall';
+
+/** The Epic Boon feats. */
 const epicBoons: Option[] = [
   boon('combat-prowess', 'Boon of Combat Prowess', [
     ANY_ABILITY,
@@ -39,6 +41,10 @@ const epicBoons: Option[] = [
     'Overcome Defenses. The Bludgeoning, Piercing, and Slashing damage you deal always ignores Resistance.',
     'Overwhelming Strike. When you roll a 20 on the d20 for an attack roll, you can deal extra damage to the target equal to the ability score increased by this feat. The extra damage’s type is the same as the attack’s type.',
   ], 'str', 'dex'),
+  boon(SPELL_RECALL, 'Boon of Spell Recall', [
+    'Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.',
+    'Free Casting. Whenever you cast a spell with a level 1–4 spell slot, roll 1d4. If the number you roll is the same as the slot’s level, the slot isn’t expended.',
+  ], 'int', 'wis', 'cha'),
   boon('night-spirit', 'Boon of the Night Spirit', [
     ANY_ABILITY,
     'Merge with Shadows. While within Dim Light or Darkness, you can give yourself the Invisible condition as a Bonus Action. The condition ends on you immediately after you take an action, a Bonus Action, or a Reaction.',
@@ -50,13 +56,22 @@ const epicBoons: Option[] = [
   ]),
 ];
 
-/** The level 19 feature of every class. `recommended` is the boon it suggests, by its full name. */
-export const epicBoon = (className: string, recommended: string): Feature => ({
+/**
+ * The level 19 feature of every class. `recommended` is the boon it suggests, by its full name. With
+ * `spellcasting`, for a class that has that feature, Boon of Spell Recall is offered too.
+ */
+export const epicBoon = (className: string, recommended: string, { spellcasting = false } = {}): Feature => ({
   id: 'epic-boon',
   name: 'Epic Boon',
   level: 19,
   text: `You gain an Epic Boon feat (see “Feats”) or another feat of your choice for which you qualify. ${recommended} is recommended.`,
   choices: [
-    { id: 'epic-boon', label: `${className} Epic Boon`, count: { 1: 1 }, kind: 'plain', options: epicBoons },
+    {
+      id: 'epic-boon',
+      label: `${className} Epic Boon`,
+      count: { 1: 1 },
+      kind: 'plain',
+      options: epicBoons.filter((o) => spellcasting || o.id !== SPELL_RECALL),
+    },
   ],
 });

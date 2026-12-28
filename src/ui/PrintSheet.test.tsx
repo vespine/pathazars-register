@@ -254,7 +254,7 @@ test('armour too heavy for his Strength says so on paper', () => {
 });
 
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'mirror-mail' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'sage', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }

@@ -158,6 +158,7 @@ describe('the labels of a copy', () => {
       }
     }
     expect(labels(copyOf('class', lamplighter).item)).toContain('Book');
+    expect(labels(copyOf('class', byId(builtIn.classes, 'bard')).item)).toEqual(expect.arrayContaining(['Cantrips', 'Prepared spells']));
   });
 
   test('stay as they are in a copy made before', () => {
@@ -181,9 +182,13 @@ describe('versionFor', () => {
 
   test('is 1 for whatever the version before this one could make', () => {
     for (const kind of KINDS) expect(of(newHomebrew(kind)), kind).toBe(1);
-    for (const c of builtIn.classes) expect(of(copyOf('class', c)), c.name).toBe(1);
+    for (const id of ['barbarian', 'fighter', 'monk', 'rogue']) expect(of(copyOf('class', byId(builtIn.classes, id))), id).toBe(1);
     expect(of(copyOf('species', dwarf))).toBe(1);
     expect(of(feature({ effects: [BONUS], tracker: TRACKER, choices: [CHOICE] }) as Homebrew)).toBe(1);
+  });
+
+  test('is 2 for a copied class with spellcasting', () => {
+    expect(of(copyOf('class', byId(builtIn.classes, 'bard')))).toBe(2);
   });
 
   const only = (change: object) => feature(change) as Homebrew;

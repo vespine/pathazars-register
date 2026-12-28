@@ -203,29 +203,35 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
 
-for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
+for (const cls of ['barbarian', 'bard', 'fighter', 'monk', 'rogue']) {
   // Every choice and counter is somewhere on paper, whichever page has room for it.
   const expectAll = async (page: Page, labels: string[]) => {
-    const text = await page.locator('.print-front, .print-more').allTextContents();
+    const text = await page.locator('.print-front, .print-more, .print-spells-unmade').allTextContents();
     for (const label of labels) expect(text.join('\n'), label).toContain(label);
   };
   const trackers = {
     barbarian: ['Rages', 'Relentless Rage uses', 'Persistent Rage', 'Intimidating Presence'],
+    bard: ['Bardic Inspiration'],
     fighter: ['Second Wind', 'Action Surge', 'Indomitable'],
     monk: ['Focus Points', 'Uncanny Metabolism', 'Wholeness of Body'],
     rogue: ['Stroke of Luck'],
   }[cls]!;
   const ofSubclass = ['Intimidating Presence', 'Wholeness of Body'];
-  const improvements = { barbarian: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
+  const improvements = { barbarian: [8, 12, 16], bard: [8, 12, 16], fighter: [6, 8, 12, 14, 16], monk: [8, 12, 16], rogue: [8, 10, 12, 16] }[
     cls
   ]!.map((level) => `Ability Score Improvement (level ${level})`);
-  const ownChoice = { barbarian: 'Weapon Mastery', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise' }[cls]!;
-  const notTrained = cls === 'monk' || cls === 'rogue';
+  const ownChoice = {
+    barbarian: 'Weapon Mastery', bard: 'Bonus Proficiencies', fighter: 'Weapon Mastery', monk: 'Monk skills', rogue: 'Expertise',
+  }[cls]!;
+  // The Bard’s spells start on a sheet of their own.
+  const most = cls === 'bard' ? MOST_AT_20 + 1 : MOST_AT_20;
+  const notTrained = ['bard', 'monk', 'rogue'].includes(cls);
   const worn = notTrained
     ? 'Plate Armor (not trained) (Disadvantage on Stealth) (needs Strength 15: speed −10 ft), Shield (not trained)'
     : 'Half Plate Armor (Disadvantage on Stealth), Shield';
   const ownEquipment = {
     barbarian: 'Explorer’s Pack, 15 GP',
+    bard: 'Entertainer’s Pack, 19 GP',
     fighter: 'Dungeoneer’s Pack, 11 GP',
     monk: 'Explorer’s Pack, 11 GP',
     rogue: 'Burglar’s Pack, 8 GP',
@@ -250,7 +256,7 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
     await page.getByLabel('Armour worn').selectOption(notTrained ? 'plate' : 'half-plate');
     await page.getByRole('checkbox', { name: 'Shield' }).check();
     if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption(cls);
-    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, most);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     if (cls === 'monk') await expect(page.locator('.print-front')).toContainText('Focus Points');
@@ -292,7 +298,7 @@ for (const cls of ['barbarian', 'fighter', 'monk', 'rogue']) {
     const holes = await page.getByRole('region', { name: /Holes in the record/ }).getByRole('button').allTextContents();
     const choices = holes.filter((hole) => !/^(Name|Ability scores)/.test(hole)).map((hole) => hole.replace(/: choose \d+$/, ''));
     expect(choices.length).toBeGreaterThan(10);
-    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, most);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     await expectAll(page, [...choices, ...trackers.filter((name) => !ofSubclass.includes(name))]);
