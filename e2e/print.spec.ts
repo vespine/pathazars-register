@@ -212,11 +212,17 @@ interface OnPaper {
   /** The end of its longest starting equipment, and which of the packages that is: A when missing. */
   equipment: string;
   longest?: 'B';
-  /** It has no training in heavy armour or shields. */
-  notTrained?: true;
+  /** What it wears besides a shield: half plate when missing. */
+  armor?: 'plate';
+  /** Those of the two that it isn't trained in. */
+  notTrained?: ('armor' | 'shield')[];
   /** On page 1, where only some have room for it. */
   front?: string;
+  /** How many pages it may take, when that is more than for most. */
+  most?: number;
 }
+/** Trained in neither heavy armour nor shields. */
+const UNARMOURED: Pick<OnPaper, 'armor' | 'notTrained'> = { armor: 'plate', notTrained: ['armor', 'shield'] };
 const CLASSES: Record<string, OnPaper> = {
   barbarian: {
     trackers: ['Rages', 'Relentless Rage uses', 'Persistent Rage'], subclassTrackers: ['Intimidating Presence'],
@@ -224,7 +230,7 @@ const CLASSES: Record<string, OnPaper> = {
   },
   bard: {
     trackers: ['Bardic Inspiration'],
-    improvements: [8, 12, 16], ownChoice: 'Bonus Proficiencies', equipment: 'Entertainer’s Pack, 19 GP', notTrained: true,
+    improvements: [8, 12, 16], ownChoice: 'Bonus Proficiencies', equipment: 'Entertainer’s Pack, 19 GP', ...UNARMOURED,
   },
   fighter: {
     trackers: ['Second Wind', 'Action Surge', 'Indomitable'],
@@ -232,11 +238,11 @@ const CLASSES: Record<string, OnPaper> = {
   },
   monk: {
     trackers: ['Focus Points', 'Uncanny Metabolism'], subclassTrackers: ['Wholeness of Body'],
-    improvements: [8, 12, 16], ownChoice: 'Monk skills', equipment: 'Explorer’s Pack, 11 GP', notTrained: true, front: 'Focus Points',
+    improvements: [8, 12, 16], ownChoice: 'Monk skills', equipment: 'Explorer’s Pack, 11 GP', ...UNARMOURED, front: 'Focus Points',
   },
   rogue: {
     trackers: ['Stroke of Luck'],
-    improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', notTrained: true,
+    improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', ...UNARMOURED,
   },
 };
 
@@ -246,11 +252,13 @@ async function expectAll(page: Page, labels: string[]) {
   for (const label of labels) expect(text.join('\n'), label).toContain(label);
 }
 
-for (const [cls, { trackers, subclassTrackers = [], notTrained, ...own }] of Object.entries(CLASSES)) {
+for (const [cls, { trackers, subclassTrackers = [], armor = 'half-plate', notTrained = [], ...own }] of Object.entries(CLASSES)) {
   const improvements = own.improvements.map((level) => `Ability Score Improvement (level ${level})`);
-  const worn = notTrained
-    ? 'Plate Armor (not trained) (Disadvantage on Stealth) (needs Strength 15: speed −10 ft), Shield (not trained)'
-    : 'Half Plate Armor (Disadvantage on Stealth), Shield';
+  const marked = (part: 'armor' | 'shield', name: string) => (notTrained.includes(part) ? `${name} (not trained)` : name);
+  const armorInWords = armor === 'plate'
+    ? `${marked('armor', 'Plate Armor')} (Disadvantage on Stealth) (needs Strength 15: speed −10 ft)`
+    : `${marked('armor', 'Half Plate Armor')} (Disadvantage on Stealth)`;
+  const worn = `${armorInWords}, ${marked('shield', 'Shield')}`;
 
   test(`a finished level 20 ${cls} has page 1 on one page, and loses nothing`, async ({ page }) => {
     await signTheRegister(page);
@@ -263,15 +271,13 @@ for (const [cls, { trackers, subclassTrackers = [], notTrained, ...own }] of Obj
       await page.getByRole('dialog').getByRole('radio', { name: longest }).check();
       await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
     }
+    if (armor === 'plate') await page.getByLabel('Strength score').fill('1');
     // Armour a class isn't trained in is only there when it was left on from another class.
-    if (notTrained) {
-      await page.getByLabel('Strength score').fill('1');
-      await page.getByLabel('Class', { exact: true }).selectOption('fighter');
-    }
-    await page.getByLabel('Armour worn').selectOption(notTrained ? 'plate' : 'half-plate');
+    if (notTrained.length > 0) await page.getByLabel('Class', { exact: true }).selectOption('fighter');
+    await page.getByLabel('Armour worn').selectOption(armor);
     await page.getByRole('checkbox', { name: 'Shield' }).check();
-    if (notTrained) await page.getByLabel('Class', { exact: true }).selectOption(cls);
-    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
+    if (notTrained.length > 0) await page.getByLabel('Class', { exact: true }).selectOption(cls);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, own.most ?? MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     if (own.front) await expect(page.locator('.print-front')).toContainText(own.front);
@@ -313,7 +319,7 @@ for (const [cls, { trackers, subclassTrackers = [], notTrained, ...own }] of Obj
     const holes = await page.getByRole('region', { name: /Holes in the record/ }).getByRole('button').allTextContents();
     const choices = holes.filter((hole) => !/^(Name|Ability scores)/.test(hole)).map((hole) => hole.replace(/: choose \d+$/, ''));
     expect(choices.length).toBeGreaterThan(10);
-    await expectPageOne(page, cls, PAST_PAGE_ONE, MOST_AT_20);
+    await expectPageOne(page, cls, PAST_PAGE_ONE, own.most ?? MOST_AT_20);
     await page.emulateMedia({ media: 'print' });
     await expectSpareRoom(page);
     await expectAll(page, [...choices, ...trackers]);

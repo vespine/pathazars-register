@@ -67,7 +67,7 @@ export function SpellsPanel(p: {
       {p.counted.length > 0 && (
         <div class="counted">
           {p.counted.map((f) => (
-            <FeatureUses key={f.key} of={f} onUse={p.onUse} />
+            <FeatureUses key={f.key} of={f} withValue onUse={p.onUse} />
           ))}
         </div>
       )}

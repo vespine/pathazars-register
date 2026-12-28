@@ -215,7 +215,7 @@ describe('the counters of a class with slots', () => {
   const features = () => within(screen.getByRole('region', { name: 'Features' }));
   const inPanel = () => (panelNow() ? panel().queryAllByRole('group', { name: / uses$/ }).map((g) => g.querySelector('legend')!.textContent) : []);
   const inFeatures = () => features().queryAllByRole('group', { name: / uses$/ }).map((g) => g.querySelector('legend')!.textContent);
-  const notes = () => features().queryAllByText('Uses: under Spells.').map((n) => n.closest('.feature')!.querySelector('summary')!.textContent);
+  const notes = () => features().queryAllByRole('button', { name: 'Uses: under Spells.' }).map((n) => n.closest('.feature')!.querySelector('summary')!.textContent);
   /** With a subclass, a species and a background that count something too. */
   const everywhere = (classFeatures: Feature[], subclassFeatures: Feature[] = [counted('Glow')]): Library => {
     const path: Choice = { id: 'path', label: 'Path', count: { 1: 1 }, kind: 'subclass', options: [] };
@@ -257,6 +257,30 @@ describe('the counters of a class with slots', () => {
     expect(inPanel()).toEqual([]);
     expect(inFeatures()).toEqual(['Root uses', 'Flame uses', 'Glow uses', 'Toll uses']);
     expect(notes()).toEqual([]);
+  });
+
+  it('are reached from the feature', async () => {
+    open(everywhere([casting(), counted('Flame')]), start);
+    await click(features().getAllByRole('button', { name: 'Uses: under Spells.' })[0]!);
+    expect(document.activeElement).toBe(panel().getByRole('heading', { name: 'Spells' }));
+  });
+
+  it('have the feature’s value at this level with them, which stays in the feature', () => {
+    const wick = { name: 'Wick Die', values: { 1: 'D6', 5: 'D8' } };
+    const oil = { name: 'Oil', values: { 1: '3' } };
+    const count = { id: 'oil', name: 'Oil burnt', mode: 'counter' as const, max: null, shortRest: 0, longRest: 'all' as const };
+    const later = { name: 'Late Die', values: { 9: 'D12' } };
+    open(everywhere([casting(), counted('Flame', { column: wick }), feature('Lamp', { column: oil, tracker: count }), counted('Ember', { column: later })]), start);
+    expect(panel().getByRole('group', { name: 'Flame uses' }).textContent).toContain('Wick Die: D8');
+    expect(panel().getByLabelText('Oil burnt').closest('.uses')!.textContent).toContain('Oil: 3');
+    expect(panel().getAllByText(/Die: |^Oil: /).map((e) => e.textContent)).toEqual(['Wick Die: D8', 'Oil: 3']);
+    expect(features().getByText('Wick Die: D8')).toBeDefined();
+  });
+
+  it('show no value in the feature list, where it is in the heading', () => {
+    const wick = { name: 'Wick Die', values: { 1: 'D6' } };
+    open(everywhere([counted('Flame', { column: wick })]), start);
+    expect(features().getAllByText('Wick Die: D6')).toHaveLength(1);
   });
 
   it('say nothing of a feature with no uses', () => {

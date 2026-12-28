@@ -640,8 +640,8 @@ summary {
   cursor: pointer;
 }
 
-.feature > .note {
-  padding-bottom: 12px;
+.feature > .to-spells {
+  margin: 0 0 12px;
 }
 
 .feature-text {
@@ -672,6 +672,11 @@ summary {
 .use-boxes {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.use-value {
+  overflow-wrap: anywhere;
 }
 
 .use {
@@ -1105,6 +1110,11 @@ h2 + .dialog-buttons {
 .option-text small {
   display: block;
   white-space: pre-line;
+}
+
+/* Level with the name, however much there is to read below it. */
+.option:has(small) > input {
+  align-self: flex-start;
 }
 
 .option:has(input:disabled) {

@@ -72,7 +72,10 @@ test('a Bard picks spells by searching, casts, and comes back from a backup, all
   const inspiration = panel.getByRole('group', { name: 'Bardic Inspiration' }).getByRole('checkbox');
   await expect(inspiration).toHaveCount(2);
   await expect(page.getByRole('group', { name: 'Bardic Inspiration' })).toHaveCount(1);
-  await expect(page.getByRole('region', { name: 'Features' }).getByText('Uses: under Spells.')).toHaveCount(1);
+  await expect(panel.getByRole('group', { name: 'Bardic Inspiration' })).toContainText('Bardic Die: D6');
+  await page.getByRole('region', { name: 'Features' }).getByRole('button', { name: 'Uses: under Spells.' }).click();
+  await expect(panel.getByRole('heading', { name: 'Spells' })).toBeFocused();
+  await expect(inspiration.first()).toBeInViewport();
   await expect(panel.getByRole('checkbox')).toHaveCount(6 + 2);
   await inspiration.first().check();
   await slot(1, 1).check();
@@ -114,6 +117,34 @@ test('a Bard picks spells by searching, casts, and comes back from a backup, all
 });
 
 for (const width of [800, 360]) {
+  test(`in every picker, a box is level with the name beside it, at ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signTheRegister(page);
+    await page.getByLabel('Level').selectOption('3');
+    await page.getByLabel('Class', { exact: true }).selectOption('bard');
+    await page.getByLabel('Background').selectOption('soldier');
+    const dialog = page.getByRole('dialog');
+    const holes = page.getByRole('region', { name: /Holes in the record/ });
+    for (const [hole, text] of [
+      ['Bard skills', 'Already have this'], ['Bard starting equipment', 'Leather Armor'], ['Bard subclass', 'Plumb the Depths'],
+      ['Prepared Bard spells', 'Concentration'],
+    ] as const) {
+      await holes.getByRole('button', { name: new RegExp(hole) }).click();
+      await expect(dialog.locator('.option').filter({ hasText: text }).first()).toBeVisible();
+      // How far the middle of each box is from the middle of the first line beside it.
+      const off = await dialog.locator('.option').evaluateAll((rows) => rows.map((row) => {
+        const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+        const line = document.createRange();
+        line.selectNodeContents(document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode()!);
+        return Math.abs(middle(row.querySelector('input')!.getBoundingClientRect()) - middle(line.getClientRects()[0]!));
+      }));
+      expect(off.length, hole).toBeGreaterThan(0);
+      expect(Math.max(...off), hole).toBeLessThan(2);
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await expect(page.locator('dialog')).toHaveCount(0);
+    }
+  });
+
   test(`the search box stays in view over a long list, with a keyboard up, at ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 500 });
     await signTheRegister(page);
