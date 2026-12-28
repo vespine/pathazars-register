@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { byId } from '../testHelpers';
 import { spells } from './spells';
@@ -26,6 +27,18 @@ test('has 29 rituals, marked only as such', () => {
 test('ids are unique and kebab-case', () => {
   expect(new Set(spells.map((s) => s.id)).size).toBe(spells.length);
   expect(spells.filter((s) => !/^[a-z]+(-[a-z]+)*$/.test(s.id))).toEqual([]);
+});
+
+test('each has one of the eight schools', () => {
+  const schools = [
+    'abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation',
+  ];
+  expect([...new Set(spells.map((s) => s.school))].sort()).toEqual(schools);
+});
+
+// Changes only when the extraction from the SRD does. A spell's text is never edited by hand.
+test('are exactly as extracted', () => {
+  expect(createHash('sha256').update(JSON.stringify(spells)).digest('hex')).toBe('00ec4dbcfd8b55cf1a77e633913b9ab3d33a22a0d4998da7eb6acaf8f5b07ce2');
 });
 
 test('is by name', () => {

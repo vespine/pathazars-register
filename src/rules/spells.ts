@@ -43,6 +43,13 @@ export interface KnownSpell {
   free?: { key: string; casting: FreeCasting };
 }
 
+/** Something on the sheet that gives free castings, though perhaps none of them yet. */
+export interface FreeSource {
+  casting: FreeCasting;
+  /** Whether these uses, by their key, are of its castings. */
+  owns(key: string): boolean;
+}
+
 export interface SheetSpell {
   /** Unique on the sheet: the source's key and the spell's id. */
   key: string;
@@ -53,7 +60,7 @@ export interface SheetSpell {
   ability: Ability | null;
   dc: number | null;
   attack: number | null;
-  /** Given by an effect, so that it takes up no pick. */
+  /** Always prepared, so that it takes up no ordinary pick. */
   always: boolean;
   /** `max` is null while the ability score that it follows is missing. With no uses yet, there is no `free`. */
   free?: 'atWill' | { key: string; max: number | null; used: number; shortRest: Restored; longRest: Restored };
@@ -91,7 +98,7 @@ export interface Reach {
 
 /** The spells that a filter allows, in the library's order. */
 export function allowedSpells(filter: SpellFilter, reach: Reach, spells: Spell[]): Spell[] {
-  const { also, min, schools, ritual, among } = filter;
+  const { also, min, schools, ritual, time, among } = filter;
   const lists = stepAt(filter.lists, reach.level) ?? [];
   const max = filter.max === 'slots' ? reach.highestSlot : filter.max;
   return spells.filter(
@@ -101,6 +108,7 @@ export function allowedSpells(filter: SpellFilter, reach: Reach, spells: Spell[]
       (s.lists.some((list) => lists.includes(list)) || also?.includes(s.id)) &&
       (!schools || schools.includes(s.school)) &&
       (!ritual || s.ritual) &&
+      (time === undefined || s.time === time) &&
       (!among || reach[among].has(s.id)),
   );
 }
@@ -166,18 +174,38 @@ export const spellsOf = (known: KnownSpell[], standing: Standing, used: Spent): 
       return { key, spell, from, ability, ...castingNumbers(ability, standing), always, ...(free && { free }) };
     });
 
-/** What the uses spent are after a rest, for the slots and free castings that it changes. */
-export function restedSpells(
-  { castings, spells }: { castings: SheetCasting[]; spells: SheetSpell[] }, rest: 'short' | 'long',
-): Spent {
-  const slots = castings
-    .filter(({ restore }) => rest === 'long' || restore === 'short')
-    .flatMap((c) => c.slots.map((s): [string, number] => [s.key, 0]));
-  const free = spells.flatMap((s): [string, number][] => {
-    if (!s.free || s.free === 'atWill') return [];
-    return [[s.free.key, afterRest(s.free.used, rest === 'short' ? s.free.shortRest : s.free.longRest)]];
-  });
-  return Object.fromEntries([...slots, ...free]);
+/** The keys of slots and free castings end in these. Neither a tracker's id nor a choice's can hold a `/`. */
+const SPELL_USES = /\/(slots|free)-[^/]+$/;
+
+interface Resting {
+  castings: SheetCasting[];
+  spells: SheetSpell[];
+  freeSources: FreeSource[];
+  /** The ids of his species, class and so on. */
+  itemIds: string[];
+}
+
+/**
+ * The uses that a rest changes, of slots and free castings. Those he spent and has no more, such as
+ * slots of a level he has gone down from, are cleared too if the rest would restore all of them.
+ */
+export function restedSpells(used: Spent, rest: 'short' | 'long', r: Resting): Spent {
+  const changed: [string, number][] = [];
+  for (const key of Object.keys(used).filter((k) => SPELL_USES.test(k))) {
+    const free = r.spells.map((s) => s.free).find((f) => typeof f === 'object' && f.key === key);
+    if (typeof free === 'object') {
+      const restored = rest === 'short' ? free.shortRest : free.longRest;
+      if (restored !== 0) changed.push([key, afterRest(free.used, restored)]);
+      continue;
+    }
+    const cleared =
+      rest === 'long'
+        ? r.itemIds.some((id) => key.startsWith(`${id}:`))
+        : r.castings.some((c) => c.restore === 'short' && key.startsWith(`${c.key}/slots-`)) ||
+          r.freeSources.some(({ casting, owns }) => casting !== 'atWill' && casting.shortRest === 'all' && owns(key));
+    if (cleared) changed.push([key, 0]);
+  }
+  return Object.fromEntries(changed);
 }
 
 /** The uses still spent once a rest has given some back. */

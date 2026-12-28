@@ -31,6 +31,13 @@ test('a character needs its species, background and class, and nothing it does n
   expect(neededBy([], all)).toEqual([]);
 });
 
+test('an old subclass kept behind a newer pick is brought along, but not missed', () => {
+  const c = character({ classId: 'rogue', choices: { 'rogue:subclass': ['thief', collector.id] } });
+  expect(neededBy([c], all)).toEqual([collector, tollKeeper]);
+  expect(missingFrom([], c)).toBe(false);
+  expect(missingFrom([], { ...c, choices: { 'rogue:subclass': [collector.id] } })).toBe(true);
+});
+
 test('a homebrew subclass brings its homebrew class', () => {
   const c = character({ classId: tollKeeper.id, choices: { [`${tollKeeper.id}:path`]: [collector.id] } });
   expect(neededBy([c], all)).toEqual([collector, tollKeeper]);

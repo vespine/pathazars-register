@@ -59,6 +59,18 @@ const active = (c: Character, l: Library, key: string) => derive(c, l).choices.f
 const offered = (c: Character, l: Library, key: string) => active(c, l, key).choice.options.map((o) => o.id);
 const holes = (c: Character, l: Library) =>
   Object.fromEntries(derive(c, l).holes.filter((h) => h.choiceKey).map((h) => [h.id, h.missing]));
+/** One visit to a picker: each edit turns the picks that count into what he ticks next. */
+function visit(c: Character, l: Library, key: string, ...edits: ((chosen: string[]) => string[])[]): Character {
+  const hidden = hiddenPicks(c.choices[key] ?? [], active(c, l, key));
+  for (const edit of edits) {
+    const a = active(c, l, key);
+    c = { ...c, choices: { ...c.choices, [key]: withHidden(edit(a.chosen), hidden, a) } };
+  }
+  return c;
+}
+const tick = (id: string) => (chosen: string[]) => [...chosen, id];
+const untick = (id: string) => (chosen: string[]) => chosen.filter((p) => p !== id);
+const only = (id: string) => () => [id];
 const known = (c: Character, l: Library) => derive(c, l).spells.map((s) => s.spell.id);
 const found = (c: Character, l: Library, id: string) => derive(c, l).spells.filter((s) => s.spell.id === id);
 
@@ -128,6 +140,10 @@ describe('slots', () => {
     expect(rest(c, 'short', l).trackersUsed).toMatchObject({
       'lamp:casting/slots-1': 3, 'lamp:casting/slots-3': 2, 'turnip:pact/slots-3': 0, other: 4,
     });
+    // Also of a level that he has no slots of now.
+    const lower = { ...c, level: 1 };
+    expect(rest(lower, 'short', l).trackersUsed).toMatchObject({ 'lamp:casting/slots-3': 2, 'turnip:pact/slots-3': 0 });
+    expect(rest(lower, 'long', l).trackersUsed).toMatchObject({ 'lamp:casting/slots-3': 0, 'turnip:pact/slots-3': 0, other: 4 });
     expect(rest(c, 'long', l).trackersUsed).toMatchObject({
       'lamp:casting/slots-1': 0, 'lamp:casting/slots-3': 0, 'turnip:pact/slots-3': 0, other: 4,
     });
@@ -166,6 +182,12 @@ describe('what a spell choice offers', () => {
     expect(offers({ schools: ['divination', 'conjuration'] })).toEqual(['ask', 'fog']);
     expect(offers({ lists: { 1: ['lamp', 'toll'] }, ritual: true })).toEqual(['ask', 'coin']);
     expect(offers({ also: ['coin'], schools: ['divination'] })).toEqual(['ask']);
+  });
+
+  it('keeps to a casting time', () => {
+    const l = lib({ features: [casting, feature('more', { choices: [spellChoice('more', 1, { time: 'Action' })] })] });
+    l.spells = spells.map((s) => (s.id === 'bolt' ? { ...s, time: '1 minute' } : s));
+    expect(offered(hero({}, { level: 1 }), l, 'lamp:more')).toEqual(['ask', 'dig']);
   });
 
   it('is nothing without a filter, or without slots', () => {
@@ -400,6 +422,163 @@ describe('casting without a slot', () => {
       'lamp:mastery/free-dig': 0, 'lamp:line/free-coin': 0,
     });
   });
+
+  it('comes back for spells he doesn’t have at the moment, but not on someone else’s sheet', () => {
+    const later: Effect = { kind: 'spells', spells: { 9: ['bolt'] }, free: { uses: 1, shortRest: 'all', longRest: 'all' } };
+    const long: Effect = { kind: 'spells', spells: { 9: ['ember'] }, free: { uses: 1, shortRest: 0, longRest: 'all' } };
+    const both = lib({ features: [
+      feature('gift', { effects: [later, long] }),
+      feature('sign', { choices: [spellChoice('sign', 1, { max: 1 }, { free: { uses: 1, shortRest: 'all', longRest: 'all' } })] }),
+    ] });
+    const who = hero({ 'lamp:sign': ['dig'] }, { trackersUsed: {
+      'lamp:gift/free-bolt': 1, 'lamp:gift/free-ember': 1, 'lamp:sign/free-ask': 1, 'monk:gift/free-bolt': 1, 'monk:casting/slots-1': 1,
+    } });
+    expect(rest(who, 'short', both).trackersUsed).toEqual({
+      'lamp:gift/free-bolt': 0, 'lamp:gift/free-ember': 1, 'lamp:sign/free-ask': 0, 'monk:gift/free-bolt': 1, 'monk:casting/slots-1': 1,
+    });
+    expect(rest(who, 'long', both).trackersUsed).toMatchObject({
+      'lamp:gift/free-ember': 0, 'monk:gift/free-bolt': 1, 'monk:casting/slots-1': 1,
+    });
+  });
+
+  it('isn’t written by a rest that restores none', () => {
+    const over = hero({}, { trackersUsed: { 'lamp:gift/free-ember': 9 } });
+    expect(rest(over, 'short', l).trackersUsed).toEqual({ 'lamp:gift/free-ember': 9 });
+  });
+});
+
+describe('picks that are always prepared', () => {
+  // Listed after the ordinary ones, which still give way.
+  const l = lib({ features: [
+    casting,
+    feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['ask'] } }] }),
+    feature('mastery', { level: 5, choices: [spellChoice('mastery', 2, {}, { always: true }), spellChoice('more', 1, {}, { always: true })] }),
+  ] });
+  const c = hero({ 'lamp:prepared': ['bolt', 'dig', 'ember'], 'lamp:mastery': ['bolt'], 'lamp:more': ['fog'] });
+
+  it('come before the others, whose pick opens up again', () => {
+    expect(found(c, l, 'bolt')).toMatchObject([{ key: 'lamp:mastery/bolt', always: true }]);
+    expect(found(c, l, 'dig')).toMatchObject([{ key: 'lamp:prepared/dig', always: false }]);
+    expect(active(c, l, 'lamp:prepared')).toMatchObject({ chosen: ['dig', 'ember'], unavailable: ['ask', 'bolt', 'fog'] });
+    expect(holes(c, l)['lamp:prepared']).toBe(1);
+    expect(active({ ...c, level: 4 }, l, 'lamp:prepared').chosen).toEqual(['bolt', 'dig', 'ember']);
+  });
+
+  it('can be made of a spell he has prepared, but not of one he always has', () => {
+    expect(active(c, l, 'lamp:mastery').unavailable).toEqual(['ask', 'fog']);
+  });
+});
+
+describe('an edit keeps the picks that don’t count for now', () => {
+  const KEY = 'lamp:prepared';
+
+  it('from a list he has lost', () => {
+    const l = lib({ features: [feature('casting', {
+      spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' },
+      choices: [spellChoice('prepared', 3, { lists: { 1: ['lamp'], 10: ['lamp', 'toll'] } })],
+    })] });
+    const c = visit(hero({ [KEY]: ['coin', 'bolt', 'dig'] }, { level: 9 }), l, KEY, untick('dig'), tick('fog'));
+    expect(c.choices[KEY]).toEqual(['bolt', 'fog', 'coin']);
+    expect(active({ ...c, level: 10 }, l, KEY).chosen).toEqual(['bolt', 'fog', 'coin']);
+  });
+
+  it('above his slots, those beyond the count included', () => {
+    const c = visit(hero({ [KEY]: ['ember', 'bolt', 'dig', 'ask'] }, { level: 1 }), lib(), KEY, untick('bolt'));
+    expect(c.choices[KEY]).toEqual(['dig', 'ask', 'ember']);
+  });
+
+  it('that he has from elsewhere, or that left his book', () => {
+    const gift = lib({ features: [casting, feature('gift', { level: 3, effects: [{ kind: 'spells', spells: { 1: ['bolt'] } }] })] });
+    const c = visit(hero({ [KEY]: ['bolt', 'dig', 'ask'] }), gift, KEY, untick('dig'));
+    expect(c.choices[KEY]).toEqual(['ask', 'bolt']);
+
+    const book = lib({ features: [{ ...casting, choices: [
+      spellChoice('book', 2, {}, { book: true }), spellChoice('prepared', 2, { among: 'book' }),
+    ] }] });
+    let w = hero({ 'lamp:book': ['bolt', 'dig'], [KEY]: ['bolt', 'dig'] });
+    w = visit(w, book, 'lamp:book', untick('bolt'), tick('fog'));
+    w = visit(w, book, KEY, untick('dig'));
+    expect(w.choices[KEY]).toEqual(['bolt']);
+  });
+
+  it('for want of the option they need, even in the same visit', () => {
+    const TRICKS = 'lamp:tricks';
+    const l = lib({ features: [feature('tricks', { choices: [choice('tricks', { count: { 1: 3 }, options: [
+      option('blade'), option('sharper', { needs: 'blade' }), option('late', { level: 7 }), option('mask'), option('sight'),
+    ] })] })] });
+    const start = hero({ [TRICKS]: ['blade', 'late', 'sharper', 'mask'] });
+    const off = visit(start, l, TRICKS, untick('blade'), tick('sight'));
+    expect(off.choices[TRICKS]).toEqual(['mask', 'sight', 'sharper', 'late']);
+    const on = visit(off, l, TRICKS, tick('blade'));
+    expect(active(on, l, TRICKS).chosen).toEqual(['mask', 'sight', 'blade']);
+    expect(active(visit(on, l, TRICKS, untick('sight')), l, TRICKS).chosen).toEqual(['mask', 'blade']);
+    expect(active(visit(off, l, TRICKS, untick('sight'), tick('blade')), l, TRICKS).chosen).toEqual(['mask', 'blade', 'sharper']);
+  });
+
+  it('in a choice of one, where the newer pick stays', () => {
+    const one = lib({ features: [{ ...casting, choices: [spellChoice('one', 1)] }] });
+    const c = visit(hero({ 'lamp:one': ['gale'] }, { level: 1 }), one, 'lamp:one', only('bolt'), only('dig'));
+    expect(c.choices['lamp:one']).toEqual(['dig', 'gale']);
+    expect(active({ ...c, level: 5 }, one, 'lamp:one').chosen).toEqual(['dig']);
+    expect(visit(c, one, 'lamp:one', () => []).choices['lamp:one']).toEqual(['gale']);
+  });
+
+  it('but not what merely exceeds the count of an unfinished list', () => {
+    const c = visit(hero({ [KEY]: ['bolt', 'dig', 'ask', 'ember'] }), lib(), KEY, untick('bolt'));
+    expect(c.choices[KEY]).toEqual(['dig', 'ask']);
+  });
+
+  it('whatever he does at whatever level', () => {
+    const l = lib({ features: [
+      feature('casting', {
+        spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' },
+        choices: [
+          { ...spellChoice('book', 1, { lists: { 1: ['lamp'], 4: ['lamp', 'toll'] } }, { book: true }), count: { 1: 2, 3: 4, 5: 6 } },
+          { ...spellChoice('prepared', 1, { among: 'book' }), count: { 1: 1, 3: 2, 5: 3 } },
+        ],
+      }),
+      feature('mastery', { level: 3, choices: [spellChoice('mastery', 1, { among: 'book' }, { always: true })] }),
+      feature('tricks', { choices: [choice('tricks', { count: { 1: 1, 2: 2, 5: 4 }, options: [
+        option('blade'), option('sharper', { needs: 'blade' }), option('sharpest', { needs: 'sharper', level: 3 }),
+        option('late', { level: 5 }), option('blast', { repeat: 2 }), option('mask'),
+      ] })] }),
+    ] });
+    // The same run each time.
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const copies = (ids: string[], id: string) => ids.filter((p) => p === id).length;
+    let c = hero({}, { level: 5 });
+    let kept = 0;
+    for (let i = 0; i < 3000; i++) {
+      c = { ...c, level: 1 + random(6) };
+      const keys = derive(c, l).choices.map((a) => a.key);
+      const key = keys[random(keys.length)]!;
+      const before = active(c, l, key);
+      const stored = c.choices[key] ?? [];
+      const excess = hiddenPicks(stored, before);
+      const gone = before.chosen.length > 0 && random(3) > 0 ? before.chosen[random(before.chosen.length)]! : undefined;
+      if (gone !== undefined) c = visit(c, l, key, untick(gone));
+      const now = active(c, l, key);
+      const free = now.choice.options.filter((o) => !now.unavailable.includes(o.id) && !now.chosen.includes(o.id));
+      const added = now.chosen.length < now.count && free.length > 0 && random(4) > 0 ? free[random(free.length)]!.id : undefined;
+      if (added !== undefined) c = visit(c, l, key, tick(added));
+
+      const after = c.choices[key] ?? [];
+      for (const id of new Set(stored)) {
+        if (id === gone) continue;
+        // Beyond the count, a pick is let go with an unfinished list.
+        const least = copies(stored, id) - (gone === undefined ? 0 : copies(excess, id));
+        expect(copies(after, id), `step ${i}: ${id} in ${key}, ${stored} to ${after}`).toBeGreaterThanOrEqual(least);
+        if (!before.chosen.includes(id) && !excess.includes(id)) kept++;
+      }
+      if (gone !== undefined && gone !== added && !excess.includes(gone)) expect(after).not.toContain(gone);
+      if (added !== undefined) expect(active(c, l, key).chosen).toContain(added);
+    }
+    expect(kept).toBeGreaterThan(500);
+  });
 });
 
 describe('options with conditions', () => {
@@ -435,6 +614,13 @@ describe('options with conditions', () => {
   it('leave their place to a pick that counts', () => {
     // At a lower level the option they need no longer fits.
     expect(active(hero({ [KEY]: ['sharper', 'blade'] }), l(1), KEY).chosen).toEqual(['blade']);
+  });
+
+  it('leave no gap that an earlier pick could fill', () => {
+    // Two don't fit at first, for want of the last.
+    expect(active(hero({ [KEY]: ['sharpest', 'sharper', 'blast', 'blade'] }), l(3), KEY).chosen).toEqual(['blast', 'blade', 'sharper']);
+    // One he can't have yet takes no place from the others.
+    expect(active(hero({ [KEY]: ['sharper', 'late', 'blade'] }), l(2), KEY).chosen).toEqual(['sharper', 'blade']);
   });
 
   it('can be picked more than once, with as many picks of their own', () => {

@@ -94,6 +94,8 @@ export interface SpellFilter {
   max: number | 'slots';
   schools?: School[];
   ritual?: true;
+  /** The casting time, as the spell has it: 'Action'. */
+  time?: string;
   /** Only from the spells in his book, or from those he knows already. Picking a known one only marks it. */
   among?: 'book' | 'known';
 }
@@ -150,6 +152,11 @@ export interface Choice {
   spells?: SpellFilter;
   /** Spell only: the picks go in his spellbook, and he doesn't have them prepared. */
   book?: true;
+  /**
+   * Spell only: the picks are always prepared. They come before ordinary picks, so one of the same spell
+   * opens up again.
+   */
+  always?: true;
   /** Spell only: he can cast the picks without a slot. */
   free?: FreeCasting;
   /** Never shown as still to choose. */

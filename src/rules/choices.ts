@@ -7,10 +7,11 @@ import {
   highestSlot,
   type AbilitySetting,
   type Caster,
+  type FreeSource,
   type KnownSpell,
   type Origin,
 } from './spells';
-import { valueAt, type Ability, type Choice, type ContentItem, type Effect, type Feature, type Library, type Option, type Spell } from './types';
+import { valueAt, type Ability, type Choice, type ContentItem, type Effect, type Feature, type FreeCasting, type Library, type Option, type Spell } from './types';
 
 /** An ability whose score is already at, or above, the highest that a boost can raise it to. */
 export interface Topped {
@@ -29,6 +30,8 @@ export interface ActiveChoice {
   chosen: string[];
   /** Options already granted or taken elsewhere, or whose own conditions aren't met. */
   unavailable: string[];
+  /** The stored picks that can't count for now, whatever the count: not offered, or unavailable. */
+  waiting?: string[];
   /** The key of the feature that offers it, unless it comes with the content item itself. */
   featureKey?: string;
   /** abilityBoost only, and set by `derive`: the scores it can't raise any further, if there are any. */
@@ -130,45 +133,191 @@ export const maxEach = ({ choice, count }: Pick<Slot, 'choice' | 'count'>, optio
 const allows = (o: Option, level: number, chosen: string[]): boolean =>
   (o.level ?? 0) <= level && (o.needs === undefined || chosen.includes(o.needs));
 
+const copiesIn = (ids: string[], id: string): number => ids.filter((p) => p === id).length;
+
+/** Those left once each of `gone` has been taken out, once for each time it is there. */
+function without(ids: string[], gone: string[]): string[] {
+  const left = [...gone];
+  return ids.filter((id) => {
+    const i = left.indexOf(id);
+    if (i >= 0) left.splice(i, 1);
+    return i < 0;
+  });
+}
+
 /** The first `count` usable picks. Storage is left as it is, so nothing is lost. */
 function countedPicks(c: Character, open: Slot, taken: string[] = []): string[] {
   const { key, choice, count } = open;
   const offered = new Map(choice.options.map((o) => [o.id, o]));
   const blocked = new Set(taken);
-  let usable = (c.choices[key] ?? []).filter((id) => offered.has(id) && !blocked.has(id));
+  const possible = (c.choices[key] ?? []).filter((id) => {
+    const o = offered.get(id);
+    return o !== undefined && !blocked.has(id) && (o.level ?? 0) <= c.level;
+  });
+  const fits = (chosen: string[], id: string) => chosen.length < count && copiesIn(chosen, id) < maxEach(open, id);
+  const needMet = (chosen: string[], id: string) => allows(offered.get(id)!, c.level, chosen);
+
+  let chosen: string[] = [];
+  const dropped = new Set<string>();
   for (;;) {
-    const chosen: string[] = [];
-    for (const id of usable) {
-      if (chosen.length === count) break;
-      const repeats = chosen.filter((p) => p === id).length;
-      if (repeats < maxEach(open, id)) chosen.push(id);
-    }
-    const failed = chosen.filter((id) => !allows(offered.get(id)!, c.level, chosen));
-    if (failed.length === 0) return chosen;
+    chosen = [];
+    for (const id of possible) if (!dropped.has(id) && fits(chosen, id)) chosen.push(id);
+    const failed = chosen.filter((id) => !needMet(chosen, id));
+    if (failed.length === 0) break;
     // Their places go to the next picks, one of which may be what another needs.
-    usable = usable.filter((id) => !failed.includes(id));
+    for (const id of failed) dropped.add(id);
   }
+  // That one may have come since, and left room.
+  for (let before = -1; before < chosen.length; ) {
+    before = chosen.length;
+    for (const id of possible) {
+      if (dropped.has(id) && needMet(chosen, id) && fits(chosen, id)) {
+        dropped.delete(id);
+        chosen.push(...possible.filter((p) => p === id).slice(0, Math.min(maxEach(open, id), count - chosen.length)));
+      }
+    }
+  }
+  return chosen;
 }
 
 /** The stored picks left out only because the level's count is already met. */
-export function hiddenPicks(stored: string[], { chosen, count }: ActiveChoice): string[] {
-  if (chosen.length < count) return [];
-  let counted = 0;
-  const end = stored.findIndex((id) => id === chosen[counted] && ++counted === count);
-  return stored.slice(end + 1);
+export function hiddenPicks(stored: string[], { chosen, count, waiting = [] }: ActiveChoice): string[] {
+  return chosen.length < count ? [] : without(without(stored, chosen), waiting);
 }
 
 /**
- * What to store for a changed choice. Hidden picks follow a full list, so a higher level brings them
- * back. After an unfinished one they would step into the gap, so they are left out.
+ * What to store for a changed choice, where `active` is as it was before the change. The picks that
+ * can't count for now are kept at the end, so that they come back when they can, but never before a newer
+ * one. Hidden picks follow a full list, so a higher level brings them back. After an unfinished one they
+ * would step into the gap, so they are left out.
  */
 export function withHidden(chosen: string[], hidden: string[], active: ActiveChoice): string[] {
   const result = [...chosen];
-  if (chosen.length < active.count) return result;
-  for (const id of hidden) {
-    if (result.filter((r) => r === id).length < maxEach(active, id)) result.push(id);
+  if (chosen.length >= active.count) {
+    for (const id of hidden) if (copiesIn(result, id) < maxEach(active, id)) result.push(id);
   }
-  return result;
+  // One may be among the hidden too, if it has stopped counting since those were noted.
+  return [...result, ...without(active.waiting ?? [], without(result, chosen))];
+}
+
+/** Everything that gives effects, with where it is. */
+interface Giver {
+  origin: Origin;
+  /** What the keys of its free castings start with. */
+  prefix: string;
+  effects: Effect[];
+}
+
+/** What `resolve` has worked out when only the spells are left. */
+interface Picking {
+  character: Character;
+  library: Library;
+  classId: string | undefined;
+  casters: Caster[];
+  givers: Giver[];
+  slots: Slot[];
+  /** What a group has taken so far, with these added. */
+  take(group: string, tags?: string[]): Set<string>;
+  /** Works out the picks of the open slots that this allows. */
+  pickFrom(which: (choice: Choice) => boolean): void;
+}
+
+/** The spellcasting abilities that are set, and those still to choose. */
+function abilitySettings({ givers, slots }: Picking): AbilitySetting[] {
+  const set = givers.flatMap(({ origin, effects }) =>
+    effects.flatMap((e) =>
+      e.kind === 'spellAbility' ? origin.places.map((place) => ({ ...place, ability: e.ability })) : [],
+    ),
+  );
+  const unset = slots
+    .filter(
+      ({ choice, chosen }) =>
+        !chosen?.length && choice.options.some((o) => o.effects?.some((e) => e.kind === 'spellAbility')),
+    )
+    .flatMap(({ origin }) => origin.places.map((place) => ({ ...place, ability: null })));
+  return [...set, ...unset];
+}
+
+/**
+ * Fills the spell choices from the library and works out their picks, once every other pick is made. A
+ * spell goes to the first that has it, so the order is:
+ * 1. The spellbook, as other choices may draw on it.
+ * 2. What effects give, as that is never his to change.
+ * 3. Picks that are always prepared, so that none of them wastes an ordinary pick.
+ * 4. Ordinary picks.
+ * 5. Marks on spells he knows, which need all of the above and take nothing.
+ */
+function pickSpells(p: Picking) {
+  const { character: { level }, library, slots, take, pickFrom } = p;
+  const byId = new Map(library.spells.map((s) => [s.id, s]));
+  const settings = abilitySettings(p);
+  const most = highestSlot(p.casters, level);
+  const known = new Map<string, KnownSpell>();
+  const freeSources: FreeSource[] = [];
+
+  const learn = (key: string, spell: Spell, origin: Origin, always: boolean, freeKey: string, casting?: FreeCasting) =>
+    known.set(key, {
+      key, spell, from: origin.from, ability: abilityFor(origin, settings, p.casters, p.classId), always,
+      ...(casting && { free: { key: freeKey, casting } }),
+    });
+
+  /** The slots that this allows, with their picks. */
+  const open = (which: (choice: Choice) => boolean): Slot[] => {
+    const reach = { level, highestSlot: most, book: take('book'), known: take('spell') };
+    const opened = slots.filter(({ choice, chosen }) => !chosen && choice.kind === 'spell' && which(choice));
+    for (const s of opened) {
+      const allowed = s.choice.spells ? allowedSpells(s.choice.spells, reach, library.spells) : [];
+      s.choice = { ...s.choice, options: allowed.map(({ id, name }) => ({ id, name })) };
+    }
+    pickFrom((choice) => choice.kind === 'spell' && which(choice));
+    return opened;
+  };
+  const learnFrom = (opened: Slot[]) => {
+    for (const { key, choice, chosen = [], origin } of opened) {
+      const { free } = choice;
+      if (free) freeSources.push({ casting: free, owns: (used) => used.startsWith(`${key}/free-`) });
+      for (const id of chosen) {
+        learn(`${key}/${id}`, byId.get(id)!, origin, choice.always === true, `${key}/free-${id}`, free);
+      }
+    }
+  };
+
+  open(({ book }) => book === true);
+
+  for (const { origin, prefix, effects } of p.givers) {
+    for (const e of effects) {
+      if (e.kind !== 'spells') continue;
+      for (const [from, ids] of Object.entries(e.spells)) {
+        for (const id of ids) {
+          const freeKey = `${prefix}/free-${id}`;
+          if (e.free) freeSources.push({ casting: e.free, owns: (used) => used === freeKey });
+          const spell = byId.get(id);
+          if (!spell || Number(from) > level) continue;
+          const key = `${origin.places[0]!.id}/${id}`;
+          // Given twice by the same thing, it is one spell, and the first free casting is kept.
+          const had = known.get(key);
+          if (had && (had.free || !e.free)) continue;
+          learn(key, spell, origin, true, freeKey, e.free);
+          take('spell', [id]);
+        }
+      }
+    }
+  }
+
+  learnFrom(open(({ always, spells }) => always === true && spells?.among !== 'known'));
+  const always: ReadonlySet<string> = new Set(take('spell'));
+  learnFrom(open(({ spells }) => spells?.among !== 'known'));
+  open(() => true);
+
+  const has = take('spell');
+  const inBook = take('book');
+  return {
+    known: [...known.values()],
+    /** Always his, so that no pick of them is needed. */
+    always,
+    book: library.spells.filter((s) => inBook.has(s.id) && !has.has(s.id)),
+    freeSources,
+  };
 }
 
 /** The character's content, in the order it grants things, and the choices that go with it. */
@@ -204,8 +353,7 @@ export function resolve(c: Character, lib: Library) {
   ];
 
   const sources = [species, cls, subclass, background].filter((item) => item !== undefined);
-  /** Everything that gives effects, with where it is. `prefix` starts the keys of its free castings. */
-  const givers = sources.flatMap((item) =>
+  const givers: Giver[] = sources.flatMap((item) =>
     activeFeatures(item, c.level).map((f) => ({ origin: featureOrigin(item, f), prefix: `${item.id}:${f.id}`, effects: f.effects ?? [] })),
   );
   const effects = givers.flatMap((g) => g.effects);
@@ -255,68 +403,6 @@ export function resolve(c: Character, lib: Library) {
     }
   };
 
-  /** Fills the spell choices from the library. Every other pick must have been made. */
-  function pickSpells(): { known: KnownSpell[]; book: Spell[] } {
-    const byId = new Map(lib.spells.map((s) => [s.id, s]));
-    const most = highestSlot(casters, c.level);
-    const open = (which: (choice: Choice) => boolean) => {
-      const reach = { level: c.level, highestSlot: most, book: take('book'), known: take('spell') };
-      const now = slots.filter(({ choice, chosen }) => !chosen && choice.kind === 'spell' && which(choice));
-      for (const s of now) {
-        const allowed = s.choice.spells ? allowedSpells(s.choice.spells, reach, lib.spells) : [];
-        s.choice = { ...s.choice, options: allowed.map(({ id, name }) => ({ id, name })) };
-      }
-      pickFrom((choice) => choice.kind === 'spell' && which(choice));
-    };
-
-    const settings: AbilitySetting[] = givers.flatMap(({ origin, effects }) =>
-      effects.flatMap((e) =>
-        e.kind === 'spellAbility' ? origin.places.map((place) => ({ ...place, ability: e.ability })) : [],
-      ),
-    );
-    for (const { choice, chosen, origin } of slots) {
-      const asks = choice.options.some((o) => o.effects?.some((e) => e.kind === 'spellAbility'));
-      if (asks && !chosen?.length) settings.push(...origin.places.map((place) => ({ ...place, ability: null })));
-    }
-    const ability = (origin: Origin) => abilityFor(origin, settings, casters, cls?.id);
-
-    open((choice) => choice.book === true);
-
-    const known = new Map<string, KnownSpell>();
-    for (const { origin, prefix, effects } of givers) {
-      for (const e of effects) {
-        if (e.kind !== 'spells') continue;
-        const ids = Object.entries(e.spells).flatMap(([level, given]) => (Number(level) <= c.level ? given : []));
-        for (const spell of ids.flatMap((id) => byId.get(id) ?? [])) {
-          const key = `${origin.places[0]!.id}/${spell.id}`;
-          // Given twice by the same thing, it is one spell, and the first free casting is kept.
-          const had = known.get(key);
-          if (had && (had.free || !e.free)) continue;
-          known.set(key, {
-            key, spell, from: origin.from, ability: ability(origin), always: true,
-            ...(e.free && { free: { key: `${prefix}/free-${spell.id}`, casting: e.free } }),
-          });
-          take('spell', [spell.id]);
-        }
-      }
-    }
-
-    open((choice) => !choice.book && choice.spells?.among !== 'known');
-    for (const { key, choice, chosen = [], origin } of slots) {
-      if (groupOf(choice) !== 'spell') continue;
-      for (const id of chosen) {
-        known.set(`${key}/${id}`, {
-          key: `${key}/${id}`, spell: byId.get(id)!, from: origin.from, ability: ability(origin), always: false,
-          ...(choice.free && { free: { key: `${key}/free-${id}`, casting: choice.free } }),
-        });
-      }
-    }
-    open((choice) => !choice.book);
-
-    const has = take('spell');
-    return { known: [...known.values()], book: lib.spells.filter((s) => take('book').has(s.id) && !has.has(s.id)) };
-  }
-
   // An option may grant a skill or a language, and expertise needs every skill.
   pickFrom(({ kind }) => kind !== 'skill' && kind !== 'language' && kind !== 'expertise' && kind !== 'spell');
   pickFrom(({ kind }) => kind !== 'expertise' && kind !== 'spell');
@@ -328,22 +414,30 @@ export function resolve(c: Character, lib: Library) {
   pickFrom(({ kind }) => kind !== 'spell');
 
   // Spells come last, as any option may give some, or a choice of them.
-  const { known, book } = pickSpells();
+  const { known, always, book, freeSources } = pickSpells({
+    character: c, library: lib, classId: cls?.id, casters, givers, slots, take, pickFrom,
+  });
 
   const choices: ActiveChoice[] = slots.map(({ key, choice, count, featureKey, chosen = [] }) => {
     const group = groupOf(choice);
-    const all = group === undefined ? undefined : take(group);
+    // One he only has prepared can still be made an always prepared one.
+    const all = group === undefined ? undefined : choice.always && group === 'spell' ? always : take(group);
     const barred = (o: Option) =>
       !chosen.includes(o.id) && (all?.has(tagOf(choice, o)) || !allows(o, c.level, chosen));
+    const unavailable = choice.options.filter(barred).map((o) => o.id);
+    const waiting = without(c.choices[key] ?? [], chosen).filter(
+      (id) => unavailable.includes(id) || !choice.options.some((o) => o.id === id),
+    );
     return {
       key,
       choice,
       count,
       chosen,
-      unavailable: choice.options.filter(barred).map((o) => o.id),
+      unavailable,
+      ...(waiting.length > 0 && { waiting }),
       ...(featureKey === undefined ? {} : { featureKey }),
     };
   });
 
-  return { species, cls, background, sources, choices, skills, effects, casters, known, book };
+  return { species, cls, background, sources, choices, skills, effects, casters, known, book, freeSources };
 }

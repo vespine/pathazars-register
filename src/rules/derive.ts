@@ -353,7 +353,7 @@ export function derive(c: Character, lib: Library): Sheet {
   };
 }
 
-/** The character after a rest. Only trackers, slots and castings on the current sheet are touched. */
+/** The character after a rest. Only what belongs to the current sheet is touched. */
 export function rest(c: Character, kind: 'short' | 'long', lib: Library): Character {
   // No prototype, as in the saved character model.
   const trackersUsed: Character['trackersUsed'] = Object.assign(Object.create(null), c.trackersUsed);
@@ -364,6 +364,9 @@ export function rest(c: Character, kind: 'short' | 'long', lib: Library): Charac
     if (restored === 0) continue;
     trackersUsed[tracker.key] = afterRest(tracker.used, restored);
   }
-  Object.assign(trackersUsed, restedSpells(sheet, kind));
+  const { sources, freeSources } = resolve(c, lib);
+  const itemIds = sources.map((s) => s.id);
+  const { castings, spells } = sheet;
+  Object.assign(trackersUsed, restedSpells(c.trackersUsed, kind, { castings, spells, freeSources, itemIds }));
   return { ...c, trackersUsed, currentHp: kind === 'long' ? null : c.currentHp };
 }

@@ -83,14 +83,29 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
 });
 
 /** The classes with a spell list in the SRD. Some are in the library later than their lists are used. */
-const SRD_CLASSES = [
-  'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard',
-];
+const SPELL_LISTS = ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
+
+/** Options that need one that isn't beside them, and so can never be picked. */
+const needsProblems = (choices: Choice[]): string[] =>
+  choices.flatMap((c) =>
+    c.options
+      .filter((o) => o.needs !== undefined && !c.options.some((other) => other !== o && other.id === o.needs))
+      .map((o) => `${c.id} option ${o.id} needs ${o.needs}`),
+  );
+
+test.each(items.map((item) => [item.id, item] as const))('%s has options that need only their neighbours', (_, item) => {
+  expect(needsProblems(allChoices(item))).toEqual([]);
+});
+
+test('the check on needs finds what is wrong', () => {
+  const o = (id: string, needs?: string) => ({ id, name: id, ...(needs && { needs }) });
+  const c: Choice = { id: 'tricks', label: '', kind: 'plain', count: { 1: 1 }, options: [o('a'), o('b', 'a'), o('c', 'c'), o('d', 'gone')] };
+  expect(needsProblems([c])).toEqual(['tricks option c needs c', 'tricks option d needs gone']);
+});
 
 /** Spells and lists that an item names but don't exist, and spell choices that offer too few to pick from. */
 function spellProblems(item: ContentItem): string[] {
   const spellIds = new Set(builtIn.spells.map((s) => s.id));
-  const listIds = new Set([...SRD_CLASSES, ...classes.map((c) => c.id)]);
   const effects = [
     ...item.features.flatMap((f) => f.effects ?? []),
     ...allChoices(item).flatMap((c) => c.options.flatMap((o) => o.effects ?? [])),
@@ -123,7 +138,7 @@ function spellProblems(item: ContentItem): string[] {
   );
   return [
     ...named.filter((id) => !spellIds.has(id)).map((id) => `no spell ${id}`),
-    ...lists.filter((id) => !listIds.has(id)).map((id) => `no list ${id}`),
+    ...lists.filter((id) => !SPELL_LISTS.includes(id)).map((id) => `no list ${id}`),
     ...tooFew,
   ];
 }
@@ -133,7 +148,7 @@ test.each(items.map((item) => [item.id, item] as const))('%s names spells that e
 });
 
 test('every spell is on a list that exists', () => {
-  expect(builtIn.spells.flatMap((s) => s.lists).filter((id) => !SRD_CLASSES.includes(id))).toEqual([]);
+  expect(builtIn.spells.flatMap((s) => s.lists).filter((id) => !SPELL_LISTS.includes(id))).toEqual([]);
 });
 
 test('the spell check finds what is wrong', () => {

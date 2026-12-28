@@ -3,12 +3,16 @@
 import type { Character } from '../character/model';
 import { isHomebrewId, type Homebrew } from './model';
 
-/** Its species, class and background, with everything picked in the class, where a subclass is. */
+/** What it has picked in each choice of its class, one of which is the subclass. */
+const classPicks = (c: Character): string[][] =>
+  Object.entries(c.choices).flatMap(([key, picks]) => (key.startsWith(`${c.classId}:`) ? [picks] : []));
+
+/** Its species, class and background, with everything picked in the class. */
 const usedBy = (c: Character): (string | null)[] => [
   c.speciesId,
   c.classId,
   c.backgroundId,
-  ...Object.entries(c.choices).flatMap(([key, picks]) => (key.startsWith(`${c.classId}:`) ? picks : [])),
+  ...classPicks(c).flat(),
 ];
 
 export const usersOf = (id: string, cs: Character[]): Character[] => cs.filter((c) => usedBy(c).includes(id));
@@ -35,9 +39,12 @@ export function neededBy(cs: Character[], all: Homebrew[]): Homebrew[] {
 export const lacksClass = (homebrew: Homebrew[], h: Homebrew): boolean =>
   h.kind === 'subclass' && isHomebrewId(h.item.classId) && !homebrew.some(({ id }) => id === h.item.classId);
 
-/** Whether the character uses homebrew that is not among these, or a subclass whose class is not. */
+/**
+ * Whether the character uses homebrew that is not among these, or a subclass whose class is not. Behind a
+ * newer subclass, an old one is kept only in case it comes back.
+ */
 export const missingFrom = (homebrew: Homebrew[], c: Character): boolean =>
-  usedBy(c).some((id) => {
+  [c.speciesId, c.classId, c.backgroundId, ...classPicks(c).map(([first]) => first ?? null)].some((id) => {
     if (id === null || !isHomebrewId(id)) return false;
     const item = homebrew.find((h) => h.id === id);
     return !item || lacksClass(homebrew, item);
