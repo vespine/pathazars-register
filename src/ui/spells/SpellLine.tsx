@@ -4,11 +4,13 @@ import type { Spell } from '../../rules/types';
 /** A spell in a list: its name, and what he needs to know to pick or cast it. */
 export function SpellLine(p: { spell: Spell; level?: boolean; always?: boolean; children?: ComponentChildren }) {
   const { spell } = p;
-  const facts = [...(p.level ? [spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`] : []), spell.time, spell.range];
+  // Some casting times go on to say when, after a comma. That is in the spell itself.
+  const time = spell.time.split(',')[0]!;
+  const facts = [...(p.level ? [spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`] : []), time, spell.range];
   const marks = [
     ...(spell.concentration ? ['Concentration'] : []),
     ...(spell.ritual ? ['Ritual'] : []),
-    ...(p.always ? ['Always'] : []),
+    ...(p.always ? [spell.level === 0 ? 'Always' : 'Always prepared'] : []),
   ];
   return (
     <span class="spell-line">

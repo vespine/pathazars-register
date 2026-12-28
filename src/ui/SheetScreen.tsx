@@ -14,7 +14,7 @@ import { useLibrary } from './LibraryContext';
 import { NumbersPanel } from './NumbersPanel';
 import { PrintSheet } from './PrintSheet';
 import { SkillsPanel } from './SkillsPanel';
-import { SpellsPanel } from './spells/SpellsPanel';
+import { goToSpells, hasSpells, SpellsPanel } from './spells/SpellsPanel';
 
 interface OpenedChoice {
   key: string;
@@ -39,6 +39,7 @@ export function SheetScreen(p: {
   const armor = library.armor.find((a) => a.id === character.armorId);
   const open = sheet.choices.find((a) => a.key === opened?.key);
   const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment' && a.choice.kind !== 'spell');
+  const spellsChosen = hasSpells(sheet) && sheet.choices.some((a) => a.choice.kind === 'spell' && a.chosen.length > 0);
 
   const change = (patch: Partial<Character>) =>
     p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
@@ -91,10 +92,15 @@ export function SheetScreen(p: {
           </div>
           <div class="column">
             <HolesPanel holes={sheet.holes} choices={sheet.choices} onOpen={openHole} />
-            {otherChoices.some((a) => a.chosen.length > 0) && (
+            {(otherChoices.some((a) => a.chosen.length > 0) || spellsChosen) && (
               <section class="panel" aria-labelledby="choices-title">
                 <h2 id="choices-title">Choices made</h2>
                 <ChoiceRows choices={otherChoices} onOpen={openChoice} />
+                {spellsChosen && (
+                  <button type="button" class="row to-spells" onClick={goToSpells}>
+                    Spells: change them under Spells.
+                  </button>
+                )}
               </section>
             )}
           </div>

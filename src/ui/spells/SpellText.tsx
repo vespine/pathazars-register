@@ -47,7 +47,7 @@ const Fact = (p: { label: string; text: string }) => (
 );
 
 type Block =
-  | { kind: 'paragraph' | 'heading' | 'bullet'; text: string }
+  | { kind: 'paragraph' | 'heading' | 'bullet' | 'stat'; text: string }
   | { kind: 'table'; caption?: string; rows: string[][] };
 
 /** A line of capitalised words with nothing after them, such as "Prismatic Rays". */
@@ -55,11 +55,16 @@ const HEADING = /^\p{Lu}[\p{L}’'-]*(?: \p{Lu}[\p{L}’'-]*)*$/u;
 /** The same at the start of a paragraph, such as "Using a Higher-Level Spell Slot." */
 const LEAD_IN = /^(\p{Lu}[\p{L}’'-]*(?: (?:\p{Lu}[\p{L}’'-]*|an?|and|in|into|of|or|the|to|with))*\.) (.+)$/u;
 
+/** Where the entries of a creature's stat block start, and what they are. They go on to its next heading. */
+const STATS_START = /^AC \d/;
+const STAT = /^(AC|HP|Speed|Immunities|Resistances|Vulnerabilities|Senses|Languages|CR|Skills|Gear) (.+)$/;
+
 const last = <T,>(items: T[]): T | undefined => items[items.length - 1];
 
 /** The text is one paragraph to a line, and one table row to a line. */
 function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];
+  let inStats = false;
   for (const line of text.split('\n')) {
     const cells = line.split(' | ');
     const before = last(blocks);
@@ -74,7 +79,9 @@ function blocksOf(text: string): Block[] {
     } else if (line.startsWith('•')) {
       blocks.push({ kind: 'bullet', text: line });
     } else {
-      blocks.push({ kind: HEADING.test(line) ? 'heading' : 'paragraph', text: line });
+      const heading = HEADING.test(line);
+      inStats = !heading && (inStats || STATS_START.test(line));
+      blocks.push({ kind: heading ? 'heading' : inStats && STAT.test(line) ? 'stat' : 'paragraph', text: line });
     }
   }
   return blocks;
@@ -83,7 +90,7 @@ function blocksOf(text: string): Block[] {
 function Line({ kind, text }: Extract<Block, { text: string }>) {
   if (kind === 'heading') return <p class="spell-heading">{text}</p>;
   if (kind === 'bullet') return <p class="spell-bullet">{text}</p>;
-  const [, lead, rest] = LEAD_IN.exec(text) ?? [];
+  const [, lead, rest] = (kind === 'stat' ? STAT : LEAD_IN).exec(text) ?? [];
   return <p>{lead ? <><strong>{lead}</strong> {rest}</> : text}</p>;
 }
 

@@ -26,6 +26,13 @@ export function howMany({ choice, chosen, count }: ActiveChoice): string {
   return chosen.length === 0 ? 'None yet' : `${chosen.length} chosen`;
 }
 
-/** As typed in a search: case, accents, apostrophes and extra spaces make no difference. */
-export const plain = (text: string): string =>
-  text.normalize('NFD').replace(/[\p{M}'’‘]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Only the letters and digits of a name, without case or accents, and with "colour" as "color". */
+const plain = (text: string): string =>
+  text.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase().replace(/our/g, 'or');
+
+/** Whether what he has typed so far is in the name, however either is spaced or spelt. */
+export function nameHas(name: string, typed: string): boolean {
+  const wanted = plain(typed);
+  // "armou" is on its way to "armour".
+  return plain(name).includes(wanted) || (wanted.endsWith('ou') && plain(name).includes(`${wanted.slice(0, -1)}r`));
+}

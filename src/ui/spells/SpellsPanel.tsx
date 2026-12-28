@@ -1,13 +1,25 @@
 import { useState } from 'preact/hooks';
 import type { Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
 import type { Restored, Spell } from '../../rules/types';
-import { backAfter, shown, signed } from '../format';
+import { backAfter, pickedText, shown, signed } from '../format';
 import { Uses } from '../Uses';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
 import { abilityName, howMany, levelName, originText } from './words';
 
 type Numbers = Pick<SheetSpell, 'key' | 'ability' | 'dc' | 'attack'>;
+
+const TITLE_ID = 'spells-title';
+
+/** Whether there is a panel for his spells. */
+export const hasSpells = ({ castings, spells }: Sheet): boolean => castings.length > 0 || spells.length > 0;
+
+/** Takes him to the panel. */
+export function goToSpells(): void {
+  const title = document.getElementById(TITLE_ID);
+  title?.focus({ preventScroll: true });
+  title?.scrollIntoView?.({ block: 'start' });
+}
 
 /** Everything about spells that he needs in play. Shown only to those who have any. */
 export function SpellsPanel(p: {
@@ -19,7 +31,7 @@ export function SpellsPanel(p: {
 }) {
   const { castings, spells, book, choices } = p.sheet;
   const [reading, setReading] = useState<{ spell: Spell; from?: SheetSpell } | null>(null);
-  if (castings.length === 0 && spells.length === 0) return null;
+  if (!hasSpells(p.sheet)) return null;
 
   const numbers = numbersFor(castings, spells);
   /** Whether a spell needs its own numbers beside it, or a word on which of two it is. */
@@ -27,13 +39,21 @@ export function SpellsPanel(p: {
     numbers.length !== 1 ||
     s.ability !== numbers[0]!.ability ||
     spells.some((other) => other !== s && other.spell.id === s.spell.id);
-  const levels = [...new Set([...castings.flatMap((c) => c.slots.map((s) => s.level)), ...spells.map((s) => s.spell.level)])]
-    .sort((a, b) => a - b);
+  const slotLevels = castings.flatMap((c) => c.slots.map((s) => s.level));
+  const levels = [...new Set([...slotLevels, ...spells.map((s) => s.spell.level)])].sort((a, b) => a - b);
+  /** The lowest slot that casts spells of this level, when it has none of its own. */
+  const slotFor = (level: number): number | undefined => {
+    if (level === 0 || slotLevels.includes(level)) return undefined;
+    const higher = slotLevels.filter((l) => l > level);
+    return higher.length > 0 ? Math.min(...higher) : undefined;
+  };
   const picks = choices.filter((a) => a.choice.kind === 'spell');
 
   return (
-    <section class="panel spells" aria-labelledby="spells-title">
-      <h2 id="spells-title">Spells</h2>
+    <section class="panel spells" aria-labelledby={TITLE_ID}>
+      <h2 id={TITLE_ID} tabIndex={-1}>
+        Spells
+      </h2>
       {p.untrainedArmor && <p class="notice">You can't cast spells in armour you aren't trained in.</p>}
       {numbers.map((n) => (
         <div class="casting" key={n.key}>
@@ -47,10 +67,25 @@ export function SpellsPanel(p: {
           <p class="note">{n.ability ? abilityName(n.ability) : 'The ability for these spells is still to choose.'}</p>
         </div>
       ))}
+      {picks.length > 0 && (
+        <ul class="spell-choices">
+          {picks.map((a) => (
+            <li key={a.key}>
+              <button type="button" onClick={() => p.onOpenChoice(a.key)}>
+                {/* Marks on spells he has show nowhere else. */}
+                <span>{a.choice.spells?.among === 'known' && a.chosen.length > 0 ? `${a.choice.label}: ${pickedText(a)}` : a.choice.label}</span>{' '}
+                <small>{howMany(a)}</small>{' '}
+                <span class="row-action">{a.chosen.length > 0 ? 'Change' : 'Choose'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {levels.map((level) => (
         <div class="spell-level" role="group" aria-label={levelName(level)} key={level}>
           <div class="spell-level-head">
             <h3>{levelName(level)}</h3>
+            {slotFor(level) !== undefined && <p class="note">Use a level {slotFor(level)} slot.</p>}
             {castings.flatMap(({ sourceName, restore, slots }) =>
               slots
                 .filter((s) => s.level === level)
@@ -98,21 +133,6 @@ export function SpellsPanel(p: {
             ))}
           </ul>
         </details>
-      )}
-      {picks.length > 0 && (
-        <ul class="rows spell-choices">
-          {picks.map((a) => (
-            <li key={a.key}>
-              <button type="button" class="row" onClick={() => p.onOpenChoice(a.key)}>
-                <span>
-                  {a.choice.label}{' '}
-                  <small>{howMany(a)}</small>
-                </span>{' '}
-                <span class="row-action">{a.chosen.length > 0 ? 'Change' : 'Choose'}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
       {reading && (
         <SpellDialog spell={reading.spell} onClose={() => setReading(null)}>

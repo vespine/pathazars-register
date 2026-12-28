@@ -113,7 +113,8 @@ describe('the panel', () => {
       ],
     });
     const saved = open(lib([casting()], [gift]));
-    expect(level('Level 1').getByRole('button', { name: /^Bless/ }).textContent).toMatch(/Always/);
+    expect(level('Level 1').getByRole('button', { name: /^Bless/ }).textContent).toMatch(/Always prepared$/);
+    expect(level('Cantrips').getByRole('button', { name: /^Light/ }).textContent).toMatch(/Always$/);
     // Its own ability differs from the class's.
     expect(level('Level 1').getByText('From Turnip Magic. Charisma: save DC 14, attack +6.')).toBeDefined();
     expect(level('Level 1').getByText('Without a slot. 1 back after a Short Rest, all after a Long Rest')).toBeDefined();
@@ -166,6 +167,46 @@ describe('the panel', () => {
     await click(dialog().getByRole('button', { name: 'Done' }));
     expect(panel().getByRole('button', { name: /^Lamplighter prepared 1 chosen/ })).toBeDefined();
   });
+
+  it('has the choices at its top, which the choices made lead to', async () => {
+    open(caster(2), { choices: { [PREPARED]: ['sleep'] } });
+    const region = screen.getByRole('region', { name: 'Spells' });
+    const change = panel().getByRole('button', { name: /Lamplighter prepared/ });
+    expect(change.compareDocumentPosition(panel().getByRole('group', { name: 'Level 1' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const made = within(screen.getByRole('region', { name: 'Choices made' }));
+    expect(made.queryByText(/Lamplighter prepared/)).toBeNull();
+    await click(made.getByRole('button', { name: 'Spells: change them under Spells.' }));
+    expect(document.activeElement).toBe(within(region).getByRole('heading', { name: 'Spells' }));
+  });
+
+  it('has nothing under the choices made before a spell is picked', () => {
+    open(caster(2));
+    expect(screen.queryByRole('region', { name: 'Choices made' })).toBeNull();
+  });
+
+  it('names what is marked among his spells', () => {
+    const mark = spellChoice('blast', 2, { label: 'Agonizing Blast cantrip', spells: { lists: { 1: ['wizard'] }, min: 0, max: 9, among: 'known' } });
+    open(lib([{ ...casting(), choices: [spellChoice('prepared', 2), mark] }]), {
+      choices: { [PREPARED]: ['fireball', 'sleep'], 'lamp:blast': ['sleep', 'fireball'] },
+    });
+    expect(panel().getByText('Agonizing Blast cantrip: Fireball, Sleep')).toBeDefined();
+    expect(panel().getByText('Lamplighter prepared')).toBeDefined();
+  });
+
+  it('says which slot to use for a level that has none', () => {
+    const gift = feature('Gift', { effects: [{ kind: 'spells', spells: { 1: ['light', 'bless', 'fireball', 'wish'] } }] });
+    open(lib([casting({ slots: { 1: { 3: 2, 4: 1 } } })], [gift]));
+    expect(level('Level 1').getByText('Use a level 3 slot.')).toBeDefined();
+    for (const name of ['Cantrips', 'Level 3', 'Level 9']) expect(level(name).queryByText(/^Use a/)).toBeNull();
+  });
+
+  it('cuts a long casting time short, and the spell in full has it all', async () => {
+    open(caster(), { choices: { [PREPARED]: ['counterspell'] } });
+    const row = level('Level 3').getByRole('button', { name: /^Counterspell/ });
+    expect(row.textContent).toBe('Counterspell Reaction · 60 feet');
+    await click(row);
+    expect(dialog().getByText(/^Reaction, which you take when you see/)).toBeDefined();
+  });
 });
 
 describe('a spell in full', () => {
@@ -193,6 +234,23 @@ describe('a spell in full', () => {
       'Familiarity', 'Mishap', 'Similar Area', 'Off Target', 'On Target',
     ]);
     expect(within(table).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('picks out the entries of a stat block, and nothing else', async () => {
+    const shown = await read('summon-dragon', 'Summon Dragon');
+    const bold = [...shown.querySelectorAll('strong')].map((e) => e.textContent);
+    expect(bold).toEqual([
+      'Using a Higher-Level Spell Slot.', 'AC', 'HP', 'Speed', 'Resistances', 'Immunities', 'Senses', 'Languages', 'CR',
+      'Shared Resistances.', 'Multiattack.', 'Rend.', 'Breath Weapon.',
+    ]);
+  });
+
+  it('leaves such words alone outside one', async () => {
+    const plainWords = { ...turnipStorm, id: 'plain-words', name: 'Plain Words', text: 'Speed is all.\nSenses fail.' };
+    const library = caster();
+    open({ ...library, spells: [...library.spells, plainWords] }, { choices: { [PREPARED]: ['plain-words'] } });
+    await click(panel().getByRole('button', { name: /^Plain Words/ }));
+    expect(screen.getByRole('dialog').querySelector('strong')).toBeNull();
   });
 
   it('starts a second table where the headings do', async () => {
@@ -226,6 +284,20 @@ describe('the picker', () => {
     for (const typed of ["elan's", 'elan’s', 'elans', 'Élan']) {
       await search(typed);
       expect(offered(), typed).toEqual(['Élan’s Lamp']);
+    }
+  });
+
+  it('finds a name however it is spaced or spelt', async () => {
+    const colour = { ...turnipStorm, id: 'colour', name: 'Turnip-Coloured Lamp' };
+    const library = caster();
+    open({ ...library, spells: [...library.spells, colour] });
+    await openPicker();
+    for (const [typed, name] of [
+      ['mage armour', 'Mage Armor'], ['mage armou', 'Mage Armor'], ['mage armor', 'Mage Armor'], ['colour spr', 'Color Spray'],
+      ['fire ball', 'Fireball'], ['magicmissile', 'Magic Missile'], ['turnip colored', 'Turnip-Coloured Lamp'], ['turnip-coloured', 'Turnip-Coloured Lamp'],
+    ] as const) {
+      await search(typed);
+      expect(offered(), typed).toEqual([name]);
     }
   });
 
@@ -308,8 +380,12 @@ describe('the picker', () => {
     expect(boxes()).toHaveLength(60);
     await search('');
     for (const drawn of [120, 180, 240, 300, 339]) {
-      await click(dialog().getByRole('button', { name: 'Show more' }));
+      const more = dialog().getByRole('button', { name: 'Show more' });
+      more.focus();
+      await click(more);
       expect(boxes()).toHaveLength(drawn);
+      // The button is gone after the last time.
+      expect(document.activeElement).toBe(drawn === 339 ? boxes()[300] : more);
     }
     expect(dialog().queryByRole('button', { name: 'Show more' })).toBeNull();
   });

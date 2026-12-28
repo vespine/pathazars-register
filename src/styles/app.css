@@ -718,8 +718,11 @@ summary {
 }
 
 /* Level with the first row of boxes. */
-.spell-level h3 {
+.spell-level-head > :is(h3, .note) {
   line-height: var(--touch);
+}
+
+.spell-level h3 {
   font-size: 1.15rem;
 }
 
@@ -772,6 +775,7 @@ summary {
 }
 
 .mark {
+  display: inline-block;
   margin-right: 4px;
   padding: 0 6px;
   border-radius: 4px;
@@ -785,13 +789,44 @@ summary {
   border-top: 2px solid var(--line);
 }
 
-.spell-choices {
-  margin-top: var(--gap);
+.spells > h2 {
+  scroll-margin-top: 12px;
 }
 
-.spell-choices .row > span:first-child {
-  min-width: 0;
+.spell-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.spell-choices button {
+  width: 100%;
+  height: 100%;
+  padding: 4px 12px;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+
+.spell-choices span:first-child {
+  display: block;
+}
+
+.spell-choices li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* No room for the word, and it is plain enough that these are buttons. */
+@media (max-width: 399px) {
+  .spell-choices .row-action {
+    display: none;
+  }
+}
+
+.to-spells {
+  margin-top: 8px;
 }
 
 /* One spell in full */

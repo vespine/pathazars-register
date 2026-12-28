@@ -6,7 +6,7 @@ import { whyOff } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
-import { howMany, levelName, plain } from './words';
+import { howMany, levelName, nameHas } from './words';
 
 /** The rows drawn at first, and added each time. More would make it slow to open. */
 const ROWS = 60;
@@ -29,6 +29,7 @@ export function SpellPicker(p: {
   const [first] = useState(chosen);
   const searchId = useId();
   const listRef = useRef<HTMLDivElement>(null);
+  const firstNew = useRef<number | null>(null);
 
   const offered = useMemo(() => {
     const byId = new Map(library.spells.map((s) => [s.id, s]));
@@ -40,16 +41,27 @@ export function SpellPicker(p: {
   }, [library, choice.options, first]);
   const levels = [...new Set(offered.map((o) => o.spell.level))].sort((a, b) => a - b);
 
-  const wanted = plain(query);
   const found = offered.filter(
-    ({ spell }) => (spellLevel === null || spell.level === spellLevel) && plain(spell.name).includes(wanted),
+    ({ spell }) => (spellLevel === null || spell.level === spellLevel) && nameHas(spell.name, query),
   );
 
   // A new list starts from its top.
   useLayoutEffect(() => {
     setRows(ROWS);
     listRef.current!.parentElement!.scrollTop = 0;
-  }, [wanted, spellLevel]);
+  }, [query, spellLevel]);
+
+  const showMore = () => {
+    // With no more to show, the button goes, and the focus with it.
+    if (rows + ROWS >= found.length) firstNew.current = rows;
+    setRows(rows + ROWS);
+  };
+  useLayoutEffect(() => {
+    if (firstNew.current === null) return;
+    const row = listRef.current!.querySelectorAll('.spell-option')[firstNew.current];
+    row?.querySelector<HTMLElement>('input:enabled, button')?.focus();
+    firstNew.current = null;
+  }, [rows]);
 
   const full = chosen.length >= count;
   return (
@@ -130,7 +142,7 @@ export function SpellPicker(p: {
             );
           })}
           {found.length > rows && (
-            <button type="button" class="show-more" onClick={() => setRows(rows + ROWS)}>
+            <button type="button" class="show-more" onClick={showMore}>
               Show more
             </button>
           )}
