@@ -1,0 +1,187 @@
+import { useState } from 'preact/hooks';
+import type { Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
+import type { Restored, Spell } from '../../rules/types';
+import { backAfter, shown, signed } from '../format';
+import { Uses } from '../Uses';
+import { SpellLine } from './SpellLine';
+import { SpellDialog } from './SpellText';
+import { abilityName, levelName, originText } from './words';
+
+type Numbers = Pick<SheetSpell, 'key' | 'ability' | 'dc' | 'attack'>;
+
+/** Everything about spells that he needs in play. Shown only to those who have any. */
+export function SpellsPanel(p: {
+  sheet: Sheet;
+  /** The armour worn is of a kind he isn't trained in. */
+  untrainedArmor: boolean;
+  onUse(key: string, used: number): void;
+  onOpenChoice(key: string): void;
+}) {
+  const { castings, spells, book, choices } = p.sheet;
+  const [reading, setReading] = useState<{ spell: Spell; from?: SheetSpell } | null>(null);
+  if (castings.length === 0 && spells.length === 0) return null;
+
+  const numbers = numbersFor(castings, spells);
+  /** Whether a spell needs its own numbers beside it, or a word on which of two it is. */
+  const standsOut = (s: SheetSpell) =>
+    numbers.length !== 1 ||
+    s.ability !== numbers[0]!.ability ||
+    spells.some((other) => other !== s && other.spell.id === s.spell.id);
+  const levels = [...new Set([...castings.flatMap((c) => c.slots.map((s) => s.level)), ...spells.map((s) => s.spell.level)])]
+    .sort((a, b) => a - b);
+  const picks = choices.filter((a) => a.choice.kind === 'spell');
+
+  return (
+    <section class="panel spells" aria-labelledby="spells-title">
+      <h2 id="spells-title">Spells</h2>
+      {p.untrainedArmor && <p class="notice">You can't cast spells in armour you aren't trained in.</p>}
+      {numbers.map((n) => (
+        <div class="casting" key={n.key}>
+          {castings.length > 1 && <h3>{castings.find((c) => c.key === n.key)!.sourceName}</h3>}
+          <p>
+            Spell save DC <strong>{shown(n.dc)}</strong>
+          </p>
+          <p>
+            Spell attack <strong>{signed(n.attack)}</strong>
+          </p>
+          <p class="note">{n.ability ? abilityName(n.ability) : 'The ability for these spells is still to choose.'}</p>
+        </div>
+      ))}
+      {levels.map((level) => (
+        <div class="spell-level" role="group" aria-label={levelName(level)} key={level}>
+          <div class="spell-level-head">
+            <h3>{levelName(level)}</h3>
+            {castings.flatMap(({ sourceName, restore, slots }) =>
+              slots
+                .filter((s) => s.level === level)
+                .map(({ key: slotKey, max, used }) => {
+                  const name = castings.length > 1 ? `${sourceName} level ${level} slot` : `Level ${level} slot`;
+                  return (
+                    <Slots
+                      key={slotKey}
+                      name={`${name}s`}
+                      boxName={(n) => `${name} ${n} spent`}
+                      visibleName={castings.length > 1}
+                      max={max}
+                      used={used}
+                      shortRest={restore === 'short' ? 'all' : 0}
+                      longRest="all"
+                      onUse={(now) => p.onUse(slotKey, now)}
+                    />
+                  );
+                }),
+            )}
+          </div>
+          <ul class="spell-rows">
+            {spells
+              .filter((s) => s.spell.level === level)
+              .map((s) => (
+                <li key={s.key}>
+                  <SpellRow spell={s.spell} always={s.always} onRead={() => setReading({ spell: s.spell, from: s })} />
+                  {standsOut(s) && <p class="note">{originText(s)}</p>}
+                  <FreeCastings spell={s} onUse={p.onUse} />
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+      {book.length > 0 && (
+        <details>
+          <summary>
+            In the spellbook, not prepared <small>{book.length}</small>
+          </summary>
+          <ul class="spell-rows">
+            {book.map((spell) => (
+              <li key={spell.id}>
+                <SpellRow spell={spell} level onRead={() => setReading({ spell })} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {picks.length > 0 && (
+        <ul class="rows spell-choices">
+          {picks.map(({ key, choice, chosen, count }) => (
+            <li key={key}>
+              <button type="button" class="row" onClick={() => p.onOpenChoice(key)}>
+                <span>
+                  {choice.label}{' '}
+                  <small>
+                    {chosen.length} of {count} chosen
+                  </small>
+                </span>{' '}
+                <span class="row-action">{chosen.length > 0 ? 'Change' : 'Choose'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {reading && (
+        <SpellDialog spell={reading.spell} onClose={() => setReading(null)}>
+          {reading.from && <p class="note">{originText(reading.from)}</p>}
+        </SpellDialog>
+      )}
+    </section>
+  );
+}
+
+/** The numbers at the top. Without a class that casts, they are those of his spells if all have the same. */
+function numbersFor(castings: SheetCasting[], spells: SheetSpell[]): Numbers[] {
+  if (castings.length > 0) return castings;
+  const [first] = spells;
+  return first && spells.every((s) => s.ability === first.ability) ? [first] : [];
+}
+
+const SpellRow = (p: { spell: Spell; level?: boolean; always?: boolean; onRead(): void }) => (
+  <button type="button" class="row spell-row" onClick={p.onRead}>
+    <SpellLine spell={p.spell} level={p.level} always={p.always} />
+  </button>
+);
+
+interface SlotsProps {
+  name: string;
+  boxName(n: number): string;
+  visibleName: boolean;
+  max: number;
+  used: number;
+  shortRest: Restored;
+  longRest: Restored;
+  /** Goes before what gives them back. */
+  note?: string;
+  onUse(used: number): void;
+}
+
+function Slots(p: SlotsProps) {
+  const { name, max, used, shortRest, longRest } = p;
+  return (
+    <div class={p.visibleName ? 'slots named' : 'slots'}>
+      <Uses
+        tracker={{ id: name, name, max, shortRest, longRest }}
+        max={max}
+        used={used}
+        boxName={p.boxName}
+        note={[p.note, backAfter(shortRest, longRest)].filter(Boolean).join(' ')}
+        onUse={p.onUse}
+      />
+    </div>
+  );
+}
+
+function FreeCastings({ spell: { spell, free }, onUse }: { spell: SheetSpell; onUse(key: string, used: number): void }) {
+  if (!free) return null;
+  if (free === 'atWill') return <p class="note">Cast it without a slot, as often as you like.</p>;
+  if (free.max === null) return <p class="note">Casting it without a slot needs an ability score first.</p>;
+  return (
+    <Slots
+      name={`${spell.name} without a slot`}
+      boxName={(n) => `${spell.name} without a slot, ${n} spent`}
+      visibleName={false}
+      note="Without a slot."
+      max={free.max}
+      used={free.used}
+      shortRest={free.shortRest}
+      longRest={free.longRest}
+      onUse={(used) => onUse(free.key, used)}
+    />
+  );
+}

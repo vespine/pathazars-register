@@ -1,0 +1,25 @@
+// How spells are put into words.
+
+import type { SheetSpell } from '../../rules/derive';
+import type { Ability, Spell } from '../../rules/types';
+import { ABILITY_NAMES, shown, signed } from '../format';
+
+export const levelName = (level: number): string => (level === 0 ? 'Cantrips' : `Level ${level}`);
+
+export const abilityName = (ability: Ability): string => ABILITY_NAMES.find(([a]) => a === ability)![1];
+
+/** "Level 2 Evocation", or "Evocation cantrip". */
+export function kindOfSpell({ level, school }: Spell): string {
+  const name = school[0]!.toUpperCase() + school.slice(1);
+  return level === 0 ? `${name} cantrip` : `Level ${level} ${name}`;
+}
+
+/** Where a spell comes from, with its own numbers. */
+export function originText({ from, ability, dc, attack }: SheetSpell): string {
+  if (ability === null) return `From ${from}. Its ability is still to choose.`;
+  return `From ${from}. ${abilityName(ability)}: save DC ${shown(dc)}, attack ${signed(attack)}.`;
+}
+
+/** As typed in a search: case, accents, apostrophes and extra spaces make no difference. */
+export const plain = (text: string): string =>
+  text.normalize('NFD').replace(/[\p{M}'’‘]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();

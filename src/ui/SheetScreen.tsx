@@ -14,6 +14,7 @@ import { useLibrary } from './LibraryContext';
 import { NumbersPanel } from './NumbersPanel';
 import { PrintSheet } from './PrintSheet';
 import { SkillsPanel } from './SkillsPanel';
+import { SpellsPanel } from './spells/SpellsPanel';
 
 interface OpenedChoice {
   key: string;
@@ -32,11 +33,14 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
 
   const sheet = derive(character, library);
   const cls = library.classes.find((k) => k.id === character.classId);
+  const armor = library.armor.find((a) => a.id === character.armorId);
   const open = sheet.choices.find((a) => a.key === opened?.key);
-  const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment');
+  const otherChoices = sheet.choices.filter((a) => a.choice.kind !== 'equipment' && a.choice.kind !== 'spell');
 
   const change = (patch: Partial<Character>) =>
     p.onChange({ ...character, ...patch, updatedAt: new Date().toISOString() });
+
+  const use = (key: string, used: number) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } });
 
   const openChoice = (key: string) => {
     const active = sheet.choices.find((a) => a.key === key)!;
@@ -90,14 +94,18 @@ export function SheetScreen(p: { character: Character; onChange(c: Character): v
           </div>
         </div>
         <SkillsPanel skills={sheet.skills} />
-        <EquipmentPanel character={character} sheet={sheet} onChange={change} onOpenChoice={openChoice} />
-        <FeatureList
-          features={sheet.features}
-          onUse={(key, used) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } })}
+        <SpellsPanel
+          sheet={sheet}
+          untrainedArmor={armor !== undefined && !sheet.trained.armor.includes(armor.category)}
+          onUse={use}
+          onOpenChoice={openChoice}
         />
+        <EquipmentPanel character={character} sheet={sheet} onChange={change} onOpenChoice={openChoice} />
+        <FeatureList features={sheet.features} onUse={use} />
         {open && opened && (
           <ChoicePicker
             active={open}
+            level={character.level}
             onChange={(chosen) =>
               change({
                 choices: { ...character.choices, [open.key]: withHidden(chosen, opened.hidden, open) },

@@ -3,7 +3,7 @@ import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/mode
 import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
 import type { ActiveChoice, Sheet, SheetFeature, TrackerNow } from '../rules/derive';
-import type { Ability, Option, Tracker } from '../rules/types';
+import type { Ability, Option, Restored, Tracker } from '../rules/types';
 import { couldNotOpen } from './heldHomebrew';
 
 export const ABILITY_NAMES: [Ability, string][] = [
@@ -74,9 +74,11 @@ export const LONGEST_EQUIPMENT = 300;
 export function pickedText(active: ActiveChoice): string {
   const { choice, chosen } = active;
   const inWords = (o: Option) => {
-    if (choice.kind === 'abilityBoost') return `${o.name} +${copiesOf(o.id, chosen)}`;
+    const copies = copiesOf(o.id, chosen);
+    if (choice.kind === 'abilityBoost') return `${o.name} +${copies}`;
     // An equipment package is only called "A" or "B". One too long for a line is written out below.
     if (choice.kind === 'equipment') return o.text && o.text.length <= LONGEST_EQUIPMENT ? o.text : o.name;
+    if (copies > 1) return `${o.name} ×${copies}`;
     // Needed in play, such as a weapon's mastery.
     return choice.kind === 'plain' && o.text && o.text.length <= LONGEST_PICK_TEXT ? `${o.name} (${o.text})` : o.name;
   };
@@ -91,6 +93,22 @@ export function restNotes({ mode, shortRest, longRest }: TrackerNow): string {
     return [amount === 'all' ? `${rest} sets it to 0.` : `${rest} takes off ${amount}.`];
   };
   return [...note('Short rest', shortRest), ...note('Long rest', longRest)].join(' ');
+}
+
+/** What gives back a spell slot, or a casting without one. */
+export function backAfter(shortRest: Restored, longRest: Restored): string {
+  if (shortRest === 'all') return 'Back after a Short or Long Rest';
+  if (shortRest === 0) return longRest === 0 ? '' : `${longRest === 'all' ? 'Back' : `${longRest} back`} after a Long Rest`;
+  return `${shortRest} back after a Short Rest, ${longRest} after a Long Rest`;
+}
+
+/** Why an option that is unavailable at this character level can't be picked. */
+export function whyOff(o: Option, { choice, chosen }: ActiveChoice, level: number): string {
+  if (o.level !== undefined && o.level > level) return `From level ${o.level}`;
+  if (o.needs !== undefined && !chosen.includes(o.needs)) {
+    return `Needs ${choice.options.find((other) => other.id === o.needs)?.name ?? 'another option'}`;
+  }
+  return 'Already have this';
 }
 
 /** The most uses drawn as boxes to tick. */

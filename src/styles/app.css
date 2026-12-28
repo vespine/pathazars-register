@@ -682,6 +682,257 @@ summary {
   height: 30px;
 }
 
+/* Spells */
+
+.casting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 24px;
+  overflow-wrap: anywhere;
+}
+
+.casting h3 {
+  flex: 1 0 100%;
+}
+
+.casting strong {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.spells > .notice {
+  margin-bottom: 12px;
+}
+
+.spell-level {
+  margin-top: 12px;
+  border-top: 2px solid var(--line);
+}
+
+.spell-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-bottom: 4px;
+}
+
+/* Level with the first row of boxes. */
+.spell-level h3 {
+  line-height: var(--touch);
+  font-size: 1.15rem;
+}
+
+.slots .uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+}
+
+.spell-level-head .slots {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* What stands beside it says the same. */
+.slots:not(.named) legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.spell-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+}
+
+.spell-row {
+  padding: 8px 12px;
+  font-weight: normal;
+}
+
+.spell-rows > li > :not(.spell-row) {
+  padding-left: 12px;
+}
+
+.spell-line {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.spell-name {
+  font-weight: 600;
+}
+
+.spell-line small {
+  display: block;
+}
+
+.mark {
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-pale);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.spells > details {
+  margin-top: 12px;
+  border-top: 2px solid var(--line);
+}
+
+.spell-choices {
+  margin-top: var(--gap);
+}
+
+.spell-choices .row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* One spell in full */
+
+.spell-text {
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+}
+
+.spell-text > * + * {
+  margin-top: 10px;
+}
+
+.spell-text + .note {
+  margin-top: 16px;
+}
+
+.spell-kind {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.spell-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px var(--gap);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--accent-pale);
+}
+
+.spell-heading {
+  font-weight: 700;
+}
+
+.spell-bullet {
+  padding-left: 1em;
+  text-indent: -0.7em;
+}
+
+/* A table of many columns scrolls on its own, and never widens the page. */
+.spell-table {
+  overflow-x: auto;
+}
+
+.spell-table caption {
+  padding-bottom: 4px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.spell-table :is(th, td) {
+  padding: 6px 12px 6px 0;
+  overflow-wrap: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* A range of numbers stays in one piece. */
+.spell-table .short {
+  white-space: nowrap;
+}
+
+@media (max-width: 399px) {
+  .spell-table table {
+    font-size: 0.9rem;
+  }
+
+  .spell-table :is(th, td) {
+    padding-right: 7px;
+  }
+}
+
+/* The picker */
+
+.dialog-head {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog-body h2:focus {
+  outline: none;
+}
+
+.spell-finder {
+  display: grid;
+  gap: 8px;
+}
+
+.spell-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.spell-levels button {
+  flex: 1 1 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+.spell-levels button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.spell-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.spell-option + .spell-option {
+  border-top: 1px solid var(--line);
+}
+
+.spell-option .option {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.spell-option button {
+  flex: none;
+  color: var(--accent);
+}
+
+.show-more {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.spell-count {
+  flex: 1;
+  align-self: center;
+  font-size: 0.95rem;
+}
+
 /* Dialogs */
 
 dialog {
@@ -751,6 +1002,37 @@ dialog::backdrop {
 
 h2 + .dialog-buttons {
   border-top: 0;
+}
+
+/* The keyboard is open, so the list gets what room there is. */
+@media (max-height: 520px) {
+  .dialog-body > * {
+    padding-block: 8px;
+  }
+
+  .spell-levels {
+    flex-wrap: nowrap;
+    /* Keeps the outline of a button in focus from being cut off. */
+    margin: -5px;
+    padding: 5px;
+    overflow-x: auto;
+  }
+
+  .spell-levels button {
+    flex-shrink: 0;
+  }
+}
+
+/* Too short for anything to stay in place: all of it scrolls. */
+@media (max-height: 340px) {
+  .dialog-body {
+    overflow-y: auto;
+  }
+
+  .dialog-body > .dialog-content {
+    flex: none;
+    overflow: visible;
+  }
 }
 
 .options {
