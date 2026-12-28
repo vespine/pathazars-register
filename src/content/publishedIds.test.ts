@@ -53,6 +53,10 @@ describe('contentIds', () => {
     subclasses: [{ ...item('tunneller'), classId: 'digger' }],
     backgrounds: [{ ...item('miner', { choices: [pick('pick', [])] }), skills: [], tools: [] }],
     armor: [{ id: 'fur', name: 'Fur', category: 'light', base: 11, maxDex: null, stealthDisadvantage: false }],
+    spells: [{
+      id: 'dirt-spray', name: 'Dirt Spray', level: 0, school: 'evocation', lists: ['digger'], time: 'Action',
+      range: '10 feet', components: 'S', duration: 'Instantaneous', text: 'Sprays.', edition: '5.5e', source: 'srd',
+    }],
     skills: [{ id: 'burrowing', name: 'Burrowing', ability: 'str' }],
     common: [pick('tongues', [{ id: 'squeak', name: 'Squeak' }])],
     grantedLanguages: ['Common'],
@@ -82,6 +86,7 @@ describe('contentIds', () => {
         'mole tracker digs',
         'skill burrowing',
         'species mole',
+        'spell dirt-spray',
         'subclass tunneller of digger',
       ].sort(),
     );

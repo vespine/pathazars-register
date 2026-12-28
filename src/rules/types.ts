@@ -160,12 +160,39 @@ export interface Armor {
   strength?: number;
 }
 
+export type School = 'abjuration' | 'conjuration' | 'divination' | 'enchantment'
+  | 'evocation' | 'illusion' | 'necromancy' | 'transmutation';
+
+export interface Spell {
+  id: string;
+  name: string;
+  /** 0 is a cantrip. */
+  level: number;
+  school: School;
+  /** Ids of the classes whose list it is on. */
+  lists: string[];
+  /** As printed, without 'or Ritual'. */
+  time: string;
+  ritual?: true;
+  range: string;
+  /** With the materials, as printed: 'V, S, M (powdered rhubarb leaf)'. */
+  components: string;
+  /** As printed: 'Concentration, up to 1 minute'. */
+  duration: string;
+  concentration?: true;
+  /** Paragraphs split by '\n'. A table row is one line, its cells joined by ' | '. */
+  text: string;
+  edition: Edition;
+  source: 'srd' | 'homebrew';
+}
+
 export interface Library {
   species: Species[];
   classes: ClassDef[];
   subclasses: Subclass[];
   backgrounds: Background[];
   armor: Armor[];
+  spells: Spell[];
   skills: { id: string; name: string; ability: Ability }[];
   /** Choices every character has. */
   common: Choice[];

@@ -13,6 +13,7 @@ import { skills } from './srd52/shared/skills';
 import { dragonborn } from './srd52/species/dragonborn';
 import { dwarf } from './srd52/species/dwarf';
 import { elf } from './srd52/species/elf';
+import { spells } from './srd52/spells';
 
 export const MAX_LEVEL = 20;
 
@@ -23,6 +24,7 @@ export const builtIn: Library = {
   subclasses: [berserker, champion, openHand, thief],
   backgrounds: [criminal, soldier],
   armor,
+  spells,
   skills,
   common: [languageChoice],
   grantedLanguages,

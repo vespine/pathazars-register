@@ -38,6 +38,7 @@ export function contentIds(lib: Library): string[] {
     ...lib.subclasses.map((s) => `subclass ${s.id} of ${s.classId}`),
     ...lib.backgrounds.map((b) => `background ${b.id}`),
     ...lib.armor.map((a) => `armor ${a.id}`),
+    ...lib.spells.map((s) => `spell ${s.id}`),
     ...lib.skills.map((s) => `skill ${s.id}`),
     ...choiceIds('common', lib.common),
     ...items.flatMap(insideIds),
