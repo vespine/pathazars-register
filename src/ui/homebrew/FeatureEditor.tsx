@@ -3,6 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
 import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId } from '../../homebrew/model';
+import { canAddBack } from '../../homebrew/usualParts';
 import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
 import { ChoiceEditor, newOption } from './ChoiceEditor';
 import { ColumnEditor } from './ColumnEditor';
@@ -14,6 +15,9 @@ const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => [String(i + 1), S
 
 /** The field that takes the focus when the feature is new. */
 export const featureNameId = (f: Feature) => `feature-${f.id}-name`;
+
+/** The field that keeps the focus when the feature moves to another level. */
+export const featureLevelId = (f: Feature) => `feature-${f.id}-level`;
 
 /** The parts of a feature that are missing when there is nothing in them. */
 type Parts = Partial<Pick<Feature, 'tracker' | 'effects' | 'choices' | 'column'>>;
@@ -94,6 +98,7 @@ export function FeatureEditor(p: {
         <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange({ ...f, name })} />
         {p.withLevel && (
           <SelectField
+            id={featureLevelId(f)}
             label="Level"
             value={String(f.level)}
             options={LEVELS}
@@ -129,6 +134,7 @@ export function FeatureEditor(p: {
           id={`${prefix}-choice-${choice.id}`}
           choice={choice}
           placeholder={f.name}
+          forGood={!canAddBack(choice, p.withLevel)}
           onChange={(next) => setParts({ choices: choices.map((c) => (c === choice ? next : c)) })}
           onRemove={() => takeOut({ choices: choices.filter((c) => c !== choice) })}
         />
@@ -145,7 +151,12 @@ export function FeatureEditor(p: {
       <AddMenu id={addId} offers={offers.filter((o) => o !== false)} />
       <div class="toolbar feature-actions">
         {p.actions}
-        <RemoveButton what={f.name.trim() || 'Not named yet'} ask={hasContent(f)} onRemove={p.onRemove} />
+        <RemoveButton
+          what={f.name.trim() || 'Not named yet'}
+          ask={hasContent(f)}
+          forGood={choices.some((c) => !canAddBack(c, p.withLevel))}
+          onRemove={p.onRemove}
+        />
       </div>
     </div>
   );

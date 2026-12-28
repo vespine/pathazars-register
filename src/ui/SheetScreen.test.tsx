@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { builtIn } from '../content';
 import { byId } from '../content/testHelpers';
@@ -251,15 +251,16 @@ test('current hit points wait for a maximum', () => {
 });
 
 test('levels run to the highest supported, and a higher one is left alone', async () => {
-  const { saved } = open({ level: 7 });
+  const supported = Array.from({ length: 20 }, (_, i) => String(i + 1));
+  const { saved } = open({ level: 25 });
   const level = screen.getByLabelText<HTMLSelectElement>('Level');
-  expect(level.value).toBe('7');
-  expect([...level.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '7']);
+  expect(level.value).toBe('25');
+  expect([...level.options].map((o) => o.value)).toEqual([...supported, '25']);
   await choose('Class', 'barbarian');
-  expect(saved().level).toBe(7);
+  expect(saved().level).toBe(25);
   await choose('Level', '5');
   expect(saved().level).toBe(5);
-  expect([...level.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5']);
+  expect([...level.options].map((o) => o.value)).toEqual(supported);
 });
 
 test('tapping a field hole moves to that field', async () => {
@@ -331,8 +332,64 @@ test('size and a Stealth penalty from worn armour are shown', async () => {
   expect(screen.queryByText('Disadvantage on Stealth')).toBeNull();
 });
 
+test('armour too heavy for his Strength says what it needs and what it costs', async () => {
+  open({ speciesId: 'dwarf', classId: 'fighter', baseScores: { ...SCORES, str: 12 }, armorId: 'plate' });
+  const note = () => document.getElementById('armor-note')!.textContent;
+  expect(note()).toBe('Disadvantage on Stealth; needs Strength 15: speed −10 ft');
+  await choose('Armour worn', 'ring-mail');
+  expect(note()).toBe('Disadvantage on Stealth');
+});
+
+describe('the picker for raising scores', () => {
+  const ASI = 'barbarian:ability-score-improvement';
+  const WASTED = 'Strength is already 20, the highest this can raise it to.';
+  const openPicker = async (str: number, picks: string[] = [], more: Partial<Character> = {}) => {
+    const { saved } = open({ classId: 'barbarian', level: 4, baseScores: { ...SCORES, str }, choices: { [ASI]: picks }, ...more });
+    await fireEvent.click(screen.getAllByRole('button', { name: /^Ability Score Improvement/ })[0]!);
+    return { saved, dialog: within(screen.getByRole('dialog')) };
+  };
+
+  test('says when a raise would be wasted, and still allows it', async () => {
+    const { saved, dialog } = await openPicker(20);
+    const plus = dialog.getByRole<HTMLButtonElement>('button', { name: 'Add 1 to Strength' });
+    expect(dialog.getByText(WASTED).id).toBe(plus.getAttribute('aria-describedby'));
+    expect(plus.disabled).toBe(false);
+    expect(dialog.getByRole('button', { name: 'Add 1 to Dexterity' }).hasAttribute('aria-describedby')).toBe(false);
+    await fireEvent.click(plus);
+    await fireEvent.click(plus);
+    expect(saved().choices[ASI]).toEqual(['str', 'str']);
+    expect(dialog.getByText(WASTED)).toBeDefined();
+  });
+
+  test('says so once the points picked here reach the highest and another could be added', async () => {
+    const { dialog } = await openPicker(19);
+    expect(dialog.queryByText(WASTED)).toBeNull();
+    await fireEvent.click(dialog.getByRole('button', { name: 'Add 1 to Strength' }));
+    expect(dialog.getByText(WASTED)).toBeDefined();
+    await fireEvent.click(dialog.getByRole('button', { name: 'Add 1 to Dexterity' }));
+    expect(dialog.queryByText(WASTED)).toBeNull();
+  });
+
+  test('says the score on his sheet when something else takes it past what this can do', async () => {
+    const { dialog } = await openPicker(20, [], { level: 20 });
+    expect(dialog.getByText('Strength is already 24, and this can only raise it to 20.')).toBeDefined();
+  });
+
+  test('says nothing when no point is wasted', async () => {
+    const { dialog } = await openPicker(18, ['str', 'str']);
+    expect(dialog.queryByText(WASTED)).toBeNull();
+  });
+});
+
+test('one point to share out is not called points', async () => {
+  const boon = 'fighter:epic-boon/truesight/ability-score';
+  open({ classId: 'fighter', level: 19, baseScores: SCORES, choices: { 'fighter:epic-boon': ['truesight'], [boon]: ['str'] } });
+  await fireEvent.click(screen.getByRole('button', { name: /^Boon of Truesight ability score/ }));
+  expect(screen.getByRole('dialog').textContent).toContain('1 point to share out.');
+});
+
 test('content this version does not know stays selected', () => {
-  const { saved } = open({ speciesId: 'gnoll', armorId: 'plate' });
+  const { saved } = open({ speciesId: 'gnoll', armorId: 'mirror-mail' });
   expect(screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0].textContent).toBe('Not in this version');
   expect(screen.getByLabelText<HTMLSelectElement>('Armour worn').selectedOptions[0].textContent).toBe('Not in this version');
   expect(saved().speciesId).toBe('gnoll');

@@ -29,7 +29,7 @@ export type Amount =
   | { perLevel: number };
 
 /** What must be worn for a bonus to count. */
-export type When = 'always' | 'armored' | 'unarmored' | 'notHeavy';
+export type When = 'always' | 'armored' | 'unarmored' | 'unarmoredNoShield' | 'notHeavy';
 
 /** Skills are ids. Weapons, tools and languages are names, as the sheet shows them. */
 export interface Training {
@@ -50,7 +50,7 @@ export type Effect =
       /** 'always' when missing. */
       when?: When;
     }
-  /** `base` (10 when missing) + these modifiers. A shield adds to it unless `shield` is false. */
+  /** `base` (10 when missing) + these modifiers. A shield adds to it, but with `shield` false it doesn't count while one is held. */
   | { kind: 'unarmoredAc'; abilities: Ability[]; base?: number; shield?: boolean }
   | { kind: 'training'; training: Training }
   /** Raises a score, though never past `max`. */

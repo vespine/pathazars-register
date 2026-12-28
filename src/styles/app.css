@@ -90,6 +90,7 @@ small,
   color: var(--ink-soft);
   font-size: 0.875rem;
   font-weight: normal;
+  overflow-wrap: anywhere;
 }
 
 .visually-hidden {
@@ -635,6 +636,7 @@ summary {
   min-height: var(--touch);
   padding: 11px 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -794,6 +796,12 @@ h2 + .dialog-buttons {
   justify-self: stretch;
   gap: 12px;
   margin-top: 8px;
+}
+
+/* In a sentence. The padding is only to make it easy to touch. */
+.note a {
+  padding: 14px 0;
+  color: var(--accent);
 }
 
 .make-own {
@@ -968,6 +976,95 @@ fieldset.field {
   border-top: 1px solid var(--line);
 }
 
+/* The level table: every level takes as little room as it can, so that a whole class can be scanned. */
+.levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.level-features {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.level-features:empty {
+  display: none;
+}
+
+.level-features > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.level-features > button[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-pale);
+}
+
+/* On a line of their own, so that they are in the same place at every level. */
+.level-features > .note {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Where the value changes. */
+.level-value.changed {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.usual-parts {
+  display: grid;
+  gap: 8px;
+}
+
+.level-add {
+  padding-inline: 12px;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.level > .feature-editor {
+  scroll-margin: 8px;
+  grid-column: 1 / -1;
+  border: 2px solid var(--accent);
+}
+
+@media (min-width: 700px) {
+  .level {
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+  }
+
+  .level-features {
+    grid-row: auto;
+    grid-column: 2;
+  }
+
+  .level-features:empty {
+    display: flex;
+  }
+}
+
 @media (min-width: 700px) {
   .header-fields {
     grid-template-columns: 6rem repeat(3, minmax(0, 1fr));
@@ -980,5 +1077,32 @@ fieldset.field {
 
   .column {
     display: grid;
+  }
+}
+
+/* The widest numbers in the ability table fit a small phone. */
+@media (max-width: 399px) {
+  .abilities table {
+    font-size: 0.875rem;
+  }
+
+  .abilities thead th {
+    font-size: 0.8rem;
+  }
+
+  .abilities .big {
+    font-size: 1.15rem;
+  }
+
+  .abilities input.number {
+    width: 52px;
+  }
+
+  .abilities :is(th, td) {
+    padding-inline: 2px;
+  }
+
+  .abilities th:first-child {
+    padding-left: 0;
   }
 }

@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 5, with three species (Dragonborn, Dwarf and Elf), two backgrounds (Criminal and Soldier) and three classes (Barbarian, Monk and Rogue). You can also make your own species and backgrounds under **Homebrew**; your own classes come later. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with three species (Dragonborn, Dwarf and Elf), two backgrounds (Criminal and Soldier) and four classes (Barbarian, Fighter, Monk and Rogue). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. Spells, and the eight classes that need them, come next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -28,9 +28,12 @@ Files made from purchased books are for private use. Never put them in this repo
 - [ ] Turn on aeroplane mode, open the app from its icon and build a character.
 - [ ] Tap **Homebrew**, then **Make a new species**. Give it a name, a speed and a trait, using the on-screen keyboard. The keyboard shouldn't hide what you are typing.
 - [ ] Go back to the roll, open the character and pick the new species. Its speed and trait should be on the sheet.
-- [ ] Tap **Print or save as PDF** from the installed app and save a PDF. The new species should be in it. If the print screen doesn't open, report it.
+- [ ] In **Homebrew**, make a class: give it a name, tap **Subclass choice** and add a feature at level 1. Then make a subclass that belongs to it.
+- [ ] Copy the Rogue (under Classes, **Copy one to change**), rename it and change one feature.
+- [ ] Sign a new character, pick the copied class and set the level to 20. Fill in what is missing. Every feature should be there, with your change.
+- [ ] Tap **Print or save as PDF** from the installed app and save a PDF, once for each character. The new species should be in the first, and nothing should be cut off in the second. If the print screen doesn't open, report it.
 - [ ] On the roll, tap **Post a copy of everything (backup)** and check that the file is in Downloads.
-- [ ] Delete the character and the species, then tap **Load a copy (restore)** and pick that file. Both should be back.
+- [ ] Delete the characters and the homebrew, then tap **Load a copy (restore)** and pick that file. All of it should be back.
 - [ ] Try it in portrait and landscape.
 
 ## Run it locally
@@ -54,7 +57,7 @@ Each species, class and background has its own file in `src/content/srd52/`:
 - `species/`, such as `dwarf.ts`
 - `classes/`, such as `barbarian.ts`, which has its subclass too
 - `backgrounds/`, such as `soldier.ts`
-- `shared/`, for what several of them use: abilities, armour, feats, languages, skills, tools and weapons
+- `shared/`, for what several of them use: abilities, armour, Epic Boons, feats, Fighting Styles, languages, skills, tools and weapons
 
 **Safe to change:** wording and numbers. A change reaches every character that uses the item. The exceptions are below.
 

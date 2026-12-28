@@ -1,9 +1,10 @@
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
-import type { ActiveChoice } from '../rules/derive';
+import { MAX_SCORE, type ActiveChoice } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf } from './format';
+import { MakeYourOwn } from './MakeYourOwn';
 
 interface PickProps {
   active: ActiveChoice;
@@ -26,14 +27,16 @@ export function ChoicePicker(p: PickProps & { onClose(): void }) {
       )}
     >
       <p aria-live="polite">
-        {isBoost ? `${count} points to share out.` : `Choose ${count}.`}{' '}
+        {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
         {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
       </p>
       {/* Its options are the character's own skills, which may be too few as yet. */}
       {choice.kind === 'expertise' && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
+      {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
       <Options active={p.active} onChange={p.onChange} />
+      {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
 }
@@ -98,9 +101,16 @@ function SeveralOptions({ active, onChange }: PickProps) {
   );
 }
 
+/** Why raising a score would do nothing. It may be past what this choice can do, whose highest is then given too. */
+const toppedText = (name: string, score: number, max = MAX_SCORE): string =>
+  score > max
+    ? `${name} is already ${score}, and this can only raise it to ${max}.`
+    : `${name} is already ${score}, the highest this can raise it to.`;
+
 function BoostOptions({ active, onChange }: PickProps) {
   const { choice, chosen, count } = active;
   const limit = maxEach(active);
+  const noteId = useId();
   const takeOne = (id: string) => {
     const last = chosen.lastIndexOf(id);
     onChange(chosen.filter((_, i) => i !== last));
@@ -111,9 +121,17 @@ function BoostOptions({ active, onChange }: PickProps) {
       <div class="options">
         {choice.options.map((o) => {
           const boost = copiesOf(o.id, chosen);
+          const full = boost >= limit || chosen.length >= count;
+          const topped = active.topped?.find((t) => t.ability === o.id);
+          // Only a warning, and only while a point here is wasted or the next one would be.
+          const note = topped && (topped.wasted || !full) ? toppedText(o.name, topped.score, choice.max) : undefined;
+          const describedBy = note && `${noteId}-${o.id}`;
           return (
             <div class="option boost" key={o.id}>
-              <span class="option-text">{o.name}</span>
+              <span class="option-text">
+                {o.name}
+                {note && <small id={describedBy}>{note}</small>}
+              </span>
               <button
                 type="button"
                 class="step"
@@ -128,7 +146,8 @@ function BoostOptions({ active, onChange }: PickProps) {
                 type="button"
                 class="step"
                 aria-label={`Add 1 to ${o.name}`}
-                disabled={boost >= limit || chosen.length >= count}
+                aria-describedby={describedBy}
+                disabled={full}
                 onClick={() => onChange([...chosen, o.id])}
               >
                 +

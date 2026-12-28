@@ -490,3 +490,12 @@ describe('requestPersistence', () => {
     expect(await db.requestPersistence()).toBe(false);
   });
 });
+
+it('remembers what a deleted class was called', async () => {
+  expect(await db.deletedClassName('hb-toll')).toBeNull();
+  await db.noteDeletedClass('hb-toll', 'Toll Keeper');
+  expect(await db.deletedClassName('hb-toll')).toBe('Toll Keeper');
+  expect(await db.deletedClassName('hb-other')).toBeNull();
+  // The rest of what is kept beside the records is as it was.
+  expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
+});

@@ -1,5 +1,6 @@
 import type { Choice, ClassDef, Subclass } from '../../../rules/types';
-import { improvement } from '../shared/feats';
+import { epicBoon } from '../shared/epicBoons';
+import { improvement, laterImprovement } from '../shared/feats';
 import { skillOptions } from '../shared/skills';
 import { weaponOptions } from '../shared/weapons';
 
@@ -61,7 +62,7 @@ export const barbarian: ClassDef = {
         'Each time the Rage is extended, it lasts until the end of your next turn. You can maintain a Rage for up to 10 minutes.',
       ].join('\n'),
       column: { name: 'Rage Damage', values: { 1: '+2', 9: '+3', 16: '+4' } },
-      tracker: { id: 'rage', name: 'Rages', max: { 1: 2, 3: 3 }, shortRest: 1, longRest: 'all' },
+      tracker: { id: 'rage', name: 'Rages', max: { 1: 2, 3: 3, 6: 4, 12: 5, 17: 6 }, shortRest: 1, longRest: 'all' },
     },
     {
       id: 'unarmored-defense',
@@ -82,7 +83,7 @@ export const barbarian: ClassDef = {
         {
           id: 'weapon-mastery',
           label: 'Weapon Mastery',
-          count: { 1: 2, 4: 3 },
+          count: { 1: 2, 4: 3, 10: 4 },
           kind: 'plain',
           options: weaponOptions((w) => !w.ranged),
         },
@@ -141,6 +142,87 @@ export const barbarian: ClassDef = {
       text: 'Your speed increases by 10 feet while you aren’t wearing Heavy armor.',
       effects: [{ kind: 'bonus', target: 'speed', value: 10, when: 'notHeavy' }],
     },
+    {
+      id: 'feral-instinct',
+      name: 'Feral Instinct',
+      level: 7,
+      text: 'Your instincts are so honed that you have Advantage on Initiative rolls.',
+    },
+    {
+      id: 'instinctive-pounce',
+      name: 'Instinctive Pounce',
+      level: 7,
+      text: 'As part of the Bonus Action you take to enter your Rage, you can move up to half your Speed.',
+    },
+    laterImprovement(8),
+    {
+      id: 'brutal-strike',
+      name: 'Brutal Strike',
+      level: 9,
+      text: [
+        'If you use Reckless Attack, you can forgo any Advantage on one Strength-based attack roll of your choice on your turn. The chosen attack roll mustn’t have Disadvantage. If the chosen attack roll hits, the target takes an extra 1d10 damage of the same type dealt by the weapon or Unarmed Strike, and you can cause one Brutal Strike effect of your choice. You have the following effect options.',
+        'Forceful Blow. The target is pushed 15 feet straight away from you. You can then move up to half your Speed straight toward the target without provoking Opportunity Attacks.',
+        'Hamstring Blow. The target’s Speed is reduced by 15 feet until the start of your next turn. A target can be affected by only one Hamstring Blow at a time—the most recent one.',
+      ].join('\n'),
+    },
+    {
+      id: 'relentless-rage',
+      name: 'Relentless Rage',
+      level: 11,
+      text: [
+        'Your Rage can keep you fighting despite grievous wounds. If you drop to 0 Hit Points while your Rage is active and don’t die outright, you can make a DC 10 Constitution saving throw. If you succeed, your Hit Points instead change to a number equal to twice your Barbarian level.',
+        'Each time you use this feature after the first, the DC increases by 5. When you finish a Short or Long Rest, the DC resets to 10.',
+      ].join('\n'),
+      // How many times it has been used since a rest, which sets the DC.
+      tracker: {
+        id: 'relentless-rage', name: 'Relentless Rage uses', mode: 'counter', max: null, shortRest: 'all', longRest: 'all',
+      },
+    },
+    laterImprovement(12),
+    {
+      id: 'improved-brutal-strike',
+      name: 'Improved Brutal Strike',
+      level: 13,
+      text: [
+        'You have honed new ways to attack furiously. The following effects are now among your Brutal Strike options.',
+        'Staggering Blow. The target has Disadvantage on the next saving throw it makes, and it can’t make Opportunity Attacks until the start of your next turn.',
+        'Sundering Blow. Before the start of your next turn, the next attack roll made by another creature against the target gains a +5 bonus to the roll. An attack roll can gain only one Sundering Blow bonus.',
+      ].join('\n'),
+    },
+    {
+      id: 'persistent-rage',
+      name: 'Persistent Rage',
+      level: 15,
+      text: [
+        'When you roll Initiative, you can regain all expended uses of Rage. After you regain uses of Rage in this way, you can’t do so again until you finish a Long Rest.',
+        'In addition, your Rage is so fierce that it now lasts for 10 minutes without you needing to do anything to extend it from round to round. Your Rage ends early if you have the Unconscious condition (not just the Incapacitated condition) or don Heavy armor.',
+      ].join('\n'),
+      tracker: { id: 'persistent-rage', name: 'Persistent Rage', max: { 1: 1 }, shortRest: 0, longRest: 'all' },
+    },
+    laterImprovement(16),
+    {
+      id: 'improved-brutal-strike-17',
+      name: 'Improved Brutal Strike (level 17)',
+      level: 17,
+      text: 'The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.',
+    },
+    {
+      id: 'indomitable-might',
+      name: 'Indomitable Might',
+      level: 18,
+      text: 'If your total for a Strength check or Strength saving throw is less than your Strength score, you can use that score in place of the total.',
+    },
+    epicBoon('Barbarian', 'Boon of Irresistible Offense'),
+    {
+      id: 'primal-champion',
+      name: 'Primal Champion',
+      level: 20,
+      text: 'You embody primal power. Your Strength and Constitution scores increase by 4, to a maximum of 25.',
+      effects: [
+        { kind: 'ability', ability: 'str', value: 4, max: 25 },
+        { kind: 'ability', ability: 'con', value: 4, max: 25 },
+      ],
+    },
   ],
 };
 
@@ -157,6 +239,30 @@ export const berserker: Subclass = {
       name: 'Frenzy',
       level: 3,
       text: 'If you use Reckless Attack while your Rage is active, you deal extra damage to the first target you hit on your turn with a Strength-based attack. To determine the extra damage, roll a number of d6s equal to your Rage Damage bonus, and add them together. The damage has the same type as the weapon or Unarmed Strike used for the attack.',
+    },
+    {
+      id: 'mindless-rage',
+      name: 'Mindless Rage',
+      level: 6,
+      text: 'You have Immunity to the Charmed and Frightened conditions while your Rage is active. If you’re Charmed or Frightened when you enter your Rage, the condition ends on you.',
+    },
+    {
+      id: 'retaliation',
+      name: 'Retaliation',
+      level: 10,
+      text: 'When you take damage from a creature that is within 5 feet of you, you can take a Reaction to make one melee attack against that creature, using a weapon or an Unarmed Strike.',
+    },
+    {
+      id: 'intimidating-presence',
+      name: 'Intimidating Presence',
+      level: 14,
+      text: [
+        'As a Bonus Action, you can strike terror into others with your menacing presence and primal power. When you do so, each creature of your choice in a 30-foot Emanation originating from you must make a Wisdom saving throw (DC 8 plus your Strength modifier and Proficiency Bonus). On a failed save, a creature has the Frightened condition for 1 minute. At the end of each of the Frightened creature’s turns, the creature repeats the save, ending the effect on itself on a success.',
+        'Once you use this feature, you can’t use it again until you finish a Long Rest unless you expend a use of your Rage (no action required) to restore your use of it.',
+      ].join('\n'),
+      tracker: {
+        id: 'intimidating-presence', name: 'Intimidating Presence', max: { 1: 1 }, shortRest: 0, longRest: 'all',
+      },
     },
   ],
 };

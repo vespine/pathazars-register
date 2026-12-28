@@ -51,7 +51,7 @@ const ARMOR: Armor['category'][] = ['light', 'medium', 'heavy'];
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
 const EFFECT_KINDS: Effect['kind'][] = ['bonus', 'unarmoredAc', 'training', 'ability'];
 const TARGETS: Extract<Effect, { kind: 'bonus' }>['target'][] = ['ac', 'speed', 'initiative', 'hpMax', 'hpPerLevel'];
-const WHENS: When[] = ['always', 'armored', 'unarmored', 'notHeavy'];
+const WHENS: When[] = ['always', 'armored', 'unarmored', 'unarmoredNoShield', 'notHeavy'];
 const CHOICE_KINDS: Choice['kind'][] = [
   'skill', 'expertise', 'abilityBoost', 'subclass', 'equipment', 'language', 'tool', 'plain',
 ];

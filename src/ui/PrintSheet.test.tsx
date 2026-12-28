@@ -5,7 +5,7 @@ import { builtIn as library } from '../content';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import { byId } from '../content/testHelpers';
 import { derive } from '../rules/derive';
-import type { Library, Tracker } from '../rules/types';
+import type { Choice, Library, Tracker } from '../rules/types';
 import { EquipmentPanel } from './EquipmentPanel';
 import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
@@ -182,6 +182,17 @@ test('counters and long trackers print a line to write on, with the maximum', ()
   expect(row({ max: { ability: 'cha', min: 1 } })).toEqual([2, ' of ']);
 });
 
+test('the class’s and subclass’s trackers get page 1 before the species’ and background’s', () => {
+  const { part } = print({
+    level: 20, speciesId: 'dwarf', classId: 'monk', backgroundId: 'soldier',
+    baseScores: { str: 12, dex: 16, con: 13, int: 10, wis: 14, cha: 8 },
+    choices: { 'monk:subclass': ['open-hand'] },
+  });
+  expect(part('Keep count').textContent).toContain('Focus Points');
+  const names = [...part('Tick when used').querySelectorAll('.print-uses strong')].map((n) => n.textContent);
+  expect(names.slice(0, 2)).toEqual(['Uncanny Metabolism', 'Wholeness of Body']);
+});
+
 test('a half-made choice prints what is chosen and a blank for the rest', () => {
   const { unmade, blanks } = print({
     classId: 'barbarian',
@@ -190,6 +201,20 @@ test('a half-made choice prints what is chosen and a blank for the rest', () => 
   expect(unmade('Barbarian skills').textContent).toBe('Barbarian skills: Nature');
   expect(screen.queryByText('Choices')).toBeNull();
   expect(blanks(unmade('Barbarian skills'))).toBe(1);
+});
+
+test('a choice with more left than it has lines to write on says how many', () => {
+  const mastery = (level: number) => {
+    const { container, blanks } = print({ classId: 'fighter', level, choices: { 'fighter:weapon-mastery': ['maul'] } });
+    // On whichever page has room for it.
+    const row = [...container.querySelectorAll<HTMLElement>('.print-unmade')].find((r) => r.textContent!.startsWith('Weapon'))!;
+    const result = [row.textContent, blanks(row)];
+    cleanup();
+    return result;
+  };
+  expect(mastery(20)).toEqual(['Weapon Mastery (5 more): Maul (Mastery: Topple)', 4]);
+  // With a line for each, they speak for themselves.
+  expect(mastery(10)).toEqual(['Weapon Mastery: Maul (Mastery: Topple)', 4]);
 });
 
 test('proficient skills are marked without colour', () => {
@@ -220,8 +245,15 @@ test('worn armour and a shield are listed', () => {
   );
 });
 
+test('armour too heavy for his Strength says so on paper', () => {
+  const weak = { ...THORA, classId: 'fighter', baseScores: { ...THORA.baseScores!, str: 8 }, armorId: 'plate' };
+  expect(print(weak).part('Armour worn').textContent).toBe(
+    'Armour worn Plate Armor (Disadvantage on Stealth) (needs Strength 15: speed −10 ft)',
+  );
+});
+
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'plate' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }
@@ -289,7 +321,7 @@ test.each([
   expect(document.title).toBe('The app');
 });
 
-const MONK: Partial<Character> = { ...THORA, classId: 'monk', choices: { ...THORA.choices, 'monk:tool': ['lute'] } };
+const MONK: Partial<Character> = { ...THORA, classId: 'monk', choices: { ...THORA.choices, 'monk:tool': ['lute'], 'monk:subclass': ['open-hand'] } };
 
 /** What the screen says in one training list. */
 function onScreen(label: string, start: Partial<Character>, lib: Library = library) {
@@ -332,6 +364,31 @@ test('Tools say None only with a class and a background that give none', () => {
   cleanup();
   expect(onScreen('Tools', { ...THORA, backgroundId: 'idle' }, lib)).toBe('None');
   expect(onScreen('Tools', { ...THORA, backgroundId: null }, lib)).toBe('—');
+});
+
+test('no training list says None while a species, background or subclass is still to choose', () => {
+  for (const change of [{ speciesId: null }, { backgroundId: null }, { choices: { ...MONK.choices, 'monk:subclass': [] } }]) {
+    const { part, blanks } = print({ ...MONK, ...change });
+    expect(blanks(part('Armour')), JSON.stringify(change)).toBe(1);
+    cleanup();
+    expect(onScreen('Armour', { ...MONK, ...change })).toBe('—');
+  }
+  // Before level 3 there is no subclass to choose.
+  expect(print({ ...MONK, level: 2, choices: { ...MONK.choices, 'monk:subclass': [] } }).part('Armour').textContent).toBe('Armour None');
+});
+
+test('nor while an option still to pick could train him', () => {
+  const pick: Choice = {
+    id: 'way', label: 'Way', count: { 1: 1 }, kind: 'plain',
+    options: [{ id: 'a', name: 'A', effects: [{ kind: 'training', training: { shields: true } }] }, { id: 'b', name: 'B' }],
+  };
+  const dwarf = byId(library.species, 'dwarf');
+  const lib = { ...library, species: [{ ...dwarf, id: 'picky', choices: [pick] }] };
+  const start = { ...MONK, speciesId: 'picky' };
+  const { part, blanks } = print(start, lib);
+  expect(blanks(part('Armour'))).toBe(1);
+  cleanup();
+  expect(print({ ...start, choices: { ...start.choices, 'picky:way': ['b'] } }, lib).part('Armour').textContent).toBe('Armour None');
 });
 
 test('armour and a shield worn without training say so on paper', () => {

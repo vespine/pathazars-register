@@ -1,4 +1,4 @@
-import type { Feature } from '../../../rules/types';
+import type { Choice, Feature } from '../../../rules/types';
 import { abilityOptions } from './abilities';
 
 export const savageAttacker: Feature = {
@@ -20,6 +20,13 @@ export const alert: Feature = {
   effects: [{ kind: 'bonus', target: 'initiative', value: { proficiencyBonus: true } }],
 };
 
+const RAISE_SCORES =
+  'Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can’t increase an ability score above 20.';
+
+const improvementChoice = (id: string, label: string): Choice => ({
+  id, label, count: { 1: 2 }, maxEach: 2, kind: 'abilityBoost', options: abilityOptions(),
+});
+
 /** The level 4 feature of every class. `laterLevels` is where it comes again, such as '8, 12, and 16'. */
 export const improvement = (className: string, laterLevels: string): Feature => ({
   id: 'ability-score-improvement',
@@ -27,16 +34,20 @@ export const improvement = (className: string, laterLevels: string): Feature => 
   level: 4,
   text: [
     `You gain the Ability Score Improvement feat (see “Feats”) or another feat of your choice for which you qualify. You gain this feature again at ${className} levels ${laterLevels}.`,
-    'Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can’t increase an ability score above 20.',
+    RAISE_SCORES,
   ].join('\n'),
-  choices: [
-    {
-      id: 'ability-score-improvement',
-      label: 'Ability Score Improvement',
-      count: { 1: 2 },
-      maxEach: 2,
-      kind: 'abilityBoost',
-      options: abilityOptions(),
-    },
-  ],
+  choices: [improvementChoice('ability-score-improvement', 'Ability Score Improvement')],
 });
+
+/** The same feature at one of its later levels, with ids of its own. The level in its name tells them apart in lists. */
+export const laterImprovement = (level: number): Feature => {
+  const id = `ability-score-improvement-${level}`;
+  const name = `Ability Score Improvement (level ${level})`;
+  return {
+    id,
+    name,
+    level,
+    text: RAISE_SCORES,
+    choices: [improvementChoice(id, name)],
+  };
+};

@@ -101,25 +101,45 @@ export function lostToNames(name: string, others: string[]): number {
 /** What the armour worn takes from the column when it needs more than its one line. */
 export const lostToWorn = (worn: string): number => (linesOf(`Armour worn ${worn}`) - 1) * LINE;
 
+export interface Turn {
+  section: number;
+  upTo: number;
+}
+
 /**
  * How many items of each section fit. Sections and their items get room in the order given, so what can
  * best wait for the next page comes last. The rest of a section goes there, with a line here to say so.
  * A section with no items has no heading, except for the `emptyHeadings` that are printed all the same.
+ * With `turns`, each in order gives a section room up to its `upTo`th item, so that the rest of it can
+ * wait for a later section.
  */
-export function fitOnPageOne(sections: number[][], lost: number, emptyHeadings = 0): number[] {
+export function fitOnPageOne(
+  sections: number[][],
+  lost: number,
+  emptyHeadings = 0,
+  turns: Turn[] = sections.map((items, section) => ({ section, upTo: items.length })),
+): number[] {
   const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
   const headings = (sections.filter((items) => items.length > 0).length + emptyHeadings) * HEADING - SECTION_GAP;
   let left = ROOM - lost - headings;
   if (sum(sections.map(sum)) <= left) return sections.map((items) => items.length);
   // Room for a line in every section, which one that fits whole gives back.
   left -= sections.filter((items) => items.length > 0).length * POINTER;
-  return sections.map((items) => {
-    if (items.length > 0 && sum(items) <= left + POINTER) {
-      left += POINTER - sum(items);
-      return items.length;
+  const fitted = sections.map(() => 0);
+  const full = new Set<number>();
+  for (const { section, upTo } of turns) {
+    const items = sections[section]!;
+    let next = fitted[section]!;
+    if (full.has(section) || next === items.length) continue;
+    const rest = sum(items.slice(next));
+    if (upTo >= items.length && rest <= left + POINTER) {
+      left += POINTER - rest;
+      next = items.length;
+    } else {
+      while (next < upTo && items[next]! <= left) left -= items[next++]!;
+      if (next < upTo) full.add(section);
     }
-    let fitted = 0;
-    while (fitted < items.length && items[fitted]! <= left) left -= items[fitted++]!;
-    return fitted;
-  });
+    fitted[section] = next;
+  }
+  return fitted;
 }

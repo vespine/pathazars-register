@@ -1,7 +1,16 @@
 // Which choices are active, and which of the stored picks count.
 
 import type { Character } from '../character/model';
-import { valueAt, type Choice, type ContentItem, type Effect, type Feature, type Library, type Option } from './types';
+import { valueAt, type Ability, type Choice, type ContentItem, type Effect, type Feature, type Library, type Option } from './types';
+
+/** An ability whose score is already at, or above, the highest that a boost can raise it to. */
+export interface Topped {
+  ability: Ability;
+  /** As it is on the sheet. */
+  score: number;
+  /** One of this choice's own picks does nothing. */
+  wasted: boolean;
+}
 
 export interface ActiveChoice {
   key: string;
@@ -13,6 +22,8 @@ export interface ActiveChoice {
   unavailable: string[];
   /** The key of the feature that offers it, unless it comes with the content item itself. */
   featureKey?: string;
+  /** abilityBoost only, and set by `derive`: the scores it can't raise any further, if there are any. */
+  topped?: Topped[];
 }
 
 /** In level order; features of one level keep the order they are listed in. */

@@ -4,7 +4,7 @@ import type { Sheet } from '../rules/derive';
 import { ChoiceRows } from './ChoiceRows';
 import { ContentSelect } from './ContentSelect';
 import { PickTexts } from './FeatureText';
-import { LONGEST_EQUIPMENT, STEALTH_NOTE, trainingText } from './format';
+import { armorCosts, LONGEST_EQUIPMENT, trainingText } from './format';
 import { useLibrary } from './LibraryContext';
 
 export function EquipmentPanel(p: {
@@ -35,7 +35,7 @@ export function EquipmentPanel(p: {
           none="None"
           value={c.armorId}
           items={armor}
-          note={p.sheet.stealthDisadvantage && STEALTH_NOTE}
+          note={armorCosts(p.sheet).join('; ')}
           onChange={(armorId) => onChange({ armorId })}
         />
         {(trained.shields || c.shield) && (

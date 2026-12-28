@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../../../character/model';
-import { derive } from '../../../rules/derive';
+import { derive, rest } from '../../../rules/derive';
 import { builtIn as library } from '../../index';
-import { choice, feature } from '../../testHelpers';
+import { choice, feature, steps } from '../../testHelpers';
 import { languageChoice, rareLanguages } from '../shared/languages';
 import { rogue, thief } from './rogue';
 
@@ -23,6 +23,7 @@ const character = (changes: Partial<Character> = {}): Character => ({
 });
 
 const active = (c: Character, key: string) => derive(c, library).choices.find((a) => a.key === key)!;
+const sheet = (changes: Partial<Character> = {}) => derive(character(changes), library);
 const stealth = (c: Character) => derive(c, library).skills.find((s) => s.id === 'stealth')!;
 
 describe('Rogue', () => {
@@ -55,17 +56,64 @@ describe('Rogue', () => {
       [3, 'rogue-subclass', 'Rogue Subclass'], [3, 'steady-aim', 'Steady Aim'],
       [4, 'ability-score-improvement', 'Ability Score Improvement'],
       [5, 'cunning-strike', 'Cunning Strike'], [5, 'uncanny-dodge', 'Uncanny Dodge'],
+      [7, 'evasion', 'Evasion'], [7, 'reliable-talent', 'Reliable Talent'],
+      [8, 'ability-score-improvement-8', 'Ability Score Improvement (level 8)'],
+      [10, 'ability-score-improvement-10', 'Ability Score Improvement (level 10)'],
+      [11, 'improved-cunning-strike', 'Improved Cunning Strike'],
+      [12, 'ability-score-improvement-12', 'Ability Score Improvement (level 12)'],
+      [14, 'devious-strikes', 'Devious Strikes'],
+      [15, 'slippery-mind', 'Slippery Mind'],
+      [16, 'ability-score-improvement-16', 'Ability Score Improvement (level 16)'],
+      [18, 'elusive', 'Elusive'],
+      [19, 'epic-boon', 'Epic Boon'],
+      [20, 'stroke-of-luck', 'Stroke of Luck'],
     ]);
   });
 
   test('has the Sneak Attack column, under a label that does not repeat the name', () => {
     expect(feature(rogue, 'sneak-attack').column).toEqual({
-      name: 'Extra damage', values: { 1: '1d6', 3: '2d6', 5: '3d6' },
+      name: 'Extra damage',
+      values: {
+        1: '1d6', 3: '2d6', 5: '3d6', 7: '4d6', 9: '5d6', 11: '6d6', 13: '7d6', 15: '8d6', 17: '9d6', 19: '10d6',
+      },
     });
   });
 
-  test('chooses 2 skills for Expertise', () => {
-    expect(choice(rogue, 'expertise')).toMatchObject({ kind: 'expertise', count: { 1: 2 }, options: [] });
+  test('chooses 2 skills for Expertise, and 2 more in the same choice at level 6', () => {
+    expect(choice(rogue, 'expertise')).toMatchObject({ kind: 'expertise', options: [] });
+    expect(steps((level) => sheet({ level }).choices.find((a) => a.key === 'rogue:expertise')?.count)).toEqual([
+      [1, 2], [6, 4],
+    ]);
+  });
+
+  test('improves ability scores again at levels 8, 10, 12 and 16, each with a choice of its own', () => {
+    for (const level of [8, 10, 12, 16]) {
+      const id = `ability-score-improvement-${level}`;
+      expect(choice(rogue, id)).toMatchObject({
+        kind: 'abilityBoost', count: { 1: 2 }, maxEach: 2, label: `Ability Score Improvement (level ${level})`,
+      });
+    }
+  });
+
+  test('Slippery Mind trains Wisdom and Charisma saves at level 15', () => {
+    const saves = (level: number) =>
+      Object.entries(sheet({ level }).abilities).flatMap(([id, a]) => (a.saveProficient ? [id] : [])).join(' ');
+    expect(steps(saves)).toEqual([[1, 'dex int'], [15, 'dex int wis cha']]);
+  });
+
+  test('has one Stroke of Luck at level 20, back after either rest', () => {
+    expect(feature(rogue, 'stroke-of-luck').tracker).toEqual({
+      id: 'stroke-of-luck', name: 'Stroke of Luck', max: { 1: 1 }, shortRest: 'all', longRest: 'all',
+    });
+    const spent = character({ level: 20, trackersUsed: { 'rogue:stroke-of-luck': 1 } });
+    for (const kind of ['short', 'long'] as const) {
+      expect(rest(spent, kind, library).trackersUsed['rogue:stroke-of-luck']).toBe(0);
+    }
+  });
+
+  test('is recommended the Boon of the Night Spirit', () => {
+    expect(feature(rogue, 'epic-boon').text).toContain('Boon of the Night Spirit is recommended.');
+    expect(choice(rogue, 'epic-boon').label).toBe('Rogue Epic Boon');
   });
 
   test('knows Thieves’ Cant and chooses one other language', () => {
@@ -129,11 +177,14 @@ describe('Rogue', () => {
     );
   });
 
-  test('Thief gains Fast Hands and Second-Story Work at level 3', () => {
+  test('Thief gains its features at the right levels', () => {
     expect(thief).toMatchObject({ id: 'thief', name: 'Thief', classId: 'rogue' });
     expect(thief.features.map((f) => [f.level, f.id, f.name])).toEqual([
       [3, 'fast-hands', 'Fast Hands'],
       [3, 'second-story-work', 'Second-Story Work'],
+      [9, 'supreme-sneak', 'Supreme Sneak'],
+      [13, 'use-magic-device', 'Use Magic Device'],
+      [17, 'thiefs-reflexes', 'Thief’s Reflexes'],
     ]);
   });
 });

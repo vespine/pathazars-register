@@ -44,6 +44,52 @@ const skill = (c: Character, id: string) => sheetOf(c).skills.find((s) => s.id =
 const featureKeys = (c: Character) => sheetOf(c).features.map((f) => f.key);
 const rage = (c: Character) => sheetOf(c).features.find((f) => f.key === 'barbarian:rage')?.tracker;
 
+describe('raises that would be wasted', () => {
+  const ASI = 'barbarian:ability-score-improvement';
+  const BOON = 'barbarian:epic-boon/truesight/ability-score';
+  const topped = (key: string, overrides: Partial<Character>) => choiceOf(key, overrides).topped;
+  const choiceOf = (key: string, overrides: Partial<Character>) => choice(hero(overrides), key)!;
+  const str = (n: number | null) => ({ ...hero().baseScores, str: n });
+
+  it('tells which scores are already at the highest a choice can raise them to', () => {
+    expect(topped(ASI, { baseScores: str(20) })).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+    expect(topped(ASI, { baseScores: str(19) })).toBeUndefined();
+    expect(topped(ASI, { baseScores: str(null) })).toBeUndefined();
+  });
+
+  it('counts the picks of this choice, and tells when one of them does nothing', () => {
+    const picked = (base: number, picks: string[]) => topped(ASI, { baseScores: str(base), choices: { [ASI]: picks } });
+    expect(picked(18, ['str'])).toBeUndefined();
+    expect(picked(18, ['str', 'str'])).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+    expect(picked(19, ['str'])).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+    expect(picked(19, ['str', 'str'])).toEqual([{ ability: 'str', score: 20, wasted: true }]);
+    expect(picked(20, ['str'])).toEqual([{ ability: 'str', score: 20, wasted: true }]);
+    expect(picked(20, ['dex', 'dex'])).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+  });
+
+  it('counts other choices up to its own highest, and gives the score on the sheet', () => {
+    const choices = {
+      [ASI]: ['str', 'str'], 'barbarian:epic-boon': ['truesight'], [BOON]: ['str'],
+    };
+    const c = { level: 20, baseScores: str(18), choices };
+    expect(sheetOf(hero(c)).abilities.str.score).toBe(25);
+    expect(topped('barbarian:ability-score-improvement-8', c)).toEqual([{ ability: 'str', score: 25, wasted: false }]);
+    // Its own two points were needed to reach 20.
+    expect(topped(ASI, c)).toEqual([{ ability: 'str', score: 25, wasted: false }]);
+    // 30 is still far off.
+    expect(topped(BOON, c)).toBeUndefined();
+    // The boon and Primal Champion take it past 20, but another plain raise would still count.
+    expect(topped('barbarian:ability-score-improvement-8', { ...c, choices: { ...choices, [ASI]: ['str'] } })).toBeUndefined();
+  });
+
+  it('gives a score above a lower highest as it is', () => {
+    const lib: Library = structuredClone(library);
+    byId(lib.classes, 'barbarian').features.find((f) => f.id === 'ability-score-improvement')!.choices![0]!.max = 14;
+    const sheet = sheetOf(hero({ baseScores: str(17) }), lib);
+    expect(sheet.choices.find((a) => a.key === ASI)!.topped).toContainEqual({ ability: 'str', score: 17, wasted: false });
+  });
+});
+
 describe('numbers', () => {
   it('works out hit points', () => {
     expect(sheetOf(hero()).hpMax).toBe(55);
@@ -124,6 +170,36 @@ describe('numbers', () => {
     c.baseScores.con = null;
     expect(sheetOf(c).ac).toBe(12);
     expect(sheetOf(c).hpMax).toBeNull();
+  });
+
+  it('takes 10 feet from the speed in armour that needs more Strength', () => {
+    const speed = (armorId: string, str: number | null, overrides: Partial<Character> = {}) =>
+      sheetOf(hero({
+        level: 4, speciesId: 'dwarf', armorId, baseScores: { ...hero().baseScores, str }, ...overrides,
+      })).speed;
+    expect([speed('chain-mail', 12), speed('chain-mail', 13)]).toEqual([20, 30]);
+    expect([speed('plate', 14), speed('plate', 15), speed('ring-mail', 3)]).toEqual([20, 30, 30]);
+    // The score with everything that raises it.
+    const raised = { choices: { 'barbarian:ability-score-improvement': ['str'] } };
+    expect(speed('chain-mail', 12, raised)).toBe(30);
+    // Until there is a score, there is no telling.
+    expect([speed('chain-mail', null), speed('ring-mail', null)]).toEqual([null, 30]);
+  });
+
+  it('says what the armour needs, but only when it slows him', () => {
+    const tooHeavy = (armorId: string | null, str: number | null) =>
+      sheetOf(hero({ level: 1, armorId, baseScores: { ...hero().baseScores, str } })).tooHeavy;
+    expect(tooHeavy('plate', 14)).toEqual({ strength: 15, speedLost: 10 });
+    expect(tooHeavy('chain-mail', 12)).toEqual({ strength: 13, speedLost: 10 });
+    expect([tooHeavy('plate', 15), tooHeavy('ring-mail', 3), tooHeavy('plate', null), tooHeavy(null, 3)]).toEqual(
+      [null, null, null, null],
+    );
+  });
+
+  it('never has a speed below 0', () => {
+    const lib: Library = { ...library, species: [{ ...dwarfDef, speed: 5 }] };
+    const c = hero({ level: 4, speciesId: 'dwarf', armorId: 'plate', baseScores: { ...hero().baseScores, str: 8 } });
+    expect(sheetOf(c, lib).speed).toBe(0);
   });
 
   it('works out speed', () => {
@@ -415,14 +491,24 @@ describe('building blocks', () => {
     const shell = (shield?: boolean) =>
       withEffects({ kind: 'unarmoredAc', base: 13, abilities: ['dex'], ...(shield === undefined ? {} : { shield }) });
     expect(sheetOf(turnip(), shell(false)).ac).toBe(15);
-    expect(sheetOf(turnip({ shield: true }), shell(false)).ac).toBe(15);
+    // A base that rules a Shield out doesn't count while one is held: 10 + 2 + the Shield.
+    expect(sheetOf(turnip({ shield: true }), shell(false)).ac).toBe(14);
     expect(sheetOf(turnip({ shield: true }), shell()).ac).toBe(17);
   });
 
-  it('uses the shield instead when that is better than a base that rules it out', () => {
-    const lib = withEffects({ kind: 'unarmoredAc', base: 11, abilities: ['dex'], shield: false });
-    expect(sheetOf(turnip(), lib).ac).toBe(13);
-    expect(sheetOf(turnip({ shield: true }), lib).ac).toBe(14);
+  it('counts a bonus for no armour and no Shield only with neither', () => {
+    const lib = withEffects({ kind: 'bonus', target: 'speed', value: 10, when: 'unarmoredNoShield' });
+    const speed = (changes: Partial<Character> = {}) => sheetOf(turnip(changes), lib).speed;
+    const base = speed({ armorId: 'leather' })!;
+    expect([speed(), speed({ shield: true }), speed({ shield: true, armorId: 'leather' })]).toEqual([base + 10, base, base]);
+  });
+
+  it('rules out a base without a Shield even when the Shield is untrained', () => {
+    const lib = withEffects({ kind: 'unarmoredAc', base: 20, abilities: ['dex'], shield: false });
+    const untrained = { ...lib, classes: [{ ...barbarianDef, shields: false }] };
+    expect(sheetOf(turnip({ classId: 'barbarian', shield: true }), untrained).ac).toBeLessThan(
+      sheetOf(turnip({ classId: 'barbarian' }), untrained).ac!,
+    );
   });
 
   it('adds training from a species', () => {

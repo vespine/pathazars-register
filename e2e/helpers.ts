@@ -31,10 +31,12 @@ export async function finishCharacter(
     ].join(', '),
   );
   await expect(holes.first()).toBeVisible();
-  for (let left = (await holes.count()) - 1; left >= 0; left--) {
+  // One pick may open another choice, so the holes are counted afresh each time.
+  while (await holes.count()) {
+    const name = (await holes.first().textContent())!;
     await holes.first().click();
     while (await takeable.count()) await takeable.first().click();
     await dialog.getByRole('button', { name: 'Done' }).click();
-    await expect(holes).toHaveCount(left);
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
 }

@@ -2,7 +2,7 @@ import type { Character } from '../character/model';
 import { MAX_LEVEL } from '../content';
 import { ContentSelect } from './ContentSelect';
 import { useLibrary } from './LibraryContext';
-import { HOMEBREW_HREF } from './useRoute';
+import { MakeYourOwn } from './MakeYourOwn';
 
 const LEVELS = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1);
 
@@ -57,7 +57,9 @@ export function HeaderFields(p: { character: Character; onChange(patch: Partial<
         value={c.classId}
         items={library.classes}
         onChange={(classId) => onChange({ classId })}
-      />
+      >
+        <MakeYourOwn what="class" />
+      </ContentSelect>
       <ContentSelect
         id="field-background"
         label="Background"
@@ -71,9 +73,3 @@ export function HeaderFields(p: { character: Character; onChange(patch: Partial<
     </section>
   );
 }
-
-const MakeYourOwn = ({ what }: { what: string }) => (
-  <a class="make-own" href={HOMEBREW_HREF}>
-    Make your own <span class="visually-hidden">{what}</span>
-  </a>
-);

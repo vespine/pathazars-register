@@ -1,5 +1,7 @@
 # Stage 2: Make Your Own - Implementation Plan
 
+> **Finished.** Every task is built, though the steps below are not ticked. It is kept as a record: some files have moved since, such as `src/content/srd52/barbarian.ts`, which is now `src/content/srd52/classes/barbarian.ts`. `DESIGN.md` says what comes next.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** He can invent species, backgrounds, classes and subclasses in the app, and they behave exactly like the built-in ones, are saved in their own right, and travel in backups.
@@ -339,11 +341,13 @@ Rules:
 ### Task 7: Fighter, and levels to 20
 
 **Files:**
-- Create: `src/content/srd52/{fighter,champion,fightingStyles,epicBoons}.ts`
-- Modify: `src/content/index.ts` (`MAX_LEVEL = 20`), `src/content/srd52/{barbarian,berserker,armor,weapons}.ts`, `src/rules/derive.ts`
-- Test: `src/content/content.test.ts`, `src/rules/derive.test.ts`
+- Create: `src/content/srd52/classes/fighter.ts` (Fighter and Champion), `src/content/srd52/shared/{fightingStyles,epicBoons}.ts`, and their tests
+- Modify: `src/content/index.ts` (`MAX_LEVEL = 20`), `src/content/srd52/classes/barbarian.ts` (levels 6-20, Berserker too), `src/content/srd52/shared/{armor,feats}.ts`, `src/rules/derive.ts` (heavy armour's Strength), `src/content/published-ids.json` (by `npm run lock-ids`)
+- Test: beside each, and `src/rules/derive.test.ts`
 
-**Interfaces produced:** `fightingStyles: Option[]`, `epicBoons: Option[]`, `simpleWeapons`, `martialWeapons: Option[]`; `meleeWeapons` keeps its ids and order. `improvement(className: string, level: number): Feature` makes the extra Ability Score Improvements, with ids `ability-score-improvement-8` and so on.
+**Interfaces produced:** `fightingStyles: Option[]`; `epicBoon(className: string, recommended: string): Feature`, the level 19 feature with its choice of boons; `improvement(className, laterLevels)` stays the level 4 feature with its ids, and `laterImprovement(level: number): Feature` makes the others, whose feature id and choice id are both `ability-score-improvement-8` and so on.
+
+The Boon of Spell Recall needs the Spellcasting feature, so it waits for spells.
 
 SRD pages: Barbarian 28-31, Fighter 47-49, feats 87-88, weapons and armour 89-92, Standard Array by Class 21-22.
 
@@ -353,14 +357,14 @@ Values to pin in tests:
 - Defense is `bonus ac 1 when armored`. Champion's second style shares `distinct: 'fighting-style'`.
 - Heavy armour: Ring Mail 14; Chain Mail 16, Str 13; Splint 17, Str 15; Plate 18, Str 15; all give Disadvantage on Stealth. Below the Strength needed, speed drops by 10.
 - Epic Boons raise a score with `max: 30` as a nested choice.
-- Choices inside a feature start at 1 (`count: { 1: 1 }`), as the feature's own level already hides them; only real steps, such as Weapon Mastery's, name later levels. Enter Fighter and Rogue the same way as Barbarian.
+- Choices inside a feature start at 1 (`count: { 1: 1 }`), as the feature's own level already hides them; only real steps, such as Weapon Mastery's, name later levels. Enter the Fighter the same way as the Barbarian.
 - A level 5 Dwarf Fighter with Constitution 14 has 49 HP. In Chain Mail with a Shield and Defense, AC is 19.
 
 - [ ] **Step 1: Write failing tests** for the values above, for every class having text in each feature, and for a level 20 character of each class having no `NaN` and no unknown ids.
 - [ ] **Step 2: Run them.** `npx vitest run src/content src/rules` Expected: fail.
 - [ ] **Step 3: Enter the data** from the SRD text, word for word except layout.
 - [ ] **Step 4:** Have the reviewer compare every feature with the SRD pages.
-- [ ] **Step 5: Run** all suites. A level 20 character must print without cutting anything off. Commit `feat: Fighter, and levels to 20`
+- [ ] **Step 5: Run** all suites. A level 20 character must print without cutting anything off, and fit the screen at 360 px wide. Commit `feat: Fighter, and levels to 20`
 
 ### Task 8: Rogue and Monk, levels 6-20
 
@@ -383,7 +387,7 @@ Each later improvement needs its own choice id as well as its own feature id (su
 
 **Files:**
 - Create: `src/ui/homebrew/{ClassForm,SubclassForm,LevelTable}.tsx`
-- Modify: `src/ui/homebrew/{HomebrewScreen,HomebrewRoute}.tsx`, `src/styles/app.css`
+- Modify: `src/ui/homebrew/{HomebrewScreen,HomebrewRoute}.tsx`, `src/ui/ContentSelect.tsx` and `HeaderFields.tsx` (Make your own, for a class), `src/ui/format.ts` (when a training list says None), `src/styles/app.css`
 - Test: `src/ui/homebrew/class.test.tsx`, `e2e/homebrew.spec.ts`
 
 **The class form:** name, description, Hit Die (d6, d8, d10, d12; fixed HP follows as 4, 5, 6, 7), two saves, weapons, armour, shield, tools, skills (how many, from which list), starting equipment as text, suggested scores, and the level table.
@@ -391,6 +395,8 @@ Each later improvement needs its own choice id as well as its own feature id (su
 **The level table:** levels 1-20 down the page, each showing the names of its features, an **Add a feature** button, and every column's value at that level. Tapping a feature opens `FeatureEditor` with its level. Buttons add the usual parts: **Subclass choice** (level 3 unless changed), **Raise ability scores** and **Extra Attack** (as text).
 
 **The subclass form:** name, description, which class it belongs to (any, grouped Included and Homebrew), and the same table.
+
+Also here, from earlier reviews: classes and subclasses loaded from a file are listed on the Homebrew screen, and a training list never says None on paper while a species, background or subclass still to be chosen could add to it.
 
 - [ ] **Step 1: Write failing tests:** a blank class with only a name works on a sheet; a copied Rogue with Sneak Attack renamed and changed gives the new values; a homebrew subclass of Fighter is offered at level 3 with its features at the right levels; moving a feature from level 3 to 5 hides it at 4; deleting a class warns about the characters and subclasses that depend on it.
 - [ ] **Step 2: Run them.** `npx vitest run src/ui/homebrew` Expected: fail.

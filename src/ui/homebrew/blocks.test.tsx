@@ -199,6 +199,8 @@ describe('a number bonus', () => {
     await pick(bonus.getByLabelText('Which number'), 'Speed');
     await pick(bonus.getByLabelText('When'), 'While wearing no armour');
     expect(last()).toEqual({ effects: [{ kind: 'bonus', target: 'speed', value: -1, when: 'unarmored' }] });
+    await pick(bonus.getByLabelText('When'), 'While wearing no armour and no Shield');
+    expect(last()).toMatchObject({ effects: [{ when: 'unarmoredNoShield' }] });
     await pick(bonus.getByLabelText('How much'), 'Your Proficiency Bonus');
     expect(last()).toMatchObject({ effects: [{ value: { proficiencyBonus: true } }] });
   });
@@ -231,7 +233,7 @@ describe('a number bonus', () => {
     await type(bonus.getByLabelText('Start from'), '13');
     await fireEvent.click(bonus.getByLabelText('Wisdom'));
     await fireEvent.click(bonus.getByLabelText('Dexterity'));
-    await fireEvent.click(bonus.getByLabelText('A shield still helps'));
+    await fireEvent.click(bonus.getByLabelText('Still works while holding a Shield'));
     expect(last()).toEqual({ effects: [{ kind: 'unarmoredAc', base: 13, abilities: ['wis'], shield: false }] });
     // What he had before is still there if he goes back.
     await pick(bonus.getByLabelText('Which number'), 'Speed');

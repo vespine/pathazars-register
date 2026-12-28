@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import type { Homebrew } from '../../homebrew/model';
-import type { Background, ContentItem, Species } from '../../rules/types';
+import type { Background, ClassDef, ContentItem, Species, Subclass } from '../../rules/types';
 import { homebrewName, KIND_NAMES } from '../format';
 import { homebrewKeeper } from '../heldHomebrew';
 import { postHomebrew } from '../postCopy';
@@ -8,7 +8,9 @@ import { RecordBar, RecordRoute, type RecordKind } from '../RecordRoute';
 import { ScreenHeading } from '../ScreenHeading';
 import { HOMEBREW_HREF } from '../useRoute';
 import { BackgroundForm } from './BackgroundForm';
+import { ClassForm } from './ClassForm';
 import { SpeciesForm } from './SpeciesForm';
+import { SubclassForm } from './SubclassForm';
 
 const HOMEBREW: RecordKind<Homebrew> = {
   keeper: homebrewKeeper,
@@ -49,7 +51,9 @@ function Form({ homebrew, onChange }: { homebrew: Homebrew; onChange(item: Conte
       return <SpeciesForm species={homebrew.item} onChange={(item: Species) => onChange(item)} />;
     case 'background':
       return <BackgroundForm background={homebrew.item} onChange={(item: Background) => onChange(item)} />;
-    default:
-      return <p>This can't be changed here yet.</p>;
+    case 'class':
+      return <ClassForm cls={homebrew.item} onChange={(item: ClassDef) => onChange(item)} />;
+    case 'subclass':
+      return <SubclassForm subclass={homebrew.item} onChange={(item: Subclass) => onChange(item)} />;
   }
 }
