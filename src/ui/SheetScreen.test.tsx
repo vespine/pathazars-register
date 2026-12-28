@@ -2,10 +2,11 @@ import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
-import { builtIn } from '../content';
+import { buildLibrary, builtIn } from '../content';
 import { byId } from '../content/testHelpers';
+import { copyOf } from '../homebrew/model';
 import { missingFrom } from '../homebrew/uses';
-import type { ClassDef, Feature, Library, Species } from '../rules/types';
+import type { ClassDef, Feature, Library, Species, Subclass } from '../rules/types';
 import type { Loaded } from '../storage/db';
 import { resetHomebrew, takeIn } from './heldHomebrew';
 import { LibraryContext } from './LibraryContext';
@@ -636,4 +637,41 @@ test('a skill with Expertise is marked, with words for those who can’t see the
 test('without Expertise the skills say nothing of it', () => {
   open({ classId: 'rogue', backgroundId: 'criminal' });
   expect(screen.getByRole('region', { name: 'Skills' }).textContent).not.toMatch(/★|Expertise/);
+});
+
+describe('the subclass picker says what each one is', () => {
+  const berserker = byId(builtIn.subclasses, 'berserker');
+  const copy = (change: Partial<Subclass>) => {
+    const h = copyOf('subclass', { ...berserker, ...change });
+    return { ...h, item: { ...h.item, name: change.name! } } as typeof h;
+  };
+  const openPicker = async (homebrew: ReturnType<typeof copy>[] = []) => {
+    const { container } = open({ classId: 'barbarian', level: 3 }, buildLibrary(homebrew));
+    await fireEvent.click(holes().getByRole('button', { name: /Barbarian subclass/ }));
+    return container;
+  };
+  const row = (name: string) => picker().getByText(name).closest('label')!;
+  const words = (name: string) => row(name).querySelector('small')?.textContent;
+
+  test('with the introduction of an included one', async () => {
+    const container = await openPicker();
+    expect(words('Path of the Berserker')).toMatch(/^Channel Rage into Violent Fury\nBarbarians who walk the Path .* empower them\.$/);
+    // The sheet and the paper copy stay without it.
+    await fireEvent.click(row('Path of the Berserker').querySelector('input')!);
+    await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
+    expect(container.textContent).toContain('Frenzy');
+    expect(container.textContent).not.toContain('Channel Rage into Violent Fury');
+  });
+
+  test('with his own words for homebrew, as plain text, and nothing for a blank one', async () => {
+    await openPicker([
+      copy({ name: 'Path of the Lamp', description: ' <b>Bright</b>\nVery. ' }),
+      copy({ name: 'Path of the Blank', description: ' \n ' }),
+      // As one copied before there were introductions.
+      copy({ name: 'Path of the Old', description: undefined }),
+    ]);
+    expect(words('Path of the Lamp')).toBe('<b>Bright</b>\nVery.');
+    expect(words('Path of the Blank')).toBeUndefined();
+    expect(words('Path of the Old')).toBeUndefined();
+  });
 });

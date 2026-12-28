@@ -243,6 +243,7 @@ export const openHand: Subclass = {
   classId: 'monk',
   edition: '5.5e',
   source: 'srd',
+  description: 'Master Unarmed Combat Techniques\nWarriors of the Open Hand are masters of unarmed combat. They learn techniques to push and trip their opponents and manipulate their own energy to protect themselves from harm.',
   choices: [],
   features: [
     {

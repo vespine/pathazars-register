@@ -640,6 +640,10 @@ summary {
   cursor: pointer;
 }
 
+.feature > .to-spells {
+  margin: 0 0 12px;
+}
+
 .feature-text {
   max-width: 70ch;
   padding-bottom: 12px;
@@ -668,6 +672,11 @@ summary {
 .use-boxes {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.use-value {
+  overflow-wrap: anywhere;
 }
 
 .use {
@@ -699,6 +708,13 @@ summary {
 .casting strong {
   font-size: 1.5rem;
   line-height: 1.3;
+}
+
+.counted {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 0 var(--gap);
+  margin-top: 8px;
 }
 
 .spells > .notice {
@@ -1094,6 +1110,11 @@ h2 + .dialog-buttons {
 .option-text small {
   display: block;
   white-space: pre-line;
+}
+
+/* Level with the name, however much there is to read below it. */
+.option:has(small) > input {
+  align-self: flex-start;
 }
 
 .option:has(input:disabled) {

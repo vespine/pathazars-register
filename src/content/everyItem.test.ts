@@ -82,6 +82,13 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
   });
 });
 
+test.each(subclasses.map((s) => [s.id, s] as const))('%s has its tagline and introduction, for the picker', (_, { description }) => {
+  const lines = (description ?? '').split('\n');
+  // The introduction may have more than one paragraph.
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  for (const line of lines) expect(line.trim()).not.toBe('');
+});
+
 /** The classes with a spell list in the SRD. Some are in the library later than their lists are used. */
 const SPELL_LISTS = ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
 
@@ -180,18 +187,23 @@ test('the spell check finds what is wrong', () => {
   ]);
 });
 
+/** Each choice with the level from which it is asked for: that of its feature, or 1. */
+const askedFrom = (choices: Choice[], from = 1) => withNested(choices).map((choice) => ({ choice, from }));
+
 const choicesByOwner = [
-  ...items.map((item) => [item.id, allChoices(item)] as const),
-  ['common', withNested(common)] as const,
+  ...items.map((item) => [
+    item.id, [...askedFrom(item.choices), ...item.features.flatMap((f) => askedFrom(f.choices ?? [], f.level))],
+  ] as const),
+  ['common', askedFrom(common)] as const,
 ];
 
 test.each(choicesByOwner)('%s asks for picks that can be made', (id, choices) => {
-  for (const choice of choices) {
+  for (const { choice, from } of choices) {
     const { id: choiceId, kind, options } = choice;
     expect(valueAt(choice.count, MAX_LEVEL), `${id} choice ${choiceId}: picks by level ${MAX_LEVEL}`).toBeGreaterThan(0);
     // These get their options from the library and the character.
     if (kind === 'subclass' || kind === 'expertise' || kind === 'spell') continue;
-    for (let level = 1; level <= MAX_LEVEL; level++) {
+    for (let level = from; level <= MAX_LEVEL; level++) {
       const count = valueAt(choice.count, level);
       expect(count, `${id} choice ${choiceId}: picks at level ${level}, more than its options allow`)
         .toBeLessThanOrEqual(
@@ -368,6 +380,10 @@ function swappedIn(c: Character, { key, choice }: ActiveChoice, optionIds: strin
   return { ...rest, [key]: [...optionIds, ...(rest[key] ?? [])] };
 }
 
+/** The spells that something gives a character outright, so that he can pick them nowhere. */
+const givenTo = ({ spells, choices }: Sheet): string[] =>
+  spells.filter((s) => s.always && !choices.some((a) => s.key === `${a.key}/${s.spell.id}`)).map((s) => s.spell.id);
+
 const inGroups = <T>(list: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
@@ -386,10 +402,14 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
     const size = kind === 'spell' ? count : 1;
 
     let left = options.map((o) => o.id);
+    // Such as those of his domain, which he has already at the first level that offers them.
+    let alwaysGiven = kind === 'spell' ? left : [];
     // What goes with the item may grant the very thing an option offers, so those left over are tried with another.
     for (const character of characters) {
       if (left.length === 0) break;
       const finished = pickEverything(withFirst(character), builtIn);
+      const given = givenTo(derive(finished, builtIn));
+      alwaysGiven = alwaysGiven.filter((o) => given.includes(o));
       const taken = new Set<string>();
       for (const group of inGroups(left, size)) {
         const swapped = { ...finished, choices: swappedIn(finished, offered!, group) };
@@ -405,7 +425,7 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
       }
       left = left.filter((o) => !taken.has(o));
     }
-    expect(left, `${key}: can never be taken`).toEqual([]);
+    expect(left.filter((o) => !alwaysGiven.includes(o)), `${key}: can never be taken`).toEqual([]);
   }
 });
 

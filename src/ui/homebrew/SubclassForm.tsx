@@ -17,7 +17,7 @@ export function SubclassForm({ subclass, onChange }: { subclass: Subclass; onCha
         <TextField
           label="Description"
           long
-          note="Just for you. It isn't shown on the sheet."
+          note="Shown where you choose a subclass. It isn't shown on the sheet."
           value={subclass.description ?? ''}
           onChange={(description) => change({ description })}
         />

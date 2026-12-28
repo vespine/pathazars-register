@@ -1,6 +1,6 @@
 // The class and subclass forms in the whole app, and what they do to a character.
 import 'fake-indexeddb/auto';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { newCharacter, type Character } from '../../character/model';
 import { buildLibrary, builtIn } from '../../content';
@@ -511,6 +511,19 @@ test('a long list of options is folded away until he asks for it', async () => {
   const n = h.item.features.find((f) => f.id === 'weapon-mastery')!.choices![0]!.options.length;
   await tap(`Show all ${n} options`);
   expect(screen.getByRole('group', { name: `Option ${n}` })).toBeDefined();
+});
+
+test('the note under a description says where it is shown', async () => {
+  for (const [kind, note] of [
+    ['subclass', "Shown where you choose a subclass. It isn't shown on the sheet."],
+    ['class', "Just for you. It isn't shown on the sheet."],
+  ] as const) {
+    const h = named(newHomebrew(kind), 'Lamplighter');
+    await db.saveHomebrew(h);
+    await start(`#/h/${h.id}`, `${kind === 'class' ? 'Class' : 'Subclass'}: Lamplighter`);
+    expect(document.getElementById(screen.getByLabelText('Description').getAttribute('aria-describedby')!)!.textContent).toBe(note);
+    cleanup();
+  }
 });
 
 test('a copied subclass belongs to the same class', () => {
