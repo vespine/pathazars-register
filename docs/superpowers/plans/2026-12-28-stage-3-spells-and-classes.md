@@ -163,6 +163,8 @@ export interface SpellFilter {
   max: number | 'slots';
   schools?: School[];
   ritual?: true;
+  /** As printed: 'Action'. */
+  time?: string;
   /** Only from the spells in his book, or from those he knows already. */
   among?: 'book' | 'known';
 }
@@ -179,7 +181,7 @@ export interface Spellcasting {
 }
 
 // Feature gains   spellcasting?: Spellcasting
-// Choice gains    kind 'spell'; spells?: SpellFilter; book?: true; free?: FreeCasting; optional?: true
+// Choice gains    kind 'spell'; spells?: SpellFilter; book?: true; always?: true; free?: FreeCasting; optional?: true
 // Option gains    level?: number; needs?: string (another option of the same choice); repeat?: number
 // Effect gains
 //   { kind: 'spells'; spells: Record<number, string[]>; free?: FreeCasting }   always prepared, from that level
@@ -221,7 +223,7 @@ Rules the types leave open:
 
 - **Keys.** A slot is `${itemId}:${featureId}/slots-${level}` in `trackersUsed`, and a free casting is `${itemId}:${featureId or choice key part}/free-${spellId}`. `/` can't be in a homebrew id, so neither can clash with a tracker.
 - **Ability.** A spell uses the `spellAbility` of its own option if there is one, then of its feature, then of the item's `spellcasting`, then of the class's.
-- **Order in `resolve`.** Book choices, then the spells effects grant, then other spell choices, then those `among: 'known'`. The last kind grants nothing: it only marks a spell he has.
+- **Order in `resolve`.** Book choices, then the spells effects grant, then picks that are `always` prepared, then other spell choices, then those `among: 'known'`. The last kind grants nothing: it only marks a spell he has.
 - **Repeats.** Prepared and known spells form one group, as skills do: one he already has is unavailable elsewhere. The book is its own group.
 - **`optional`** choices never make a hole. **`repeat`** lets one option be picked that many times, and multiplies the count of its own choices.
 - **An option below its `level`, or whose `needs` isn't picked,** is offered but unavailable, and a stored pick of it doesn't count.
@@ -316,7 +318,7 @@ export function versionFor(kind: HomebrewKind, item: Homebrew['item']): 1 | 2;
 | Magical Secrets | from level 10, `prepared` also draws on the Cleric, Druid and Wizard lists |
 | Words of Creation | `spells` effect with Power Word Heal and Power Word Kill |
 | Lore: Bonus Proficiencies | three skills |
-| Lore: Magical Discoveries | spell choice of 2 from the Cleric, Druid and Wizard lists, cantrip up to `'slots'` |
+| Lore: Magical Discoveries | spell choice of 2 from the Cleric, Druid and Wizard lists, cantrip up to `'slots'`, `always` |
 | Tools | three of the Musical Instruments |
 | Epic Boon | the shared list plus Boon of Spell Recall, offered to classes with spellcasting only |
 
@@ -371,8 +373,8 @@ export function versionFor(kind: HomebrewKind, item: Homebrew['item']): 1 | 2;
 | Prepared spells | `among: 'book'` |
 | Scholar | Expertise from six named skills, among those he is proficient in |
 | Evocation Savant | `book: true`, `schools: ['evocation']`: 2 at level 3, one more with each new slot level |
-| Spell Mastery | two choices, `among: 'book'`, level 1 and level 2, `free: 'atWill'` |
-| Signature Spells | two level 3 spells, `among: 'book'`, free once per Short or Long Rest |
+| Spell Mastery | two choices, `among: 'book'`, level 1 and level 2, `time: 'Action'`, `always`, `free: 'atWill'` |
+| Signature Spells | two level 3 spells, `among: 'book'`, `always`, free once per Short or Long Rest |
 | Arcane Recovery, Overchannel | trackers |
 
 - [ ] **Step 1: Write the failing tests**, as for the Bard, and: a level 5 Wizard with Intelligence 18 has DC 15; taking a spell out of the book also takes it from the prepared list, and putting it back restores it; the copied-spells choice never shows as still to choose; a Sorcerer's unarmoured Armour Class with a Shield.
@@ -418,7 +420,7 @@ export function versionFor(kind: HomebrewKind, item: Homebrew['item']): 1 | 2;
 |---|---|
 | Pact Magic | `PACT_SLOTS`, `restore: 'short'` |
 | Eldritch Invocations | plain choice by the table; each with `level` and `needs` from its prerequisite |
-| Agonizing Blast, Eldritch Spear, Repelling Blast | `repeat`, with a nested choice `among: 'known'`, cantrips only |
+| Agonizing Blast, Eldritch Spear, Repelling Blast | `repeat`, with a nested choice `among: 'known'`, naming the cantrips that deal damage (`also`, with no lists) |
 | Lessons of the First Ones | one option for each Origin feat, so that it can be taken again for another |
 | Pact of the Tome | nested choices: 3 cantrips and 2 level 1 rituals, from any list |
 | Invocations that cast a spell | `spells` effect, free at will, or once per Long Rest as written |
@@ -439,7 +441,7 @@ export function versionFor(kind: HomebrewKind, item: Homebrew['item']): 1 | 2;
 
 | Part | Expressed as |
 |---|---|
-| Magic Initiate | `magicInitiate(list)`: 2 cantrips, 1 level 1 spell (free once per Long Rest) and the ability to use. Acolyte has the Cleric's, Sage the Wizard's |
+| Magic Initiate | `magicInitiate(list)`: 2 cantrips, 1 level 1 spell (`always`, free once per Long Rest) and the ability to use. Acolyte has the Cleric's, Sage the Wizard's |
 | Human: Versatile | a pick of one Origin feat; Magic Initiate appears three times, once for each list |
 | Skilled | three from all skills and tools |
 | Human and Tiefling: size | a pick of one with the `size` effect; until chosen, the size is blank |
