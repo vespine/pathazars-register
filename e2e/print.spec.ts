@@ -235,6 +235,8 @@ const CLASSES: Record<string, OnPaper> = {
   cleric: {
     trackers: ['Channel Divinity', 'Divine Intervention', 'Long Rests left after Wish'],
     improvements: [8, 12, 16], ownChoice: 'Divine Order', equipment: 'Priest’s Pack, 7 GP',
+    // Five with most fonts, and a few lines more with a wide one.
+    most: 6,
   },
   druid: {
     trackers: ['Wild Shape', 'Wild Resurgence: level 1 slot', 'Nature Magician'], subclassTrackers: ['Circle spell without a slot', 'Spell slots recovered'],
