@@ -56,6 +56,10 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
     }
   });
 
+  test('names no two features alike', () => {
+    expect(repeated(item.features.map((f) => f.name)), `${id} feature names`).toEqual([]);
+  });
+
   test('gives every feature text and a level', () => {
     for (const f of item.features) {
       expect(f.text.trim(), `${id} feature ${f.id} text`).not.toBe('');

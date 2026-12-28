@@ -61,9 +61,9 @@ describe('Monk', () => {
       [3, 'Deflect Attacks'], [3, 'Monk Subclass'],
       [4, 'Ability Score Improvement'], [4, 'Slow Fall'],
       [5, 'Extra Attack'], [5, 'Stunning Strike'],
-      [6, 'Empowered Strikes'], [7, 'Evasion'], [8, 'Ability Score Improvement'], [9, 'Acrobatic Movement'],
-      [10, 'Heightened Focus'], [10, 'Self-Restoration'], [12, 'Ability Score Improvement'], [13, 'Deflect Energy'],
-      [14, 'Disciplined Survivor'], [15, 'Perfect Focus'], [16, 'Ability Score Improvement'],
+      [6, 'Empowered Strikes'], [7, 'Evasion'], [8, 'Ability Score Improvement (level 8)'], [9, 'Acrobatic Movement'],
+      [10, 'Heightened Focus'], [10, 'Self-Restoration'], [12, 'Ability Score Improvement (level 12)'], [13, 'Deflect Energy'],
+      [14, 'Disciplined Survivor'], [15, 'Perfect Focus'], [16, 'Ability Score Improvement (level 16)'],
       [18, 'Superior Defense'], [19, 'Epic Boon'], [20, 'Body and Mind'],
     ]);
     expect(monk.features.filter((f) => f.level > 5).map((f) => f.id)).toEqual([

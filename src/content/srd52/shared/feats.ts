@@ -39,14 +39,15 @@ export const improvement = (className: string, laterLevels: string): Feature => 
   choices: [improvementChoice('ability-score-improvement', 'Ability Score Improvement')],
 });
 
-/** The same feature at one of its later levels, with ids of its own. The label tells them apart in lists. */
+/** The same feature at one of its later levels, with ids of its own. The level in its name tells them apart in lists. */
 export const laterImprovement = (level: number): Feature => {
   const id = `ability-score-improvement-${level}`;
+  const name = `Ability Score Improvement (level ${level})`;
   return {
     id,
-    name: 'Ability Score Improvement',
+    name,
     level,
     text: RAISE_SCORES,
-    choices: [improvementChoice(id, `Ability Score Improvement (level ${level})`)],
+    choices: [improvementChoice(id, name)],
   };
 };

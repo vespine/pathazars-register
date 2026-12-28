@@ -202,7 +202,7 @@ export const barbarian: ClassDef = {
     laterImprovement(16),
     {
       id: 'improved-brutal-strike-17',
-      name: 'Improved Brutal Strike',
+      name: 'Improved Brutal Strike (level 17)',
       level: 17,
       text: 'The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.',
     },
