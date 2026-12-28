@@ -332,7 +332,7 @@ test('size and a Stealth penalty from worn armour are shown', async () => {
 });
 
 test('content this version does not know stays selected', () => {
-  const { saved } = open({ speciesId: 'gnoll', armorId: 'plate' });
+  const { saved } = open({ speciesId: 'gnoll', armorId: 'mirror-mail' });
   expect(screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0].textContent).toBe('Not in this version');
   expect(screen.getByLabelText<HTMLSelectElement>('Armour worn').selectedOptions[0].textContent).toBe('Not in this version');
   expect(saved().speciesId).toBe('gnoll');

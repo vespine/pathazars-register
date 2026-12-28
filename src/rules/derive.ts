@@ -69,6 +69,8 @@ const ARMOR_CATEGORIES: Armor['category'][] = ['light', 'medium', 'heavy'];
 const MAX_SCORE = 20;
 const UNARMORED_BASE = 10;
 const SHIELD_AC = 2;
+/** In armour that asks for more Strength than there is. */
+const SPEED_LOST = 10;
 const ARMOR_NAMES: Record<Armor['category'], string> = {
   light: 'Light armour',
   medium: 'Medium armour',
@@ -127,6 +129,13 @@ function baseAc(mods: Mods, dex: number, worn: Armor | undefined, shield: number
     }
   }
   return best;
+}
+
+/** What worn armour takes from the speed: some asks for a Strength score. null until there is a score. */
+function speedLost(worn: Armor | undefined, strength: number | null): number | null {
+  if (worn?.strength === undefined) return 0;
+  if (strength === null) return null;
+  return strength < worn.strength ? SPEED_LOST : 0;
 }
 
 function trackerMax({ max }: Tracker, standing: Standing): number | null {
@@ -224,6 +233,9 @@ export function derive(c: Character, lib: Library): Sheet {
   const shieldAc = c.shield && trained.shields ? SHIELD_AC : 0;
   const ac = dex === null ? null : baseAc(mods, dex, worn, shieldAc, effects) + bonus('ac');
 
+  const lost = speedLost(worn, scores.str);
+  const speed = species && lost !== null ? Math.max(0, species.speed + bonus('speed') - lost) : null;
+
   const proficiencies = {
     weapons: unique([...(cls?.weapons ?? []), ...training.flatMap((t) => t.weapons ?? [])]),
     armor: [...armor.map((a) => ARMOR_NAMES[a]), ...(shields ? ['Shields'] : [])],
@@ -260,7 +272,7 @@ export function derive(c: Character, lib: Library): Sheet {
     hitDice: cls ? `${c.level}d${cls.hitDie}` : null,
     ac,
     initiative: plus(dex, bonus('initiative')),
-    speed: species ? species.speed + bonus('speed') : null,
+    speed,
     size: species?.size ?? null,
     stealthDisadvantage: worn?.stealthDisadvantage ?? false,
     proficiencies,

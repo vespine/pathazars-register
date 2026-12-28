@@ -221,7 +221,7 @@ test('worn armour and a shield are listed', () => {
 });
 
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'plate' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'bard', backgroundId: 'sage', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }

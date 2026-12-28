@@ -126,6 +126,26 @@ describe('numbers', () => {
     expect(sheetOf(c).hpMax).toBeNull();
   });
 
+  it('takes 10 feet from the speed in armour that needs more Strength', () => {
+    const speed = (armorId: string, str: number | null, overrides: Partial<Character> = {}) =>
+      sheetOf(hero({
+        level: 4, speciesId: 'dwarf', armorId, baseScores: { ...hero().baseScores, str }, ...overrides,
+      })).speed;
+    expect([speed('chain-mail', 12), speed('chain-mail', 13)]).toEqual([20, 30]);
+    expect([speed('plate', 14), speed('plate', 15), speed('ring-mail', 3)]).toEqual([20, 30, 30]);
+    // The score with everything that raises it.
+    const raised = { choices: { 'barbarian:ability-score-improvement': ['str'] } };
+    expect(speed('chain-mail', 12, raised)).toBe(30);
+    // Until there is a score, there is no telling.
+    expect([speed('chain-mail', null), speed('ring-mail', null)]).toEqual([null, 30]);
+  });
+
+  it('never has a speed below 0', () => {
+    const lib: Library = { ...library, species: [{ ...dwarfDef, speed: 5 }] };
+    const c = hero({ level: 4, speciesId: 'dwarf', armorId: 'plate', baseScores: { ...hero().baseScores, str: 8 } });
+    expect(sheetOf(c, lib).speed).toBe(0);
+  });
+
   it('works out speed', () => {
     expect(sheetOf(hero({ level: 5, speciesId: 'dwarf' })).speed).toBe(40);
     expect(sheetOf(hero({ level: 4, speciesId: 'dwarf' })).speed).toBe(30);
