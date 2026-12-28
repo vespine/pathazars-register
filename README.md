@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with three species (Dragonborn, Dwarf and Elf), two backgrounds (Criminal and Soldier) and six classes (Barbarian, Bard, Cleric, Fighter, Monk and Rogue). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. All the spells of the SRD are in it, to choose, read, cast and print. The six other classes that cast them come next. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with three species (Dragonborn, Dwarf and Elf), two backgrounds (Criminal and Soldier) and seven classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk and Rogue). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. All the spells of the SRD are in it, to choose, read, cast and print. The five other classes that cast them come next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 

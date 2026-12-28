@@ -31,3 +31,32 @@ test('a Cleric picks an order, has the spells of the domain, and channels divini
   for (const name of ['Aid', 'Bless', 'Cure Wounds', 'Lesser Restoration']) await expect(spell(page, name)).toBeVisible();
   await expectOneBackThenAll(page, page.getByRole('group', { name: 'Channel Divinity' }));
 });
+
+test('a Druid picks beasts of the right rating, and a new land after a night’s rest', async ({ page }) => {
+  await signTheRegister(page);
+  await page.getByLabel('Level').selectOption('3');
+  await page.getByLabel('Class', { exact: true }).selectOption('druid');
+  await page.getByRole('button', { name: /^Known Forms/ }).click();
+  const dialog = page.getByRole('dialog');
+  for (const name of ['Rat', 'Riding Horse', 'Spider', 'Wolf']) {
+    await dialog.getByRole('checkbox', { name: new RegExp(`^${name}`) }).check();
+  }
+  await expect(dialog.getByRole('checkbox', { name: /^Lion.*From level 8/ })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: /^Warhorse.*From level 4/ })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: /^Owl.*From level 8/ })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  await finishCharacter(page, '3', { cls: 'druid' });
+  await expectOneBackThenAll(page, page.getByRole('group', { name: 'Wild Shape' }));
+
+  const row = (label: string) => page.getByRole('button', { name: new RegExp(`^${label}`) });
+  const others = ['Known Forms', 'Druid cantrips', 'Prepared Druid spells', 'Primal Order'];
+  const before = await Promise.all(others.map((label) => row(label).textContent()));
+  await expect(spell(page, 'Web')).toBeVisible();
+  await row('Type of land').click();
+  await dialog.getByRole('radio', { name: /^Arid Land/ }).check();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(spell(page, 'Web')).toHaveCount(0);
+  for (const name of ['Blur', 'Burning Hands', 'Fire Bolt', 'Speak with Animals']) await expect(spell(page, name)).toBeVisible();
+  expect(await Promise.all(others.map((label) => row(label).textContent()))).toEqual(before);
+});
