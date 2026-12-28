@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
-import { editPicks } from '../rules/choices';
-import { derive, rest, type Hole } from '../rules/derive';
+import { isHomebrewId } from '../homebrew/model';
+import { clearPicks, editPicks } from '../rules/choices';
+import { derive, rest, type ActiveChoice, type Hole } from '../rules/derive';
 import { AbilityPanel, scoreFieldId } from './AbilityPanel';
 import { ChoicePicker } from './ChoicePicker';
 import { ChoiceRows } from './ChoiceRows';
@@ -9,6 +10,7 @@ import { EquipmentPanel } from './EquipmentPanel';
 import { FeatureList } from './FeatureList';
 import { ABILITY_NAMES } from './format';
 import { HeaderFields } from './HeaderFields';
+import { couldNotOpen } from './heldHomebrew';
 import { focusHole, HolesPanel } from './HolesPanel';
 import { useLibrary } from './LibraryContext';
 import { NumbersPanel } from './NumbersPanel';
@@ -46,9 +48,17 @@ export function SheetScreen(p: {
 
   const use = (key: string, used: number) => change({ trackersUsed: { ...character.trackersUsed, [key]: used } });
 
-  /** Forgets every pick of a choice, one that is gone too: otherwise backups would warn about it for ever. */
-  const pickNone = (key: string) => {
-    if (character.choices[key]?.length) change({ choices: { ...character.choices, [key]: [] } });
+  /** Whether it is homebrew that was deleted, as far as can be told, and not only homebrew that can't be opened now. */
+  const isGone = (id: string) =>
+    isHomebrewId(id) && !couldNotOpen(id) && !library.subclasses.some((sub) => sub.id === id);
+
+  /** Takes back the pick, and forgets any that is gone: otherwise backups would warn about it for ever. */
+  const pickNone = (active: ActiveChoice) => {
+    const stored = character.choices[active.key] ?? [];
+    const picks = clearPicks(character, active, isGone);
+    // He can tap it when it is what shows already.
+    if (picks.length === stored.length && picks.every((entry, i) => entry === stored[i])) return;
+    change({ choices: { ...character.choices, [active.key]: picks } });
   };
 
   const openChoice = (key: string) => {
@@ -121,7 +131,7 @@ export function SheetScreen(p: {
             onChange={(chosen) =>
               change({ choices: { ...character.choices, [open.key]: editPicks(character, open, chosen) } })
             }
-            onNone={() => pickNone(open.key)}
+            onNone={() => pickNone(open)}
             onClose={closeChoice}
           />
         )}

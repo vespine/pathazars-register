@@ -230,6 +230,18 @@ export function editPicks(c: Character, active: ActiveChoice, chosen: string[]):
   return others.length > 0 ? picks : picks.filter((entry) => !isTakenBack(entry));
 }
 
+/**
+ * What to store for a choice once he says that he wants none in it. The picks that don't count for now stay,
+ * but for those that `isGone` says can't come back.
+ */
+export function clearPicks(c: Character, active: ActiveChoice, isGone: (id: string) => boolean): string[] {
+  const { key, held } = active;
+  const stored = c.choices[key] ?? [];
+  const kept = [...stored.keys()].filter((i) => held.includes(i) || !isGone(idOf(stored[i]!)));
+  const choices = { ...c.choices, [key]: kept.map((i) => stored[i]!) };
+  return editPicks({ ...c, choices }, { ...active, held: held.map((i) => kept.indexOf(i)) }, []);
+}
+
 /** The entries with those at these places changed. */
 function inPlace(entries: string[], places: number[], changed: string[]): string[] {
   const result = [...entries];
