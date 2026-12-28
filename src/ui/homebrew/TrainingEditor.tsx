@@ -3,12 +3,28 @@ import { ABILITY_NAMES } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { Block, NamesField, TickBoxes } from './fields';
 
-const ARMOR: [Armor['category'] | 'shields', string][] = [
+export const ARMOR: [Armor['category'] | 'shields', string][] = [
   ['light', 'Light armour'],
   ['medium', 'Medium armour'],
   ['heavy', 'Heavy armour'],
   ['shields', 'Shields'],
 ];
+
+/** Kinds of armour, with Shields beside them. */
+export function ArmorTicks(p: {
+  armor: Armor['category'][];
+  shields: boolean;
+  onChange(change: { armor: Armor['category'][]; shields: boolean }): void;
+}) {
+  return (
+    <TickBoxes
+      label="Armour"
+      options={ARMOR}
+      ticked={[...p.armor, ...(p.shields ? (['shields'] as const) : [])]}
+      onChange={(ticked) => p.onChange({ armor: ticked.filter((a) => a !== 'shields'), shields: ticked.includes('shields') })}
+    />
+  );
+}
 
 export function TrainingEditor(p: { id: string; training: Training; onChange(t: Training): void; onRemove(): void }) {
   const { training: t } = p;
@@ -29,14 +45,7 @@ export function TrainingEditor(p: { id: string; training: Training; onChange(t: 
         ticked={t.saves ?? []}
         onChange={(saves) => change({ saves })}
       />
-      <TickBoxes
-        label="Armour"
-        options={ARMOR}
-        ticked={[...(t.armor ?? []), ...(t.shields ? (['shields'] as const) : [])]}
-        onChange={(ticked) =>
-          change({ armor: ticked.filter((a) => a !== 'shields'), shields: ticked.includes('shields') })
-        }
-      />
+      <ArmorTicks armor={t.armor ?? []} shields={t.shields ?? false} onChange={change} />
       <NamesField label="Weapons" names={t.weapons ?? []} onChange={(weapons) => change({ weapons })} />
       <NamesField label="Tools" names={t.tools ?? []} onChange={(tools) => change({ tools })} />
       <NamesField label="Languages" names={t.languages ?? []} onChange={(languages) => change({ languages })} />
