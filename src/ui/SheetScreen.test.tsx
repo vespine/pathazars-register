@@ -135,7 +135,7 @@ test('editing a choice at a lower level keeps the picks the level hides', async 
   await choose('Level', '3');
   await fireEvent.click(button(/Weapon Mastery.*Change/));
   await fireEvent.click(picker().getByLabelText(/Handaxe/));
-  expect(saved().choices[key]).toEqual(['greataxe']); // the hidden pick does not step in
+  expect(saved().choices[key]).toEqual(['greataxe', 'taken-back:handaxe', 'maul']); // the hidden pick does not step in
   await fireEvent.click(picker().getByLabelText(/Handaxe/));
   await fireEvent.click(picker().getByRole('button', { name: 'Done' }));
   expect(button(/Weapon Mastery.*Change/).textContent).not.toContain('Maul');

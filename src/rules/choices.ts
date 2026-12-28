@@ -30,8 +30,8 @@ export interface ActiveChoice {
   chosen: string[];
   /** Options already granted or taken elsewhere, or whose own conditions aren't met. */
   unavailable: string[];
-  /** The stored picks that can't count for now, whatever the count: not offered, or unavailable. */
-  waiting?: string[];
+  /** Where in the stored picks those are that fill its places, the ones he has taken back included. */
+  held: number[];
   /** The key of the feature that offers it, unless it comes with the content item itself. */
   featureKey?: string;
   /** abilityBoost only, and set by `derive`: the scores it can't raise any further, if there are any. */
@@ -51,8 +51,9 @@ interface Slot {
   featureKey?: string;
   /** Belongs to an option of another choice. */
   nested?: true;
-  /** Set once its picks are worked out. */
+  /** Set, both of them, once its picks are worked out. */
   chosen?: string[];
+  held?: number[];
 }
 
 /** What offers some choices: an item, a feature or a picked option. */
@@ -136,7 +137,7 @@ const allows = (o: Option, level: number, chosen: string[]): boolean =>
 const copiesIn = (ids: string[], id: string): number => ids.filter((p) => p === id).length;
 
 /** Those left once each of `gone` has been taken out, once for each time it is there. */
-export function without(ids: string[], gone: string[]): string[] {
+function without(ids: string[], gone: string[]): string[] {
   const left = [...gone];
   return ids.filter((id) => {
     const i = left.indexOf(id);
@@ -145,59 +146,104 @@ export function without(ids: string[], gone: string[]): string[] {
   });
 }
 
+/**
+ * Goes before the id of a pick he took back while others didn't count. It fills the place that the pick
+ * would, at any level, so that none of the others steps into it. No option has such an id, so a version of
+ * the app that doesn't know them passes over them.
+ */
+const TAKEN_BACK = 'taken-back:';
+const isTakenBack = (entry: string): boolean => entry.startsWith(TAKEN_BACK);
+const idOf = (entry: string): string => (isTakenBack(entry) ? entry.slice(TAKEN_BACK.length) : entry);
+
 /** The first `count` usable picks. Storage is left as it is, so nothing is lost. */
-function countedPicks(c: Character, open: Slot, taken: string[] = []): string[] {
+function countedPicks(c: Character, open: Slot, taken: string[] = []): { chosen: string[]; held: number[] } {
   const { key, choice, count } = open;
+  const stored = c.choices[key] ?? [];
+  const ids = stored.map(idOf);
   const offered = new Map(choice.options.map((o) => [o.id, o]));
   const blocked = new Set(taken);
-  const possible = (c.choices[key] ?? []).filter((id) => {
-    const o = offered.get(id);
-    return o !== undefined && !blocked.has(id) && (o.level ?? 0) <= c.level;
+  const possible = [...stored.keys()].filter((i) => {
+    const o = offered.get(ids[i]!);
+    return o !== undefined && !blocked.has(o.id) && (o.level ?? 0) <= c.level;
   });
-  const fits = (chosen: string[], id: string) => chosen.length < count && copiesIn(chosen, id) < maxEach(open, id);
-  const needMet = (chosen: string[], id: string) => allows(offered.get(id)!, c.level, chosen);
+  const needMet = (among: string[], id: string) => allows(offered.get(id)!, c.level, among);
 
-  let chosen: string[] = [];
+  let held: number[] = [];
+  const heldIds = () => held.map((i) => ids[i]!);
+  const fits = (id: string) => held.length < count && copiesIn(heldIds(), id) < maxEach(open, id);
   const dropped = new Set<string>();
   for (;;) {
-    chosen = [];
-    for (const id of possible) if (!dropped.has(id) && fits(chosen, id)) chosen.push(id);
-    const failed = chosen.filter((id) => !needMet(chosen, id));
+    held = [];
+    for (const i of possible) if (!dropped.has(ids[i]!) && fits(ids[i]!)) held.push(i);
+    const failed = heldIds().filter((id) => !needMet(heldIds(), id));
     if (failed.length === 0) break;
     // Their places go to the next picks, one of which may be what another needs.
     for (const id of failed) dropped.add(id);
   }
   // That one may have come since, and left room.
-  for (let before = -1; before < chosen.length; ) {
-    before = chosen.length;
-    for (const id of possible) {
-      if (dropped.has(id) && needMet(chosen, id) && fits(chosen, id)) {
-        dropped.delete(id);
-        chosen.push(...possible.filter((p) => p === id).slice(0, Math.min(maxEach(open, id), count - chosen.length)));
-      }
+  for (let before = -1; before < held.length; ) {
+    before = held.length;
+    for (const i of possible) {
+      if (!held.includes(i) && dropped.has(ids[i]!) && needMet(heldIds(), ids[i]!) && fits(ids[i]!)) held.push(i);
     }
   }
-  return chosen;
-}
 
-/** The stored picks left out only because the level's count is already met. */
-export function hiddenPicks(stored: string[], { chosen, count, waiting = [] }: ActiveChoice): string[] {
-  return chosen.length < count ? [] : without(without(stored, chosen), waiting);
+  // What needs one that he took back holds its place too, but doesn't count.
+  let chosen = held.map((i) => stored[i]!).filter((entry) => !isTakenBack(entry));
+  while (!chosen.every((id) => needMet(chosen, id))) chosen = chosen.filter((id) => needMet(chosen, id));
+  return { chosen, held };
 }
 
 /**
- * What to store for a changed choice, where `active` is as it was before the change. The picks that
- * can't count for now are kept at the end, so that they come back when they can, but never before a newer
- * one. Hidden picks follow a full list, so a higher level brings them back. After an unfinished one they
- * would step into the gap, so they are left out.
+ * What to store for a choice once these are chosen in it. Only what he takes back goes, and at this level
+ * and above nothing steps into its place. Something new goes before the picks that don't count for now, so
+ * that none of those ever comes back instead of it.
  */
-export function withHidden(chosen: string[], hidden: string[], active: ActiveChoice): string[] {
-  const result = [...chosen];
-  if (chosen.length >= active.count) {
-    for (const id of hidden) if (copiesIn(result, id) < maxEach(active, id)) result.push(id);
+export function editPicks(c: Character, active: ActiveChoice, chosen: string[]): string[] {
+  const stored = c.choices[active.key] ?? [];
+  const held = active.held.map((i) => stored[i]!);
+  const others = stored.filter((_, i) => !active.held.includes(i));
+
+  for (const id of without(active.chosen, chosen)) held[held.lastIndexOf(id)] = TAKEN_BACK + id;
+
+  const optionOf = (entry: string) => active.choice.options.find((o) => o.id === idOf(entry));
+  // Neither what he took back nor what needs it counts, but they fill places.
+  const spare = (entry: string) => !chosen.includes(entry);
+  const needed = (entry: string) => held.some((e) => spare(e) && optionOf(e)?.needs === idOf(entry));
+  const added = without(chosen, active.chosen);
+  for (const id of added) {
+    // Its own old place, or else one that no other hangs on, rather what he took back than what waits.
+    let at = held.indexOf(TAKEN_BACK + id);
+    if (at < 0) at = held.findIndex((e) => isTakenBack(e) && !needed(e));
+    if (at < 0) at = held.findIndex((e) => spare(e) && !needed(e));
+    const [had] = held.splice(at < 0 ? held.length : at, 1, id);
+    if (had !== undefined && !isTakenBack(had)) others.push(had);
+    // It may have been one of those beyond the count.
+    const copies = (entries: string[]) => copiesIn(entries.map(idOf), id);
+    if (copies(held) + copies(others) > maxEach(active, id)) {
+      const extra = others.map(idOf).lastIndexOf(id);
+      if (extra >= 0) others.splice(extra, 1);
+    }
   }
-  // One may be among the hidden too, if it has stopped counting since those were noted.
-  return [...result, ...without(active.waiting ?? [], without(result, chosen))];
+  // What he adds may be what others wait for, if there is room for them.
+  for (let i = 0; added.length > 0 && i < others.length; i++) {
+    const o = optionOf(others[i]!);
+    const at = held.findIndex((e) => isTakenBack(e) && !needed(e));
+    if (at < 0 || isTakenBack(others[i]!) || !o?.needs || !allows(o, c.level, held)) continue;
+    [held[at]] = others.splice(i, 1);
+    i = -1;
+  }
+
+  const picks = added.length > 0 ? [...held, ...others] : inPlace(stored, active.held, held);
+  // With no others, there is nothing to hold back.
+  return others.length > 0 ? picks : picks.filter((entry) => !isTakenBack(entry));
+}
+
+/** The entries with those at these places changed. */
+function inPlace(entries: string[], places: number[], changed: string[]): string[] {
+  const result = [...entries];
+  places.forEach((place, i) => (result[place] = changed[i]!));
+  return result;
 }
 
 /** Everything that gives effects, with where it is. */
@@ -335,7 +381,7 @@ export function resolve(c: Character, lib: Library) {
     );
     const options = offered.map(({ id, name }) => ({ id, name }));
     const filled = { ...s, choice: { ...s.choice, options } };
-    const [picked] = countedPicks(c, filled);
+    const [picked] = countedPicks(c, filled).chosen;
     subclass ??= offered.find((sub) => sub.id === picked);
     return filled;
   });
@@ -390,8 +436,10 @@ export function resolve(c: Character, lib: Library) {
       const group = groupOf(s.choice);
       const already = group === undefined ? undefined : take(group);
       const blocked = s.choice.options.filter((o) => already?.has(tagOf(s.choice, o))).map((o) => o.id);
-      s.chosen = countedPicks(c, s, blocked);
-      const picked = pickedOptions({ choice: s.choice, chosen: s.chosen });
+      const { chosen, held } = countedPicks(c, s, blocked);
+      s.chosen = chosen;
+      s.held = held;
+      const picked = pickedOptions({ choice: s.choice, chosen });
       if (group !== undefined) take(group, picked.map((o) => tagOf(s.choice, o)));
       for (const o of picked) {
         if (!o.effects) continue;
@@ -418,23 +466,20 @@ export function resolve(c: Character, lib: Library) {
     character: c, library: lib, classId: cls?.id, casters, givers, slots, take, pickFrom,
   });
 
-  const choices: ActiveChoice[] = slots.map(({ key, choice, count, featureKey, chosen = [] }) => {
+  const choices: ActiveChoice[] = slots.map(({ key, choice, count, featureKey, chosen = [], held = [] }) => {
     const group = groupOf(choice);
     // One he only has prepared can still be made an always prepared one.
     const all = group === undefined ? undefined : choice.always && group === 'spell' ? always : take(group);
     const barred = (o: Option) =>
       !chosen.includes(o.id) && (all?.has(tagOf(choice, o)) || !allows(o, c.level, chosen));
     const unavailable = choice.options.filter(barred).map((o) => o.id);
-    const waiting = without(c.choices[key] ?? [], chosen).filter(
-      (id) => unavailable.includes(id) || !choice.options.some((o) => o.id === id),
-    );
     return {
       key,
       choice,
       count,
       chosen,
       unavailable,
-      ...(waiting.length > 0 && { waiting }),
+      held,
       ...(featureKey === undefined ? {} : { featureKey }),
     };
   });

@@ -3,7 +3,7 @@ import { newCharacter, type Character } from '../character/model';
 import { builtIn } from '../content';
 import { FULL_SLOTS, HALF_SLOTS, PACT_SLOTS } from '../content/srd52/shared/slots';
 import { byId } from '../content/testHelpers';
-import { hiddenPicks, withHidden } from './choices';
+import { editPicks } from './choices';
 import { derive, rest } from './derive';
 import type { Choice, ContentItem, Effect, Feature, Library, Option, Spell, SpellFilter } from './types';
 
@@ -61,15 +61,16 @@ const holes = (c: Character, l: Library) =>
   Object.fromEntries(derive(c, l).holes.filter((h) => h.choiceKey).map((h) => [h.id, h.missing]));
 /** One visit to a picker: each edit turns the picks that count into what he ticks next. */
 function visit(c: Character, l: Library, key: string, ...edits: ((chosen: string[]) => string[])[]): Character {
-  const hidden = hiddenPicks(c.choices[key] ?? [], active(c, l, key));
   for (const edit of edits) {
     const a = active(c, l, key);
-    c = { ...c, choices: { ...c.choices, [key]: withHidden(edit(a.chosen), hidden, a) } };
+    c = { ...c, choices: { ...c.choices, [key]: editPicks(c, a, edit(a.chosen)) } };
   }
   return c;
 }
 const tick = (id: string) => (chosen: string[]) => [...chosen, id];
-const untick = (id: string) => (chosen: string[]) => chosen.filter((p) => p !== id);
+/** How a pick he took back is stored. */
+const back = (id: string) => `taken-back:${id}`;
+const untick = (id: string) => (chosen: string[]) => chosen.toSpliced(chosen.lastIndexOf(id), 1);
 const only = (id: string) => () => [id];
 const known = (c: Character, l: Library) => derive(c, l).spells.map((s) => s.spell.id);
 const found = (c: Character, l: Library, id: string) => derive(c, l).spells.filter((s) => s.spell.id === id);
@@ -484,13 +485,14 @@ describe('an edit keeps the picks that don’t count for now', () => {
 
   it('above his slots, those beyond the count included', () => {
     const c = visit(hero({ [KEY]: ['ember', 'bolt', 'dig', 'ask'] }, { level: 1 }), lib(), KEY, untick('bolt'));
-    expect(c.choices[KEY]).toEqual(['dig', 'ask', 'ember']);
+    expect(c.choices[KEY]).toEqual(['ember', back('bolt'), 'dig', 'ask']);
+    expect(active(c, lib(), KEY).chosen).toEqual(['dig', 'ask']);
   });
 
   it('that he has from elsewhere, or that left his book', () => {
     const gift = lib({ features: [casting, feature('gift', { level: 3, effects: [{ kind: 'spells', spells: { 1: ['bolt'] } }] })] });
     const c = visit(hero({ [KEY]: ['bolt', 'dig', 'ask'] }), gift, KEY, untick('dig'));
-    expect(c.choices[KEY]).toEqual(['ask', 'bolt']);
+    expect(c.choices[KEY]).toEqual(['bolt', back('dig'), 'ask']);
 
     const book = lib({ features: [{ ...casting, choices: [
       spellChoice('book', 2, {}, { book: true }), spellChoice('prepared', 2, { among: 'book' }),
@@ -498,7 +500,7 @@ describe('an edit keeps the picks that don’t count for now', () => {
     let w = hero({ 'lamp:book': ['bolt', 'dig'], [KEY]: ['bolt', 'dig'] });
     w = visit(w, book, 'lamp:book', untick('bolt'), tick('fog'));
     w = visit(w, book, KEY, untick('dig'));
-    expect(w.choices[KEY]).toEqual(['bolt']);
+    expect(w.choices[KEY]).toEqual(['bolt', back('dig')]);
   });
 
   it('for want of the option they need, even in the same visit', () => {
@@ -508,11 +510,13 @@ describe('an edit keeps the picks that don’t count for now', () => {
     ] })] })] });
     const start = hero({ [TRICKS]: ['blade', 'late', 'sharper', 'mask'] });
     const off = visit(start, l, TRICKS, untick('blade'), tick('sight'));
-    expect(off.choices[TRICKS]).toEqual(['mask', 'sight', 'sharper', 'late']);
+    expect(active(off, l, TRICKS).chosen).toEqual(['sight', 'mask']);
+    expect(off.choices[TRICKS]).toEqual(expect.arrayContaining(['sharper', 'late']));
+    // With no room left for what came back, it waits on.
     const on = visit(off, l, TRICKS, tick('blade'));
-    expect(active(on, l, TRICKS).chosen).toEqual(['mask', 'sight', 'blade']);
-    expect(active(visit(on, l, TRICKS, untick('sight')), l, TRICKS).chosen).toEqual(['mask', 'blade']);
-    expect(active(visit(off, l, TRICKS, untick('sight'), tick('blade')), l, TRICKS).chosen).toEqual(['mask', 'blade', 'sharper']);
+    expect(active(on, l, TRICKS).chosen).toEqual(['blade', 'sight', 'mask']);
+    expect(active(visit(on, l, TRICKS, untick('sight')), l, TRICKS).chosen).toEqual(['blade', 'mask']);
+    expect(active(visit(off, l, TRICKS, untick('sight'), tick('blade')), l, TRICKS).chosen).toEqual(['blade', 'sharper', 'mask']);
   });
 
   it('in a choice of one, where the newer pick stays', () => {
@@ -520,12 +524,51 @@ describe('an edit keeps the picks that don’t count for now', () => {
     const c = visit(hero({ 'lamp:one': ['gale'] }, { level: 1 }), one, 'lamp:one', only('bolt'), only('dig'));
     expect(c.choices['lamp:one']).toEqual(['dig', 'gale']);
     expect(active({ ...c, level: 5 }, one, 'lamp:one').chosen).toEqual(['dig']);
-    expect(visit(c, one, 'lamp:one', () => []).choices['lamp:one']).toEqual(['gale']);
+    // Not one he gave up long ago instead of it.
+    const none = visit(c, one, 'lamp:one', () => []);
+    expect(none.choices['lamp:one']).toEqual([back('dig'), 'gale']);
+    expect(active({ ...none, level: 5 }, one, 'lamp:one').chosen).toEqual([]);
   });
 
-  it('but not what merely exceeds the count of an unfinished list', () => {
-    const c = visit(hero({ [KEY]: ['bolt', 'dig', 'ask', 'ember'] }), lib(), KEY, untick('bolt'));
-    expect(c.choices[KEY]).toEqual(['dig', 'ask']);
+  it('beyond the count, without letting them into the gap he left', () => {
+    const l = lib({ features: [{ ...casting, choices: [{ ...spellChoice('prepared', 3), count: { 1: 2, 3: 3, 5: 5 } }] }] });
+    const all = ['bolt', 'dig', 'ask', 'ember', 'fog'];
+    const at = (c: Character, level: number) => {
+      const { chosen, count } = active({ ...c, level }, l, KEY);
+      expect(holes({ ...c, level }, l)[KEY] ?? 0).toBe(count - chosen.length);
+      return chosen;
+    };
+
+    const gap = visit(hero({ [KEY]: all }, { level: 4 }), l, KEY, untick('dig'));
+    expect(gap.choices[KEY]).toEqual(['bolt', back('dig'), 'ask', 'ember', 'fog']);
+    expect(at(gap, 4)).toEqual(['bolt', 'ask']);
+    expect(at(gap, 5)).toEqual(['bolt', 'ask', 'ember', 'fog']);
+
+    // Something new takes the gap, at either level, even one that waited beyond the count.
+    for (const level of [4, 5]) {
+      expect(visit({ ...gap, level }, l, KEY, tick('gale')).choices[KEY]).toEqual(['bolt', 'gale', 'ask', 'ember', 'fog']);
+    }
+    const early = visit(gap, l, KEY, tick('fog'));
+    expect(early.choices[KEY]).toEqual(['bolt', 'fog', 'ask', 'ember']);
+    expect(at(visit(early, l, KEY, untick('fog')), 5)).toEqual(['bolt', 'ask', 'ember']);
+    expect(visit({ ...gap, level: 5 }, l, KEY, untick('fog')).choices[KEY]).toEqual(['bolt', 'ask', 'ember']);
+
+    // Further down, where some are above his slots, and with more taken back.
+    const two = visit({ ...gap, level: 1 }, l, KEY, untick('bolt'));
+    expect(two.choices[KEY]).toEqual([back('bolt'), back('dig'), 'ask', 'ember', 'fog']);
+    expect([1, 4, 5].map((level) => at(two, level))).toEqual([[], ['ask'], ['ask', 'ember', 'fog']]);
+  });
+
+  it('beyond the count, when what he unticks takes another with it', () => {
+    const TRICKS = 'lamp:tricks';
+    const l = lib({ features: [feature('tricks', { choices: [choice('tricks', { count: { 1: 2, 5: 4 }, options: [
+      option('blade'), option('sharper', { needs: 'blade' }), option('mask'), option('sight'),
+    ] })] })] });
+    const start = hero({ [TRICKS]: ['blade', 'sharper', 'mask', 'sight'] }, { level: 1 });
+    const c = visit(start, l, TRICKS, untick('blade'));
+    expect(active(c, l, TRICKS).chosen).toEqual([]);
+    expect(active({ ...c, level: 5 }, l, TRICKS).chosen).toEqual(['mask', 'sight']);
+    expect(active(visit({ ...c, level: 5 }, l, TRICKS, tick('blade')), l, TRICKS).chosen).toEqual(['blade', 'sharper', 'mask', 'sight']);
   });
 
   it('whatever he does at whatever level', () => {
@@ -552,32 +595,62 @@ describe('an edit keeps the picks that don’t count for now', () => {
     const copies = (ids: string[], id: string) => ids.filter((p) => p === id).length;
     let c = hero({}, { level: 5 });
     let kept = 0;
+    let unfinished = 0;
     for (let i = 0; i < 3000; i++) {
       c = { ...c, level: 1 + random(6) };
       const keys = derive(c, l).choices.map((a) => a.key);
       const key = keys[random(keys.length)]!;
       const before = active(c, l, key);
       const stored = c.choices[key] ?? [];
-      const excess = hiddenPicks(stored, before);
+      const beyond = before.chosen.length === before.count && stored.length > before.count;
       const gone = before.chosen.length > 0 && random(3) > 0 ? before.chosen[random(before.chosen.length)]! : undefined;
       if (gone !== undefined) c = visit(c, l, key, untick(gone));
       const now = active(c, l, key);
+      if (gone !== undefined) {
+        // At any level, what he unticked goes with what needs it, and from this one up nothing steps in.
+        for (let level = 1; level <= 6; level++) {
+          const at = (picks: string[]) => {
+            const known = { ...c, level, choices: { ...c.choices, [key]: picks } };
+            return derive(known, l).choices.find((a) => a.key === key);
+          };
+          const was = at(stored);
+          if (!was) continue;
+          let left = was.chosen;
+          if (left.includes(gone)) left = left.toSpliced(left.indexOf(gone), 1);
+          const hasNeed = (id: string) => {
+            const needs = was.choice.options.find((o) => o.id === id)?.needs;
+            return needs === undefined || left.includes(needs);
+          };
+          while (!left.every(hasNeed)) left = left.filter(hasNeed);
+          const is = at(c.choices[key]!)!.chosen;
+          const step = `step ${i}: ${key} at ${level}, ${stored} to ${c.choices[key]}`;
+          // Nothing is held back below this level if every pick counts here.
+          if (level < c.level) expect(is, step).toEqual(expect.arrayContaining(left));
+          else expect(is.toSorted(), step).toEqual(left.toSorted());
+        }
+        if (beyond) unfinished++;
+      }
+      const between = c.choices[key];
       const free = now.choice.options.filter((o) => !now.unavailable.includes(o.id) && !now.chosen.includes(o.id));
       const added = now.chosen.length < now.count && free.length > 0 && random(4) > 0 ? free[random(free.length)]!.id : undefined;
       if (added !== undefined) c = visit(c, l, key, tick(added));
 
       const after = c.choices[key] ?? [];
       for (const id of new Set(stored)) {
-        if (id === gone) continue;
-        // Beyond the count, a pick is let go with an unfinished list.
-        const least = copies(stored, id) - (gone === undefined ? 0 : copies(excess, id));
-        expect(copies(after, id), `step ${i}: ${id} in ${key}, ${stored} to ${after}`).toBeGreaterThanOrEqual(least);
-        if (!before.chosen.includes(id) && !excess.includes(id)) kept++;
+        if (id === gone || id.startsWith(back(''))) continue;
+        expect(copies(after, id), `step ${i}: ${id} in ${key}, ${stored} to ${after}`).toBeGreaterThanOrEqual(copies(stored, id));
+        if (!before.chosen.includes(id)) kept++;
       }
-      if (gone !== undefined && gone !== added && !excess.includes(gone)) expect(after).not.toContain(gone);
-      if (added !== undefined) expect(active(c, l, key).chosen).toContain(added);
+      if (gone !== undefined && gone !== added) expect(copies(after, gone)).toBe(copies(stored, gone) - 1);
+      if (added !== undefined) {
+        // It brings back only what was waiting for it.
+        const extra = active(c, l, key).chosen.filter((id) => !now.chosen.includes(id));
+        if (!now.chosen.includes(added)) expect(extra).toContain(added);
+        expect(extra.filter((id) => id !== added && !id.startsWith('sharp')), `step ${i}: ${added} in ${between} to ${after} at ${c.level}`).toEqual([]);
+      }
     }
     expect(kept).toBeGreaterThan(500);
+    expect(unfinished).toBeGreaterThan(200);
   });
 });
 
@@ -630,11 +703,13 @@ describe('options with conditions', () => {
     expect(active(c, l(1), `${KEY}/blast/which`)).toMatchObject({ count: 1, chosen: ['glow'] });
   });
 
-  it('keep hidden picks, repeats included', () => {
+  it('keep the picks beyond the count, repeats included', () => {
     const stored = ['blast', 'blast', 'blade'];
     const one = active(hero({ [KEY]: stored }), l(1), KEY);
-    expect(hiddenPicks(stored, one)).toEqual(['blast', 'blade']);
-    expect(withHidden(['blast'], ['blast', 'blade'], one)).toEqual(stored);
+    expect(one.chosen).toEqual(['blast']);
+    expect(editPicks(hero({ [KEY]: stored }), one, [])).toEqual([back('blast'), 'blast', 'blade']);
+    const c = visit(hero({ [KEY]: stored }), l(1), KEY, untick('blast'), tick('blast'));
+    expect(c.choices[KEY]).toEqual(stored);
   });
 });
 

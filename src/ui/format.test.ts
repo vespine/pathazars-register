@@ -4,7 +4,7 @@ import { pickedText } from './format';
 
 const picked = (kind: Choice['kind'], text: string) =>
   pickedText({
-    key: 'k', count: 1, chosen: ['a'], unavailable: [],
+    key: 'k', count: 1, chosen: ['a'], unavailable: [], held: [],
     choice: { id: 'c', label: 'C', count: { 1: 1 }, kind, options: [{ id: 'a', name: 'A', text }] },
   });
 
