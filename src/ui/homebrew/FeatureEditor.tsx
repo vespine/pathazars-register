@@ -2,7 +2,7 @@
 
 import type { ComponentChildren } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
-import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId } from '../../homebrew/model';
+import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId, usualFeatureLabel } from '../../homebrew/model';
 import { canAddBack } from '../../homebrew/usualParts';
 import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
 import { useLibrary } from '../LibraryContext';
@@ -45,6 +45,8 @@ const canAddFeatureBack = ({ choices = [], effects = [], spellcasting }: Feature
 export function FeatureEditor(p: {
   feature: Feature;
   withLevel: boolean;
+  /** The name of the class it is in, if that is a copy. */
+  copyName?: string;
   onChange(f: Feature): void;
   onRemove(): void;
   /** More buttons, beside the one that removes it. */
@@ -156,7 +158,7 @@ export function FeatureEditor(p: {
           key={choice.id}
           id={`${prefix}-choice-${choice.id}`}
           choice={choice}
-          placeholder={f.name}
+          placeholder={usualFeatureLabel(f.name, choice.kind, p.copyName)}
           forGood={!canAddBack(choice, p.withLevel)}
           onChange={(next) => setParts({ choices: choices.map((c) => (c === choice ? next : c)) })}
           onRemove={() => takeOut({ choices: choices.filter((c) => c !== choice) })}

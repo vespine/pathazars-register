@@ -341,6 +341,13 @@ describe('the spell page', () => {
     expect(container.textContent!.split('Fireball')).toHaveLength(2);
   });
 
+  test('leaves out a pick he took back, and has a line for another', () => {
+    const { container, spells, rows } = page(caster, { 'lamp:prepared': ['light', 'taken-back:fireball', 'detect-magic'] });
+    expect(rows.map((r) => r[1])).toEqual(['Light', 'Detect Magic']);
+    expect(within(spells).getByText('Lamplighter prepared: 1 more')).toBeDefined();
+    expect(container.textContent).not.toMatch(/taken-back|Fireball/);
+  });
+
   test('has lines for the spells still to choose, and says nothing of those he need not', () => {
     const { spells, front } = page(lib([{ ...casting, choices: [spellChoice('prepared', 9), spellChoice('copied', 99, { optional: true })] }]), {
       'lamp:prepared': ['light'],
@@ -399,6 +406,59 @@ describe('the spell page', () => {
     expect(within(spells).getByText('In the spellbook, not prepared')).toBeDefined();
     expect(rows.map((r) => r[1])).toEqual(['Shield', 'Sleep']);
     expect([...spells.querySelectorAll('.print-spell-texts h4')].map((h) => h.textContent)).toEqual(['Shield', 'Sleep']);
+  });
+
+  describe('what marks a spell he knows', () => {
+    const known: Partial<Choice> = { spells: { lists: {}, also: ['light', 'fire-bolt', 'fireball'], min: 0, max: 9, among: 'known' } };
+    const tricks: Choice = {
+      id: 'tricks', label: 'Tricks', count: { 1: 3 }, kind: 'plain',
+      options: [{ id: 'wick', name: 'Bright Wick', repeat: 2, choices: [spellChoice('wick', 1, known)] }],
+    };
+    const marked = lib([{ ...casting, choices: [spellChoice('prepared', 3), tricks, spellChoice('favourite', 1, known)] }]);
+    const prepared = { 'lamp:prepared': ['light', 'fire-bolt', 'fireball'] };
+
+    test('is printed beside it', () => {
+      const { rows } = page(marked, {
+        ...prepared, 'lamp:tricks': ['wick', 'wick'], 'lamp:tricks/wick/wick': ['light', 'fire-bolt'], 'lamp:favourite': ['light'],
+      });
+      expect(rows.map((r) => r[1])).toEqual(['Fire BoltBright Wick', 'LightBright Wick, Lamplighter favourite', 'Fireball']);
+    });
+
+    test('has a line while it is still to choose', () => {
+      const { spells, rows } = page(marked, { ...prepared, 'lamp:tricks': ['wick'] });
+      expect(rows.map((r) => r[1])).toEqual(['Fire Bolt', 'Light', 'Fireball']);
+      expect(within(spells).getByText('Lamplighter wick: 1 more')).toBeDefined();
+    });
+  });
+
+  describe('where it starts', () => {
+    const ownSheet = (l: Library, choices: Character['choices'] = {}) => page(l, choices).spells.classList.contains('print-own-sheet');
+    const gift = feature('Turnip Magic', { effects: [{ kind: 'spells', spells: { 1: ['light'] } }] });
+    const uses = (n: number) => Array.from({ length: n }, (_, i) => feature(`Trick ${i}`, { tracker: { id: `t${i}`, name: `Trick ${i}`, max: 3, shortRest: 0, longRest: 'all' } }));
+
+    test('is a sheet of its own only with spell slots', () => {
+      expect(ownSheet(caster, { 'lamp:prepared': ['light'] })).toBe(true);
+      expect(ownSheet(lib([], [gift]))).toBe(false);
+    });
+
+    test('is under what page 1 had no room for, if that is little', () => {
+      expect(page(lib([casting, ...uses(20)])).container.querySelector('.print-more')).not.toBeNull();
+      cleanup();
+      expect(ownSheet(lib([casting, ...uses(20)]))).toBe(false);
+      cleanup();
+      expect(ownSheet(lib([casting, ...uses(60)]))).toBe(true);
+    });
+  });
+
+  test('has numbers instead of boxes when there would be far too many', () => {
+    const many = Array.from({ length: 10 }, (_, i) => feature(`Lamp ${i}`, {
+      spellcasting: { ability: 'int', slots: { 1: Object.fromEntries(Array.from({ length: 9 }, (_, n) => [n + 1, 12])) }, restore: 'long' },
+      tracker: { id: `t${i}`, name: `Wicks ${i}`, max: 3, shortRest: 0, longRest: 'all' },
+    }));
+    const { container, spells } = page(lib(many));
+    expect(container.querySelectorAll('.tick-box')).toHaveLength(0);
+    expect(spells.querySelector('.print-slot')!.textContent).toBe('Level 1 of 12');
+    expect(within(container).getByText('Wicks 0').parentElement!.textContent).toContain('of 3');
   });
 
   test('prints HTML in a spell as text', () => {

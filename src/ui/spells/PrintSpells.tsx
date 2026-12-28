@@ -1,15 +1,23 @@
 import type { ComponentChildren } from 'preact';
-import type { Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
+import { useContext } from 'preact/hooks';
+import type { ActiveChoice, Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
 import { inOrder } from '../../rules/spells';
 import type { Spell } from '../../rules/types';
+import { OnlyNumbers } from '../boxes';
 import { backAfter, hasBoxes, signed, stillToChoose } from '../format';
 import { Blank, Stat, TickBoxes, Unmade, WriteCount } from '../printParts';
 import { numbersFor } from './SpellsPanel';
 import { SpellText } from './SpellText';
 import { abilityName, originText } from './words';
 
-/** The paper page for spells, with the full text of each if `describe` is set. */
-export function PrintSpells({ sheet, describe }: { sheet: Sheet; describe: boolean }) {
+/** The paper page for spells. */
+export function PrintSpells({ sheet, describe, ownSheet }: {
+  sheet: Sheet;
+  /** Prints the full text of each. */
+  describe: boolean;
+  /** Starts a new sheet for someone with spell slots. The few spells of anyone else follow on. */
+  ownSheet: boolean;
+}) {
   const { castings, spells, choices } = sheet;
   const book = [...sheet.book].sort(inOrder);
   const unmade = choices.filter((a) => a.choice.kind === 'spell' && stillToChoose(a));
@@ -22,8 +30,10 @@ export function PrintSpells({ sheet, describe }: { sheet: Sheet; describe: boole
     s.ability !== numbers[0]!.ability ||
     spells.some((other) => other !== s && other.spell.id === s.spell.id);
 
+  const marks = marksOf(choices);
+
   return (
-    <section class="print-spells">
+    <section class={ownSheet && castings.some((c) => c.slots.length > 0) ? 'print-spells print-own-sheet' : 'print-spells'}>
       <h2>Spells</h2>
       <div class="print-castings">
         {numbers.map((n) => (
@@ -45,6 +55,7 @@ export function PrintSpells({ sheet, describe }: { sheet: Sheet; describe: boole
         <SpellTable>
           {spells.map((s, i) => (
             <SpellRow key={s.key} spell={s.spell} above={spells[i - 1]?.spell} always={s.always}>
+              {marks.has(s.spell.id) && <small>{[...marks.get(s.spell.id)!].join(', ')}</small>}
               {standsOut(s) && <small>{originText(s)}</small>}
               <Free spell={s} />
             </SpellRow>
@@ -74,6 +85,19 @@ export function PrintSpells({ sheet, describe }: { sheet: Sheet; describe: boole
   );
 }
 
+/** What he has picked each spell he knows for, such as "Agonizing Blast", by the spell's id. */
+function marksOf(choices: ActiveChoice[]): Map<string, Set<string>> {
+  const marks = new Map<string, Set<string>>();
+  for (const { key, choice, chosen } of choices) {
+    if (choice.spells?.among !== 'known') continue;
+    // A choice inside an option has a key like 'choice/option/its own'.
+    const [outer, option] = key.split('/');
+    const from = option && choices.find((a) => a.key === outer)?.choice.options.find((o) => o.id === option);
+    for (const id of chosen) marks.set(id, (marks.get(id) ?? new Set()).add(from ? from.name : choice.label));
+  }
+  return marks;
+}
+
 function Slots({ casting: { slots, restore }, title }: { casting: SheetCasting; title: string }) {
   if (slots.length === 0) return null;
   return (
@@ -95,7 +119,7 @@ function Slots({ casting: { slots, restore }, title }: { casting: SheetCasting; 
 
 /** Boxes, or a line to write on where there would be too many or their number isn't known yet. */
 const Boxes = ({ max }: { max: number | null }) =>
-  hasBoxes({}, max) ? <TickBoxes count={max} /> : <WriteCount of={max ?? <Blank />} />;
+  !useContext(OnlyNumbers) && hasBoxes({}, max) ? <TickBoxes count={max} /> : <WriteCount of={max ?? <Blank />} />;
 
 const SpellTable = ({ children }: { children: ComponentChildren }) => (
   <table class="print-spell-table">

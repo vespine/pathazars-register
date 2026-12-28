@@ -3,6 +3,7 @@ import type { Character } from '../character/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { ActiveChoice, Sheet, TrackerNow } from '../rules/derive';
 import { Expert } from './AbilityPanel';
+import { OnlyNumbers, tooManyBoxes } from './boxes';
 import { FeatureText, PickTexts } from './FeatureText';
 import {
   ABILITY_NAMES, armorCosts, columnText, contentName, hasBoxes, pickedText, restNotes, signed, stillToChoose, trainingText,
@@ -14,6 +15,9 @@ import { PrintSpells } from './spells/PrintSpells';
 
 /** Kinds of choice whose picks are already printed under equipment or proficiencies. Spells have a page of their own. */
 const SHOWN_ELSEWHERE: ActiveChoice['choice']['kind'][] = ['equipment', 'language', 'tool'];
+
+/** What page 1 had no room for shares a sheet with the spells if it is no higher than this, in millimetres. */
+const LITTLE_LEFT = 90;
 
 /** The start of a name too long for the top of page 1. All of it is on the next page. */
 const shorten = (name: string) => (name.length > 60 ? `${name.slice(0, 59)}…` : name);
@@ -59,7 +63,8 @@ export function PrintSheet({ character: c, sheet, describeSpells }: {
         : [],
     )
     .sort((a, b) => Number(a.later) - Number(b.later));
-  const boxes = trackers.filter((t) => hasBoxes(t.tracker, t.max));
+  const onlyNumbers = tooManyBoxes(sheet);
+  const boxes = trackers.filter((t) => !onlyNumbers && hasBoxes(t.tracker, t.max));
   const counts = trackers.filter((t) => !boxes.includes(t));
   const armor = contentName(library.armor, c.armorId);
   const category = library.armor.find((a) => a.id === c.armorId)?.category;
@@ -149,6 +154,7 @@ export function PrintSheet({ character: c, sheet, describeSpells }: {
   const sections = planned.map((x, i) => ({ title: x.title, items: x.items.map((item) => item.node), fitted: fitted[i]! }));
   const proficiencies = sections.find((x) => x.title === 'Proficiencies')!;
   const equipment = sections.find((x) => x.title === 'Equipment')!;
+  const left = planned.flatMap((x, i) => x.items.slice(fitted[i])).reduce((sum, item) => sum + item.height, 0);
   const longNames = names.filter((name) => name !== shorten(name));
   const continued = [
     { title: 'Names', items: longNames.map((name) => <p key={name}>{name}</p>), fitted: 0 },
@@ -255,7 +261,9 @@ export function PrintSheet({ character: c, sheet, describeSpells }: {
         </div>
       )}
 
-      <PrintSpells sheet={sheet} describe={describeSpells} />
+      <OnlyNumbers.Provider value={onlyNumbers}>
+        <PrintSpells sheet={sheet} describe={describeSpells} ownSheet={left > LITTLE_LEFT || continued.length === 0} />
+      </OnlyNumbers.Provider>
 
       {sheet.features.length > 0 && (
         <section class="print-features">

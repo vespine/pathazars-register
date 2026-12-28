@@ -353,6 +353,11 @@
     break-before: page;
   }
 
+  .print-more + .print-spells:not(.print-own-sheet) {
+    margin-top: 5mm;
+    break-before: auto;
+  }
+
   .print-spells > h2 {
     margin-bottom: 2mm;
     border-bottom: 1.5px solid #000;
@@ -413,6 +418,7 @@
 
   .print-spells > .print-key {
     margin-top: 3mm;
+    break-after: avoid;
   }
 
   .print-spells > h3,
@@ -496,9 +502,15 @@
 
   .print-spells .print-unmade {
     display: flex;
+    flex-wrap: wrap;
     gap: 2mm;
     padding-top: 2mm;
     break-inside: avoid;
+  }
+
+  /* Room to write a name. */
+  .print-spells .print-unmade .blank {
+    min-width: 40mm;
   }
 
   .print-spell-texts {
@@ -535,6 +547,7 @@
     gap: 0.5mm 3mm;
     padding: 0;
     break-inside: avoid;
+    break-after: avoid;
   }
 
   .print-sheet .spell-facts :is(dt, dd) {

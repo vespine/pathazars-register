@@ -48,6 +48,11 @@ export const HIGHEST_LEVEL = 20;
 export const HIGHEST_SCORE = 30;
 const HIGHEST_SPELL_LEVEL = 9;
 export const BIGGEST_NUMBER = 999;
+// The most in one item, all features and options together. The sheet works out and draws every one of
+// these, so a file with many more would keep it from opening.
+export const MOST_SPELLS_GIVEN = 500;
+export const MOST_CASTINGS = 10;
+export const MOST_SPELL_CHOICES = 200;
 
 /** The prefix means a file can never pass its content off as built in. */
 const HOMEBREW_ID = /^hb-[A-Za-z0-9-]+$/;
@@ -95,21 +100,16 @@ const CHOICE_NOUNS: Record<Choice['kind'], string> = {
 export const usualLabel = (itemName: string, kind: Choice['kind']): string =>
   `${itemName} ${CHOICE_NOUNS[kind]}`.slice(0, LONGEST_NAME);
 
-const withChoices = (f: Feature, change: (c: Choice) => Choice): Feature =>
-  f.choices ? { ...f, choices: f.choices.map(change) } : f;
+/**
+ * What the choice of a feature is called while its label is blank: as the feature. But a copied class has
+ * the original's name in a feature such as "Rogue Subclass", and there the copy's own name counts.
+ */
+export const usualFeatureLabel = (featureName: string, kind: Choice['kind'], copyName: string | undefined): string =>
+  copyName !== undefined && kind === 'subclass' && /\S subclass$/i.test(featureName) ? usualLabel(copyName, kind) : featureName;
 
-/** Under a new name, which the labels of its features' choices follow if they had the old one. */
-export function renamed<T extends ContentItem>(item: T, name: string): T {
-  const relabel = (c: Choice) =>
-    c.label === usualLabel(item.name, c.kind) ? { ...c, label: usualLabel(name, c.kind) } : c;
-  return { ...item, name, features: item.features.map((f) => withChoices(f, relabel)) };
-}
-
-/** The record with its item changed, as of now. */
-export function withItem(h: Homebrew, item: ContentItem): Homebrew {
-  const named = item.name === h.item.name ? item : renamed({ ...item, name: h.item.name }, item.name);
-  return { ...h, schemaVersion: versionFor(h.kind, named), item: named, updatedAt: new Date().toISOString() } as Homebrew;
-}
+/** The record with its item changed, as of now. Labels are as he typed them, or blank to follow a name. */
+export const withItem = (h: Homebrew, item: ContentItem): Homebrew =>
+  ({ ...h, schemaVersion: versionFor(h.kind, item), item, updatedAt: new Date().toISOString() }) as Homebrew;
 
 function wrap(kind: HomebrewKind, id: string, item: ContentItem): Homebrew {
   const now = new Date().toISOString();
@@ -138,8 +138,10 @@ function withoutItemName(label: string, itemName: string): string {
 /** A part named after its feature is left blank, to follow it. The original's own name goes from the rest. */
 function withoutRepeatedNames(f: Feature, itemName: string): Feature {
   const own = (name: string) => (name === f.name ? '' : name);
-  // `renamed` changes the usual labels.
-  const label = (c: Choice) => (c.label === usualLabel(itemName, c.kind) ? c.label : own(withoutItemName(c.label, itemName)));
+  /** Whether a blank label gives the usual one, for whichever name the copy has. */
+  const follows = (c: Choice) =>
+    c.label === usualLabel(itemName, c.kind) && usualFeatureLabel(f.name, c.kind, itemName) === c.label;
+  const label = (c: Choice) => (follows(c) ? '' : own(withoutItemName(c.label, itemName)));
   return {
     ...f,
     ...(f.tracker && { tracker: { ...f.tracker, name: own(f.tracker.name) } }),
@@ -159,7 +161,8 @@ export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
   if (item.source === 'srd') original.features = original.features.map((f) => withoutRepeatedNames(f, item.name));
   const copy: ContentItem & { subclassesFrom?: string } = {
     // "(copy)" alone is not a name.
-    ...renamed(original, item.name.trim() ? withSuffix(item.name, ' (copy)') : item.name),
+    ...original,
+    name: item.name.trim() ? withSuffix(item.name, ' (copy)') : item.name,
     id,
     source: 'homebrew',
   };
@@ -212,6 +215,9 @@ class Reader {
   newer = false;
   /** The lowest that can hold what has been read so far. */
   version: 1 | 2 = 1;
+  private spellsGiven = 0;
+  private castings = 0;
+  private spellChoices = 0;
 
   private refuse<T>(instead: T): T {
     this.invalid = true;
@@ -363,7 +369,11 @@ class Reader {
       case 'spells':
         return present({
           kind,
-          spells: this.levels(e.spells, this.ids),
+          spells: this.levels(e.spells, (raw) => {
+            const ids = this.ids(raw);
+            this.spellsGiven += ids.length;
+            return ids;
+          }),
           free: this.optional(e.free, this.freeCasting),
         });
       case 'spellAbility':
@@ -388,6 +398,7 @@ class Reader {
 
   private spellcasting = (raw: unknown): Spellcasting => {
     const s = this.object(raw);
+    this.castings++;
     return {
       ability: this.oneOf(s.ability, ABILITIES),
       slots: this.levels(s.slots, (row) => this.levels(row, (n) => this.whole(n, 0), HIGHEST_SPELL_LEVEL)),
@@ -443,6 +454,7 @@ class Reader {
         const c = this.object(entry);
         const options = this.list(c.options, (o) => this.option(o, nested));
         this.unique(options.map((o) => o.id));
+        if (c.kind === 'spell') this.spellChoices++;
         return present({
           id: this.id(c.id),
           label: this.name(c.label),
@@ -505,6 +517,9 @@ class Reader {
     // A character's keys hold the item's id and the choice's or tracker's, whichever feature has it.
     this.unique([...choices, ...features.flatMap((f) => f.choices ?? [])].map((c) => c.id));
     this.unique(features.flatMap((f) => (f.tracker ? [f.tracker.id] : [])));
+    if (this.spellsGiven > MOST_SPELLS_GIVEN || this.castings > MOST_CASTINGS || this.spellChoices > MOST_SPELL_CHOICES) {
+      this.invalid = true;
+    }
     return present({
       id: this.id(i.id, HOMEBREW_ID),
       name: this.name(i.name),

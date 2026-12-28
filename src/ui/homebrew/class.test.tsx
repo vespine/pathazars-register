@@ -166,9 +166,11 @@ describe('a copied Rogue', () => {
     }
     await type('Name', 'Toll Keeper', region('About the class'));
     await waitFor(async () => expect((await stored(id)).item.name).toBe('Toll Keeper'));
-    // The label of its subclass choice follows its name, and nothing else does.
-    const same = JSON.parse(JSON.stringify(before.item).replaceAll('Rogue (copy) subclass', 'Toll Keeper subclass'));
-    expect((await stored(id)).item).toEqual({ ...same, name: 'Toll Keeper' });
+    // Only the name is stored, and the label of its subclass choice follows it.
+    expect((await stored(id)).item).toEqual({ ...before.item, name: 'Toll Keeper' });
+    await tap('Rogue Subclass', level(3));
+    const label = group('Rogue Subclass').getByLabelText<HTMLInputElement>('What is being picked');
+    expect([label.value, label.placeholder]).toEqual(['', 'Toll Keeper subclass']);
   });
 
   test('every level shows what grows, at its value there', async () => {

@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Character } from '../character/model';
 import { derive } from '../rules/derive';
+import { OnlyNumbers, tooManyBoxes } from './boxes';
 import { displayName } from './format';
 import { useLibrary } from './LibraryContext';
 import { postCharacter } from './postCopy';
@@ -33,7 +34,8 @@ export function SheetRoute({ id, warning }: { id: string; warning: ComponentChil
 
 function SheetPage(p: { character: Character; warning: ComponentChildren; onChange(c: Character): void }) {
   const { character } = p;
-  const { spells, book } = derive(character, useLibrary());
+  const sheet = derive(character, useLibrary());
+  const { spells, book } = sheet;
   const [described, setDescribed] = useState(false);
   return (
     <>
@@ -44,7 +46,9 @@ function SheetPage(p: { character: Character; warning: ComponentChildren; onChan
           descriptions={spells.length + book.length > 0 ? { on: described, onChange: setDescribed } : undefined}
         />
       </RecordBar>
-      <SheetScreen character={character} onChange={p.onChange} printSpellTexts={described} />
+      <OnlyNumbers.Provider value={tooManyBoxes(sheet)}>
+        <SheetScreen character={character} onChange={p.onChange} printSpellTexts={described} />
+      </OnlyNumbers.Provider>
     </>
   );
 }

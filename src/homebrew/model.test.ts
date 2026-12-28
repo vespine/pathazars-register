@@ -4,6 +4,8 @@ import { byId } from '../content/testHelpers';
 import { FULL_SLOTS } from '../content/srd52/shared/slots';
 import type { Choice, ClassDef, ContentItem, Effect, Feature, Option, SpellFilter, Tracker } from '../rules/types';
 import { copyOf, newHomebrew, parseHomebrew, versionFor, withItem, type Homebrew, type HomebrewKind } from './model';
+import { forSheet } from './onSheet';
+import { subclassFeature } from './usualParts';
 
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
 const barbarian = byId(builtIn.classes, 'barbarian');
@@ -134,45 +136,109 @@ describe('a copied spellcaster', () => {
 });
 
 describe('the labels of a copy', () => {
-  const labels = (i: ContentItem) => i.features.flatMap((f) => (f.choices ?? []).map((c) => c.label || f.name));
-  const rename = (h: Homebrew, name: string) => withItem(h, { ...h.item, name });
+  /** As the sheet shows them. */
+  const labels = (h: Homebrew) => forSheet(h).features.flatMap((f) => (f.choices ?? []).map((c) => c.label));
+  const rogue = byId(builtIn.classes, 'rogue');
+  /** Every name on the way to this one, a key at a time: back to nothing, then letter by letter. */
+  const typed = (h: Homebrew, name: string): Homebrew => {
+    const back = [...h.item.name].map((_, i) => h.item.name.slice(0, -i - 1));
+    const on = [...name].map((_, i) => name.slice(0, i + 1));
+    return [...back, ...on].reduce((now, next) => withItem(now, { ...now.item, name: next }), h);
+  };
+  const withLabel = (h: Homebrew, label: string): Homebrew => {
+    const features = h.item.features.map((f) => ({ ...f, ...(f.choices && { choices: f.choices.map((c) => (c.kind === 'subclass' ? { ...c, label } : c)) }) }));
+    return withItem(h, { ...h.item, features });
+  };
 
-  test('follow its own name', () => {
-    const copy = copyOf('class', byId(builtIn.classes, 'rogue'));
-    expect(labels(copy.item)).toContain('Rogue (copy) subclass');
-    // As it is typed, and past a moment with no name at all.
-    const typed = ['', 'T', 'Toll', 'Toll Keeper'].reduce(rename, copy);
-    expect(labels(typed.item)).toEqual(expect.arrayContaining(['Toll Keeper subclass', 'Epic Boon']));
-    expect(labels(typed.item).join()).not.toMatch(/Rogue/);
-    expect(labels(copyOf('class', typed.item).item)).toContain('Toll Keeper (copy) subclass');
+  test('follow its own name, with nothing stored', () => {
+    const copy = copyOf('class', rogue);
+    expect(copy.item.features.flatMap((f) => f.choices ?? []).find((c) => c.kind === 'subclass')!.label).toBe('');
+    expect(labels(copy)).toContain('Rogue (copy) subclass');
+    const renamed = typed(copy, 'Toll Keeper');
+    expect(labels(renamed)).toEqual(expect.arrayContaining(['Toll Keeper subclass', 'Epic Boon']));
+    expect(labels(renamed).join()).not.toMatch(/Rogue/);
+    expect(renamed.item).toEqual({ ...copy.item, name: 'Toll Keeper' });
+    expect(labels(copyOf('class', renamed.item))).toContain('Toll Keeper (copy) subclass');
   });
 
   test('never have the original’s, whatever is copied', () => {
     const kinds = { species: builtIn.species, background: builtIn.backgrounds, class: [...builtIn.classes, lamplighter], subclass: builtIn.subclasses };
     for (const [kind, items] of Object.entries(kinds)) {
       for (const original of items) {
-        const renamed = rename(copyOf(kind as HomebrewKind, original), 'Turnip');
-        const choices = [...renamed.item.choices, ...renamed.item.features.flatMap((f) => f.choices ?? [])];
-        const all = [...choices, ...choices.flatMap((c) => c.options.flatMap((o) => o.choices ?? []))].map((c) => c.label);
+        const { choices, features } = forSheet(typed(copyOf(kind as HomebrewKind, original), 'Turnip'));
+        const own = [...choices, ...features.flatMap((f) => f.choices ?? [])];
+        const all = [...own, ...own.flatMap((c) => c.options.flatMap((o) => o.choices ?? []))].map((c) => c.label);
         expect(all.filter((l) => l.includes(original.name)), original.name).toEqual([]);
+        // What had a label of its own still has one, or he couldn't tell two choices apart.
+        const had = [...original.choices, ...original.features.flatMap((f) => f.choices ?? [])].map((c) => c.label);
+        expect(new Set(own.map((c) => c.label)).size, original.name).toBe(new Set(had).size);
       }
     }
-    expect(labels(copyOf('class', lamplighter).item)).toContain('Book');
-    expect(labels(copyOf('class', byId(builtIn.classes, 'bard')).item)).toEqual(expect.arrayContaining(['Cantrips', 'Prepared spells']));
+    expect(labels(copyOf('class', lamplighter))).toContain('Book');
+  });
+
+  test('read well in a copied Bard, before and after a new name, and tell its choices apart', () => {
+    const copy = copyOf('class', byId(builtIn.classes, 'bard'));
+    for (const [h, name] of [[copy, 'Bard (copy)'], [typed(copy, 'Toll Keeper'), 'Toll Keeper']] as const) {
+      expect(labels(h)).toEqual(expect.arrayContaining(['Cantrips', 'Prepared spells', `${name} subclass`]));
+      expect(new Set(labels(h)).size).toBe(labels(h).length);
+      expect(forSheet(h).choices.map((c) => c.label)).toEqual([`${name} skills`, 'Musical Instruments', `${name} starting equipment`]);
+      expect(labels(h).filter((l) => l.includes('Bard') && !l.startsWith(name))).toEqual([]);
+    }
+  });
+
+  test('stay as they are when he typed them, though the name passes through them', () => {
+    for (const label of ['Toll Keeper subclass', 'T subclass', 'Rogue (copy) subclass', 'Rogue subclass', ' subclass']) {
+      const h = typed(withLabel(copyOf('class', rogue), label), 'Toll Keeper');
+      const stored = h.item.features.flatMap((f) => f.choices ?? []).find((c) => c.kind === 'subclass')!;
+      expect(stored.label).toBe(label);
+      expect(typed(h, 'Lamplighter').item.features).toEqual(h.item.features);
+    }
   });
 
   test('stay as they are in a copy made before', () => {
-    const { item: i } = copyOf('class', byId(builtIn.classes, 'rogue'));
-    const old = { ...i, features: byId(builtIn.classes, 'rogue').features };
-    const before = labels(old);
-    expect(before).toEqual(expect.arrayContaining(['Rogue subclass', 'Rogue Epic Boon']));
-    expect(labels(rename({ ...copyOf('class', old), item: old } as Homebrew, 'Toll Keeper').item)).toEqual(before);
+    const old = { ...copyOf('class', rogue), item: { ...copyOf('class', rogue).item, features: rogue.features } } as Homebrew;
+    expect(labels(old)).toEqual(expect.arrayContaining(['Rogue subclass', 'Rogue Epic Boon']));
+    expect(labels(typed(old, 'Toll Keeper'))).toEqual(labels(old));
+    expect(labels({ ...copyOf('class', old.item) })).toEqual(labels(old));
+  });
+
+  test('go on showing the feature’s name where they were blank before', () => {
+    const blank = subclassFeature([], []);
+    const own = { ...newHomebrew('class').item, name: 'Toll Keeper', features: [blank, { ...blank, id: 'path', name: 'Path' }] };
+    const h = withItem(newHomebrew('class'), own);
+    expect(labels(h)).toEqual(['Subclass', 'Path']);
+    expect(labels(copyOf('class', h.item))).toEqual(['Subclass', 'Path']);
   });
 
   test('are never too long to save', () => {
-    const copy = rename(copyOf('class', byId(builtIn.classes, 'rogue')), 'x'.repeat(200));
-    expect(reasonFor(copy)).toBe('ok');
-    expect(labels(rename(copy, 'Toll Keeper').item)).toContain('Toll Keeper subclass');
+    const copy = withItem(copyOf('class', rogue), { ...rogue, name: 'x'.repeat(200) });
+    expect(Math.max(...labels(copy).map((l) => l.length))).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('what would be too much for the sheet is refused', () => {
+  const grants = (n: number, levels: number) => ({
+    kind: 'spells', spells: Object.fromEntries(many(levels, (i) => [i + 1, many(n / levels, (j) => `s${i}-${j}`)])),
+  });
+  const features = (n: number, make: (i: number) => object) => item({ features: many(n, (i) => ({ ...FEATURE, id: `f${i}`, ...make(i) })) });
+  const casts = { spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' } };
+  const spellChoices = (n: number, f: number) => many(n, (i) => ({ ...CHOICE, id: `c${f}-${i}`, kind: 'spell', options: [], spells: FILTER }));
+
+  test('spells given, counted over levels, features and options', () => {
+    expect(reasonFor(features(5, () => ({ effects: [grants(100, 20)] })))).toBe('ok');
+    expect(reasonFor(features(6, () => ({ effects: [grants(100, 20)] })))).toBe('invalid');
+    const inOptions = (n: number) =>
+      features(1, () => ({ choices: [{ ...CHOICE, options: many(n, (i) => ({ id: `o${i}`, name: '', effects: [grants(100, 1)] })) }] }));
+    expect([inOptions(5), inOptions(6)].map(reasonFor)).toEqual(['ok', 'invalid']);
+  });
+
+  test('features with spellcasting', () => {
+    expect([10, 11].map((n) => reasonFor(features(n, () => casts)))).toEqual(['ok', 'invalid']);
+  });
+
+  test('choices of spells', () => {
+    expect([1, 2, 3].map((n) => reasonFor(features(n, (i) => ({ choices: spellChoices(100, i) }))))).toEqual(['ok', 'ok', 'invalid']);
   });
 });
 

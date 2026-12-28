@@ -418,6 +418,24 @@ describe('mergeImport with homebrew', () => {
     expect([long.length, long.slice(-5)]).toEqual([200, 'x (2)']);
   });
 
+  it('leaves every label alone when it numbers a name', () => {
+    const labelled = (hitDie: number) =>
+      tollKeeper({ hitDie, features: [{ id: 'f', name: 'Path', level: 3, text: '', choices: [{ id: 's', label: 'Toll Keeper subclass', count: { 1: 1 }, kind: 'subclass', options: [] }] }] });
+    const [kept] = mergeImport(brew(labelled(8)), brew(labelled(10)), 'keepBoth', []).homebrew;
+    expect(kept!.item).toEqual({ ...labelled(10).item, id: kept!.id, name: 'Toll Keeper (2)' });
+  });
+
+  it('numbers thousands of the same name quickly, each with its own', () => {
+    const count = 4000;
+    const all = (hitDie: number, name: (i: number) => string) => brew(...Array.from({ length: count }, (_, i) => tollKeeper({ hitDie, name: name(i) }, `hb-${i}`)));
+    for (const name of [() => 'Toll Keeper', (i: number) => `Toll Keeper (${i + 1})`]) {
+      const began = performance.now();
+      const { homebrew } = mergeImport(all(8, name), all(10, name), 'keepBoth', []);
+      expect(performance.now() - began).toBeLessThan(2500);
+      expect(new Set(homebrew.map((h) => h.item.name)).size).toBe(count);
+    }
+  });
+
   it('points a background and a copied class at the new ids', () => {
     const lamplighter = (feet: string): Homebrew => {
       const h = newHomebrew('background');

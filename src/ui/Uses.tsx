@@ -1,5 +1,6 @@
-import { useId } from 'preact/hooks';
+import { useContext, useId } from 'preact/hooks';
 import type { TrackerNow } from '../rules/derive';
+import { OnlyNumbers } from './boxes';
 import { hasBoxes, restNotes, shown } from './format';
 import { NumberStepper } from './NumberStepper';
 
@@ -20,7 +21,7 @@ interface UsesProps {
 /** Boxes to tick as something is used, or a number when there are too many. */
 export function Uses(p: UsesProps) {
   const { max, boxName = (n) => `Use ${n} spent` } = p;
-  if (!hasBoxes(p.tracker, max)) return <Count {...p} />;
+  if (useContext(OnlyNumbers) || !hasBoxes(p.tracker, max)) return <Count {...p} />;
   return (
     <fieldset class="uses">
       <legend>{p.tracker.name}</legend>

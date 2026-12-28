@@ -1,7 +1,7 @@
 // Backup files. Anything read from one is untrusted: every record goes through parseCharacter or
 // parseHomebrew.
 
-import { newHomebrewId, parseHomebrew, renamed, withSuffix, type Homebrew } from '../homebrew/model';
+import { newHomebrewId, parseHomebrew, withSuffix, type Homebrew } from '../homebrew/model';
 import { idOf, isDate, isObject, isTakenBack, parseCharacter, record, TAKEN_BACK, type Character } from './model';
 
 export interface Contents {
@@ -220,13 +220,28 @@ function numbered(existing: Homebrew[], merged: Homebrew[], isMoved: (h: Homebre
   const replaced = new Set(merged.map((h) => h.id));
   const others = [...existing.filter((h) => !replaced.has(h.id)), ...merged.filter((h) => !isMoved(h))];
   const taken = new Set(others.map((h) => tag(h)));
+  /** Where to go on from a number that is known to be taken, so that thousands of one name stay quick. */
+  const after = new Map<string, number>();
+  const firstFree = (from: number, tagOf: (n: number) => string): number => {
+    const passed: string[] = [];
+    let n = from;
+    for (let key = tagOf(n); taken.has(key); key = tagOf(n)) {
+      passed.push(key);
+      n = after.get(key) ?? n + 1;
+    }
+    for (const key of passed) after.set(key, n);
+    return n;
+  };
   return merged.map((h) => {
     if (!isMoved(h)) return h;
     let { name } = h.item;
     const [, base, had] = /^(.+?)(?: \((\d{1,4})\))?$/s.exec(name.trim()) ?? [];
-    if (base) for (let n = Number(had ?? 1) + 1; taken.has(tag(h, name)); n++) name = withSuffix(base, ` (${n})`);
+    if (base && taken.has(tag(h))) {
+      const numberedName = (n: number) => withSuffix(base, ` (${n})`);
+      name = numberedName(firstFree(Number(had ?? 1) + 1, (n) => tag(h, numberedName(n))));
+    }
     taken.add(tag(h, name));
-    return { ...h, item: renamed<Homebrew['item']>(h.item, name) } as Homebrew;
+    return { ...h, item: { ...h.item, name } } as Homebrew;
   });
 }
 

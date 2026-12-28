@@ -1,4 +1,5 @@
 import { newInnerId } from '../../homebrew/model';
+import { itemName } from '../../homebrew/onSheet';
 import { subclassLevel } from '../../homebrew/usualParts';
 import type { Ability, Choice, ClassDef, Library } from '../../rules/types';
 import { ABILITY_NAMES } from '../format';
@@ -97,6 +98,7 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
         note={`Tap a feature to change it.${alsoOffers}`}
         features={cls.features}
         classChoices={choices}
+        copyName={subclassesFrom === undefined ? undefined : itemName('class', cls.name)}
         onChange={(features) => change({ features })}
       />
     </>
