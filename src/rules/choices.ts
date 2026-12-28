@@ -6,7 +6,7 @@ import { valueAt, type Ability, type Choice, type ContentItem, type Effect, type
 /** An ability whose score is already at, or above, the highest that a boost can raise it to. */
 export interface Topped {
   ability: Ability;
-  /** Without what raises it past that. */
+  /** As it is on the sheet. */
   score: number;
   /** One of this choice's own picks does nothing. */
   wasted: boolean;

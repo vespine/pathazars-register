@@ -90,7 +90,7 @@ test('notes and attribution stay on page 1, whatever the level and choices', asy
 
 /** With more ticks and choices than page 1 holds, the last of them follow it, before the features. */
 const PAST_PAGE_ONE = '.print-more, .print-features';
-/** All the features take 4 pages, or 5 with a wide font. */
+/** All the features. The finished Monk takes 5 pages with every font. */
 const MOST_AT_20 = 5;
 
 test('a finished Dragonborn Criminal shows the damage type, with page 1 on one page', async ({ page }) => {

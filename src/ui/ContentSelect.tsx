@@ -23,7 +23,7 @@ export function ContentSelect(p: {
   value: string | null;
   items: Item[];
   /** Something to know about the chosen item. */
-  note?: string | false;
+  note?: ComponentChildren;
   onChange(id: string | null): void;
   /** Goes below the drop-down. */
   children?: ComponentChildren;

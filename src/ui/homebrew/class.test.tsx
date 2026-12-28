@@ -58,6 +58,13 @@ const FIREBURST: Feature = {
 const lamplighter = (classId = 'fighter') =>
   named(newHomebrew('subclass'), 'Lamplighter', { classId, features: [FIREBURST, { id: 'glow', name: 'Glow', level: 7, text: '' }] });
 
+/** A button that can't be used, and says why. */
+function expectOff(name: string, why: string) {
+  const b = button(name) as HTMLButtonElement;
+  expect(b.disabled).toBe(true);
+  expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent).toBe(why);
+}
+
 /** Whatever was done in the form, what is stored can be loaded again. */
 async function expectSound(id: string) {
   const h = await stored(id);
@@ -126,9 +133,10 @@ describe('a blank class', () => {
     await start(`#/h/${h.id}`, 'Class: Unnamed class');
     await tap('Subclass choice');
     expect(at(3)).toEqual(['Subclass']);
-    // There can only be one.
-    expect(screen.queryByRole('button', { name: 'Subclass choice' })).toBeNull();
+    // There can only be one. The button stays, so that the others don't slide under his finger.
+    expectOff('Subclass choice', 'There is a subclass choice already, at level 3.');
     for (let i = 0; i < 5; i++) await tap('Raise ability scores');
+    expectOff('Raise ability scores', 'Every usual level raises ability scores already. For another level, change the level of one of them.');
     await tap('Extra Attack');
     expect([4, 8, 12, 16, 19].map((n) => at(n).length)).toEqual([1, 1, 1, 1, 1]);
     expect(at(5)).toEqual(['Extra Attack']);
@@ -151,7 +159,7 @@ describe('a copied Rogue', () => {
     const id = decodeURIComponent(location.hash.slice('#/h/'.length));
     const before = await stored(id);
     expect(at(3)).toEqual(['Rogue Subclass', 'Steady Aim']);
-    expect(screen.getByText(/It also offers the subclasses of the Rogue\./)).toBeDefined();
+    expect(screen.getByText(/This class also offers the subclasses of the Rogue\./)).toBeDefined();
     for (const f of before.item.features) {
       await fireEvent.click(document.getElementById(`open-${f.id}`)!);
       expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
@@ -280,6 +288,54 @@ describe('the level table', () => {
     await waitFor(async () => expect(await features()).toContain('Fast Hands'));
   });
 
+  test('one raise moved off its usual level makes room for another there', async () => {
+    const h = await setUp();
+    // The Epic Boon at 19 raises a score too.
+    expect((button('Raise ability scores') as HTMLButtonElement).disabled).toBe(true);
+    await tap('Ability Score Improvement (level 16)', level(16));
+    await pick('Level', '15', group('Ability Score Improvement (level 16)'));
+    await tap('Raise ability scores');
+    expect(at(15)).toEqual(['Slippery Mind', 'Ability Score Improvement (level 15)']);
+    expect(at(16)).toEqual(['Ability Score Improvement (level 16)']);
+    await waitFor(async () => expect((await stored(h.id)).item.features).toHaveLength(h.item.features.length + 1));
+  });
+
+  describe('a number that is refused', () => {
+    const refuse = async () => {
+      await setUp();
+      await tap('Epic Boon', level(19)); // so that the field is not in the first feature
+      await tap('Expertise', level(1));
+      await pick('How many to pick', 'number', group('Expertise'));
+      await type('Number', '9999999', group('Expertise'));
+      const field = group('Expertise').getByLabelText<HTMLInputElement>('Number');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      return field;
+    };
+    const expectKept = (field: HTMLInputElement) => {
+      expect(group('Expertise').getByLabelText('Number')).toBe(field);
+      expect(field.value).toBe('9999999');
+      expect(document.activeElement).toBe(field);
+    };
+
+    test.each([
+      ['Done', () => tap('Done')],
+      ['its own button', () => tap('Expertise', level(1))],
+      ['another feature', () => tap('Evasion', level(7))],
+      ['a new feature', () => tap('Add a feature at level 6')],
+      ['a usual part', () => tap('Extra Attack')],
+      ['another level', () => pick('Level', '2', group('Expertise'))],
+    ])('is not lost by %s', async (_, leave) => {
+      const field = await refuse();
+      await leave();
+      expectKept(field);
+      expect(group('Expertise').getByLabelText<HTMLSelectElement>('Level').value).toBe('1');
+      expect(at(6)).toEqual([]);
+      await type('Number', '3', group('Expertise'));
+      await tap('Done');
+      expect(screen.queryByRole('group', { name: 'Expertise' })).toBeNull();
+    });
+  });
+
   test('a class with no features at all', async () => {
     const h = named(tollKeeper(), 'Toll Keeper', { features: [] });
     await db.saveHomebrew(h);
@@ -307,6 +363,39 @@ describe('a subclass', () => {
     const own = (n: number) => at(n).features.filter((f) => f.sourceName === 'Lamplighter').map((f) => f.feature.name);
     expect([own(2), own(3), own(6), own(7)]).toEqual([[], ['Fireburst'], ['Fireburst'], ['Fireburst', 'Glow']]);
     expect(at(3).features.find((f) => f.feature.name === 'Fireburst')!.tracker!.max).toBe(3);
+  });
+
+  test('says at which level it can be picked, or that its class has no choice yet', async () => {
+    const cls = named(newHomebrew('class'), 'Toll Keeper');
+    const h = lamplighter('');
+    await db.saveHomebrew(cls);
+    await db.saveHomebrew(h);
+    await start(`#/h/${h.id}`, 'Subclass: Lamplighter');
+    const note = () => document.getElementById('subclass-of-note')!;
+    expect(note().textContent).toBe("Until you choose a class, this can't be picked.");
+    await pick('Which class it belongs to', 'fighter');
+    expect(note().textContent).toBe('It can be picked at level 3.');
+    await pick('Which class it belongs to', cls.id);
+    const warning = "Toll Keeper has no subclass choice yet, so this can't be picked. Open Toll Keeper and tap Subclass choice.";
+    expect(note().textContent).toBe(warning);
+    expect(within(note()).getByRole('link', { name: /Toll Keeper/ }).getAttribute('href')).toBe(`#/h/${cls.id}`);
+    await waitFor(async () => expect((await stored(h.id)).item).toMatchObject({ classId: cls.id }));
+
+    await goTo('#/homebrew', 'Homebrew');
+    const entry = () => within(screen.getByRole('listitem', { name: 'Lamplighter' }));
+    const inList = () => entry().queryByText(/has no subclass choice yet/);
+    await waitFor(() => expect(inList()!.textContent).toBe(warning));
+    await fireEvent.click(within(inList()!).getByRole('link', { name: /Toll Keeper/ }));
+    await goTo(`#/h/${cls.id}`, 'Class: Toll Keeper');
+    await tap('Subclass choice');
+    await pick('Level', '2', group('Subclass'));
+    await waitFor(async () => expect((await stored(cls.id)).item.features[0]).toMatchObject({ level: 2 }));
+
+    await goTo('#/homebrew', 'Homebrew');
+    await waitFor(() => expect(entry().getByText('Belongs to: Toll Keeper')).toBeDefined());
+    expect(inList()).toBeNull();
+    await goTo(`#/h/${h.id}`, 'Subclass: Lamplighter');
+    expect(note().textContent).toBe('It can be picked at level 2.');
   });
 
   test('can be made from where it is picked', async () => {
@@ -382,6 +471,27 @@ test('a copied Fighter keeps the rule that no style is picked twice, and says so
     expect(choice).toMatchObject({ distinct: 'fighting-style' });
     expect(choice!.options).toHaveLength(5);
   });
+});
+
+const NO_WAY_BACK = "You can't add this back here. To get it again, copy the original again.";
+const GONE = 'What you put in it will be gone.';
+
+test.each([
+  ['fighter', 'Fighting Style', 1, 'A pick from a list', NO_WAY_BACK],
+  ['fighter', 'Fighting Style', 1, 'Fighting Style', NO_WAY_BACK],
+  ['fighter', 'Fighting Style', 1, 'Defense', NO_WAY_BACK],
+  ['rogue', 'Expertise', 1, 'A pick from a list', NO_WAY_BACK],
+  ['rogue', 'Epic Boon', 19, 'Boon of Fate', NO_WAY_BACK],
+  ['rogue', 'Ability Score Improvement', 4, 'A pick from a list', GONE],
+  ['rogue', 'Rogue Subclass', 3, 'Subclass choice', GONE],
+  ['rogue', 'Evasion', 7, 'Evasion', GONE],
+])('in a copied %s, %s at level %i: removing “%s” says what is lost', async (from, name, n, what, says) => {
+  const h = copyOf('class', byId(builtIn.classes, from));
+  await db.saveHomebrew(h);
+  await start(`#/h/${h.id}`, /^Class: /);
+  await tap(name, level(n));
+  await tap(`Remove: ${what}`, group(name));
+  expect(dialog().getByText(/will be gone|add this back/).textContent).toBe(says);
 });
 
 test('a long list of options is folded away until he asks for it', async () => {

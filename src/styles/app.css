@@ -90,6 +90,7 @@ small,
   color: var(--ink-soft);
   font-size: 0.875rem;
   font-weight: normal;
+  overflow-wrap: anywhere;
 }
 
 .visually-hidden {
@@ -635,6 +636,7 @@ summary {
   min-height: var(--touch);
   padding: 11px 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -794,6 +796,12 @@ h2 + .dialog-buttons {
   justify-self: stretch;
   gap: 12px;
   margin-top: 8px;
+}
+
+/* In a sentence. The padding is only to make it easy to touch. */
+.note a {
+  padding: 14px 0;
+  color: var(--accent);
 }
 
 .make-own {
@@ -1037,6 +1045,7 @@ fieldset.field {
 }
 
 .level > .feature-editor {
+  scroll-margin: 8px;
   grid-column: 1 / -1;
   border: 2px solid var(--accent);
 }

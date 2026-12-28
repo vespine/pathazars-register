@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { LONGEST_LIST, newInnerId } from '../../homebrew/model';
+import { canAddOptionBack } from '../../homebrew/usualParts';
 import type { Choice, Option } from '../../rules/types';
 import { useLibrary } from '../LibraryContext';
 import { AmountField } from './AmountField';
@@ -39,6 +40,8 @@ export function ChoiceEditor(p: {
   choice: Choice;
   /** What it is called while it has no label. */
   placeholder: string;
+  /** The form can't make another like it. */
+  forGood: boolean;
   onChange(c: Choice): void;
   onRemove(): void;
 }) {
@@ -57,7 +60,13 @@ export function ChoiceEditor(p: {
   const anyExtras = [...extras.values()].some((lines) => lines.length > 0);
 
   return (
-    <Block id={p.id} title={subclass ? 'Subclass choice' : 'A pick from a list'} ask={!own || options.some(written)} onRemove={p.onRemove}>
+    <Block
+      id={p.id}
+      title={subclass ? 'Subclass choice' : 'A pick from a list'}
+      ask={!own || options.some(written)}
+      forGood={p.forGood}
+      onRemove={p.onRemove}
+    >
       <TextField
         label="What is being picked"
         placeholder={p.placeholder}
@@ -104,6 +113,7 @@ export function ChoiceEditor(p: {
                       <RemoveButton
                         what={o.name.trim() || `Option ${i + 1}`}
                         ask={written(o)}
+                        forGood={!canAddOptionBack(o)}
                         onRemove={() => {
                           setOptions(options.filter((other) => other !== o));
                           focusNext(addId);

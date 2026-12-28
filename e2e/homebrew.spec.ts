@@ -16,7 +16,7 @@ async function clearEverything(page: Page, context: BrowserContext) {
 /** Nothing is off the side of the screen, or too small to touch. */
 async function expectToFit(page: Page, where: string) {
   const small = await page.evaluate(() => {
-    const controls = 'main button, main a.button, main a.make-own, main select, main textarea, main input:not([type=checkbox], [type=radio]), main label:has(input)';
+    const controls = 'main button, main a.button, main a.make-own, main .note a, main select, main textarea, main input:not([type=checkbox], [type=radio]), main label:has(input)';
     return [...document.querySelectorAll(controls)]
       .filter((el) => el.checkVisibility())
       .map((el) => ({ el, box: el.getBoundingClientRect() }))
@@ -280,10 +280,54 @@ for (const [width, height] of [[360, 740], [800, 1280], [1280, 800]] as const) {
     await expect(moved).toBeFocused();
     await expect(moved).toBeInViewport();
 
+    // A usual part opens where he can see it, and not only its name.
+    const extra = page.getByRole('button', { name: 'Extra Attack', exact: true }).first();
+    await extra.scrollIntoViewIfNeeded();
+    await extra.click();
+    const added = feature(page, 'Extra Attack');
+    await expect(added.getByLabel('Name', { exact: true })).toBeFocused();
+    const box = (await added.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + Math.min(box.height, height)).toBeLessThanOrEqual(height + 1);
+
     await openHomebrew(page);
     await expectToFit(page, 'list');
+    await page.getByRole('button', { name: 'Make a new class' }).click();
+    const row = page.getByRole('group', { name: 'Add a common part, ready made:' });
+    const places = () => row.getByRole('button').evaluateAll((all) => all.map((b) => [b.textContent, (b as HTMLElement).offsetLeft, (b as HTMLElement).offsetTop - (b.parentElement as HTMLElement).offsetTop]));
+    await expect(row.getByRole('button')).toHaveCount(3);
+    const start = await places();
+    await page.getByRole('region', { name: 'About the class' }).getByLabel('Name').fill('K'.repeat(60));
+    await openHomebrew(page);
+    await page.getByRole('button', { name: 'Make a new subclass' }).click();
+    await page.getByRole('region', { name: 'About the subclass' }).getByLabel('Name').fill('Lamplighter');
+    await page.getByLabel('Which class it belongs to').selectOption('K'.repeat(60));
+    await expectToFit(page, 'subclass with no choice');
+    await page.getByRole('link', { name: 'Back to homebrew' }).click();
+    await expectToFit(page, 'list with a subclass that has no choice');
+    await page.getByRole('link', { name: /^Open K+$/ }).last().click();
+    await row.getByRole('button', { name: 'Subclass choice' }).click();
+    expect(await places()).toEqual(start);
+    await expectToFit(page, 'usual parts');
+
+    await openHomebrew(page);
     await page.getByRole('button', { name: 'Make a new subclass' }).click();
     await page.getByRole('button', { name: 'Raise ability scores' }).click();
     await expectToFit(page, 'subclass');
   });
 }
+
+test('sixty letters without a space don’t widen the sheet on a phone', async ({ page }) => {
+  const LONG = 'W'.repeat(60);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('');
+  await copyTheRogue(page);
+  await addFeature(page, 1, LONG, 'Something that grows with level');
+  await feature(page, LONG).getByLabel('What is it?').fill(LONG);
+  await feature(page, LONG).getByLabel('Level 1', { exact: true }).fill(LONG);
+  await expectToFit(page, 'form');
+  await signTheRegister(page);
+  await finishCharacter(page, '3', { cls: 'Toll Keeper' });
+  await expect(page.locator('summary', { hasText: LONG })).toBeVisible();
+  await expectToFit(page, 'sheet');
+});

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId } from '../../homebrew/model';
-import { atLevel, extraAttackFeature, hasSubclassChoice, improvementFeature, subclassFeature } from '../../homebrew/usualParts';
+import { atLevel, extraAttackFeature, improvementFeature, improvementLevel, subclassFeature, subclassLevel } from '../../homebrew/usualParts';
 import { stepAt, type Choice, type Feature } from '../../rules/types';
 import { FeatureEditor, featureLevelId, featureNameId } from './FeatureEditor';
 import { useFocusNext } from './fields';
@@ -42,6 +42,17 @@ export function LevelTable(p: {
   const { features, classChoices, onChange } = p;
   const [open, setOpen] = useState<string | null>(null);
   const focusNext = useFocusNext();
+  const section = useRef<HTMLElement>(null);
+  const editor = () => section.current?.querySelector('.feature-editor');
+
+  /** A number that was refused would be lost with its field, so he is taken to it instead. */
+  const toMend = (): boolean => {
+    const refused = editor()?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    refused?.focus();
+    return Boolean(refused);
+  };
+  /** Puts back a drop-down whose change was not taken. */
+  const [, redraw] = useState(0);
 
   // Closing a long feature above the one he taps must not move it from under his finger.
   const held = useRef<{ button: HTMLElement; top: number } | null>(null);
@@ -53,37 +64,71 @@ export function LevelTable(p: {
     if (moved !== 0) document.documentElement.scrollTop += moved;
   });
 
+  // As much as fits of a new feature, not only the field that has the focus.
+  const added = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (added.current === null || added.current !== open) return;
+    added.current = null;
+    editor()?.scrollIntoView?.({ block: 'nearest' });
+  });
+
   const add = (feature: Feature) => {
+    if (toMend()) return;
     onChange([...features, feature]);
     setOpen(feature.id);
+    added.current = feature.id;
     focusNext(featureNameId(feature));
   };
   const close = (f: Feature) => {
+    if (toMend()) return;
     setOpen(null);
     focusNext(rowId(f));
   };
   const room = features.length < LONGEST_LIST;
+  const raiseAt = improvementLevel(features);
+  const chosenAt = subclassLevel(features);
 
   return (
-    <section class="panel form-fields" aria-labelledby="levels-title">
+    <section ref={section} class="panel form-fields" aria-labelledby="levels-title">
       <h2 id="levels-title">Levels</h2>
       <p class="note">{p.note}</p>
       {room && (
         <div class="usual-parts" role="group" aria-labelledby="usual-title">
           <p id="usual-title">Add a common part, ready made:</p>
           <div class="toolbar">
-            {classChoices && !hasSubclassChoice(features) && (
-              <button type="button" onClick={() => add(subclassFeature(features, classChoices))}>
+            {/* These stay when they can't be used, so that the others don't move under his finger. */}
+            {classChoices && (
+              <button
+                type="button"
+                disabled={chosenAt !== undefined}
+                aria-describedby={chosenAt === undefined ? undefined : 'one-subclass'}
+                onClick={() => add(subclassFeature(features, classChoices))}
+              >
                 Subclass choice
               </button>
             )}
-            <button type="button" onClick={() => add(improvementFeature(features))}>
+            <button
+              type="button"
+              disabled={raiseAt === undefined}
+              aria-describedby={raiseAt === undefined ? 'all-raised' : undefined}
+              onClick={() => raiseAt !== undefined && add(improvementFeature(raiseAt))}
+            >
               Raise ability scores
             </button>
             <button type="button" onClick={() => add(extraAttackFeature())}>
               Extra Attack
             </button>
           </div>
+          {classChoices && chosenAt !== undefined && (
+            <p class="note" id="one-subclass">
+              There is a subclass choice already, at level {chosenAt}.
+            </p>
+          )}
+          {raiseAt === undefined && (
+            <p class="note" id="all-raised">
+              Every usual level raises ability scores already. For another level, change the level of one of them.
+            </p>
+          )}
         </div>
       )}
       <ol class="levels">
@@ -102,6 +147,7 @@ export function LevelTable(p: {
                     type="button"
                     aria-expanded={f === editing}
                     onClick={(e) => {
+                      if (toMend()) return;
                       held.current = { button: e.currentTarget, top: e.currentTarget.getBoundingClientRect().top };
                       setOpen(f === editing ? null : f.id);
                     }}
@@ -137,6 +183,7 @@ export function LevelTable(p: {
                   withLevel
                   onChange={(next) => {
                     const moved = next.level !== editing.level;
+                    if (moved && toMend()) return redraw((n) => n + 1);
                     const result = moved ? atLevel({ ...next, level: editing.level }, next.level) : next;
                     onChange(features.map((f) => (f === editing ? result : f)));
                     // It is now in another part of the page, still open.

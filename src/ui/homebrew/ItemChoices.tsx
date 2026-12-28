@@ -22,6 +22,7 @@ export function ItemChoices(p: {
             id={`choice-${c.id}`}
             choice={c}
             placeholder={usualLabel(itemName(p.kind, name), c.kind)}
+            forGood
             onChange={(next) => p.onChange(choices.map((other) => (other === c ? next : other)))}
             onRemove={() => p.onChange(choices.filter((other) => other !== c))}
           />

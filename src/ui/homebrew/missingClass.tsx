@@ -1,10 +1,13 @@
-// What a subclass says about its class, which may have been deleted.
+// What a subclass says about its class, which may have been deleted, or have no subclass choice.
 
 import { useEffect, useState } from 'preact/hooks';
 import { isHomebrewId } from '../../homebrew/model';
+import { subclassLevel } from '../../homebrew/usualParts';
+import type { ClassDef } from '../../rules/types';
 import { deletedClassName } from '../../storage/db';
 import { couldNotOpen } from '../heldHomebrew';
 import { useLibrary } from '../LibraryContext';
+import { editHref } from '../useRoute';
 
 /** What a missing class was called, if it was deleted on this device. */
 function useDeletedName(classId: string, missing: boolean): string | null {
@@ -33,10 +36,34 @@ export function useMissingClass(classId: string): string | null {
   return name === null ? `a class that ${why}` : `${name}, which ${why}`;
 }
 
-/** A line for the list of homebrew. */
+/** Only his own classes can be without one. */
+const NoSubclassChoice = ({ cls }: { cls: ClassDef }) => (
+  <>
+    {cls.name} has no subclass choice yet, so this can't be picked. <a href={editHref(cls.id)}>Open {cls.name}</a> and tap
+    Subclass choice.
+  </>
+);
+
+/** Whether a character with this class can pick the subclass, and when. */
+export function WhenPicked({ cls }: { cls: ClassDef | undefined }) {
+  if (!cls) return <>Until you choose a class, this can't be picked.</>;
+  const level = subclassLevel(cls.features);
+  return level === undefined ? <NoSubclassChoice cls={cls} /> : <>It can be picked at level {level}.</>;
+}
+
+/** Lines for the list of homebrew. */
 export function BelongsTo({ classId }: { classId: string }) {
   const { classes } = useLibrary();
   const missing = useMissingClass(classId);
-  const name = classes.find((c) => c.id === classId)?.name;
-  return <p class="note">Belongs to: {missing ? `${missing}.` : (name ?? 'no class yet')}</p>;
+  const cls = classes.find((c) => c.id === classId);
+  return (
+    <>
+      <p class="note">Belongs to: {missing ? `${missing}.` : (cls?.name ?? 'no class yet')}</p>
+      {cls && subclassLevel(cls.features) === undefined && (
+        <p class="note">
+          <NoSubclassChoice cls={cls} />
+        </p>
+      )}
+    </>
+  );
 }

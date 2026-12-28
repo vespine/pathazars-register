@@ -4,7 +4,7 @@ import { useLibrary } from '../LibraryContext';
 import { TextField } from './fields';
 import { ItemChoices } from './ItemChoices';
 import { LevelTable } from './LevelTable';
-import { useMissingClass } from './missingClass';
+import { useMissingClass, WhenPicked } from './missingClass';
 
 export function SubclassForm({ subclass, onChange }: { subclass: Subclass; onChange(s: Subclass): void }) {
   const { classes } = useLibrary();
@@ -28,9 +28,11 @@ export function SubclassForm({ subclass, onChange }: { subclass: Subclass; onCha
           value={subclass.classId || null}
           items={classes}
           note={
-            missing
-              ? `It belongs to ${missing}. Choose another class, or load a backup that has it.`
-              : 'It can be picked on the sheet of any character with this class.'
+            missing ? (
+              `It belongs to ${missing}. Choose another class, or load a backup that has it.`
+            ) : (
+              <WhenPicked cls={classes.find((c) => c.id === subclass.classId)} />
+            )
           }
           onChange={(classId) => change({ classId: classId ?? '' })}
         />

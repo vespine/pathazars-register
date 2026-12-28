@@ -1,5 +1,5 @@
 import { newInnerId } from '../../homebrew/model';
-import { hasSubclassChoice } from '../../homebrew/usualParts';
+import { subclassLevel } from '../../homebrew/usualParts';
 import type { Ability, Choice, ClassDef, Library } from '../../rules/types';
 import { ABILITY_NAMES } from '../format';
 import { useLibrary } from '../LibraryContext';
@@ -40,8 +40,8 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
 
   const original = classes.find((c) => c.id === subclassesFrom)?.name;
   const alsoOffers =
-    subclassesFrom !== undefined && hasSubclassChoice(cls.features)
-      ? ` It also offers the subclasses of ${original ? `the ${original}` : 'the class it was copied from'}.`
+    subclassesFrom !== undefined && subclassLevel(cls.features) !== undefined
+      ? ` This class also offers the subclasses of ${original ? `the ${original}` : 'the class it was copied from'}.`
       : '';
 
   return (

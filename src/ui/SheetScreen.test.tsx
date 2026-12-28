@@ -370,6 +370,11 @@ describe('the picker for raising scores', () => {
     expect(dialog.queryByText(WASTED)).toBeNull();
   });
 
+  test('says the score on his sheet when something else takes it past what this can do', async () => {
+    const { dialog } = await openPicker(20, [], { level: 20 });
+    expect(dialog.getByText('Strength is already 24, and this can only raise it to 20.')).toBeDefined();
+  });
+
   test('says nothing when no point is wasted', async () => {
     const { dialog } = await openPicker(18, ['str', 'str']);
     expect(dialog.queryByText(WASTED)).toBeNull();

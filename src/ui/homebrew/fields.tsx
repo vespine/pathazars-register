@@ -142,12 +142,20 @@ export function TickBoxes<T extends string>(p: {
   );
 }
 
+interface Removal {
+  /** There is something to lose. */
+  ask: boolean;
+  /** It came with a copy, and the form can't make another. Always asks. */
+  forGood?: boolean;
+  onRemove(): void;
+}
+
 /** Asks first if there is something to lose. */
-export function RemoveButton(p: { what: string; ask: boolean; onRemove(): void }) {
+export function RemoveButton(p: Removal & { what: string }) {
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <button type="button" class="danger" aria-label={`Remove: ${p.what}`} onClick={() => (p.ask ? setAsking(true) : p.onRemove())}>
+      <button type="button" class="danger" aria-label={`Remove: ${p.what}`} onClick={() => (p.ask || p.forGood ? setAsking(true) : p.onRemove())}>
         Remove
       </button>
       {asking && (
@@ -172,7 +180,11 @@ export function RemoveButton(p: { what: string; ask: boolean; onRemove(): void }
             </>
           )}
         >
-          <p>What you put in it will be gone.</p>
+          <p>
+            {p.forGood
+              ? "You can't add this back here. To get it again, copy the original again."
+              : 'What you put in it will be gone.'}
+          </p>
         </Dialog>
       )}
     </>
@@ -180,13 +192,13 @@ export function RemoveButton(p: { what: string; ask: boolean; onRemove(): void }
 }
 
 /** A titled part of a form that can be taken out. */
-export function Block(p: { id?: string; title: string; ask: boolean; onRemove(): void; children: ComponentChildren }) {
+export function Block(p: Removal & { id?: string; title: string; children: ComponentChildren }) {
   const titleId = useId();
   return (
     <div class="block" role="group" id={p.id} aria-labelledby={titleId}>
       <div class="block-head">
         <h4 id={titleId}>{p.title}</h4>
-        <RemoveButton what={p.title} ask={p.ask} onRemove={p.onRemove} />
+        <RemoveButton what={p.title} ask={p.ask} forGood={p.forGood} onRemove={p.onRemove} />
       </div>
       {p.children}
     </div>

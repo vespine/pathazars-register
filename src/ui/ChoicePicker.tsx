@@ -1,6 +1,6 @@
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
-import type { ActiveChoice } from '../rules/derive';
+import { MAX_SCORE, type ActiveChoice } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf } from './format';
@@ -102,7 +102,7 @@ function SeveralOptions({ active, onChange }: PickProps) {
 }
 
 /** Why raising a score would do nothing. It may be past what this choice can do, whose highest is then given too. */
-const toppedText = (name: string, score: number, max = score): string =>
+const toppedText = (name: string, score: number, max = MAX_SCORE): string =>
   score > max
     ? `${name} is already ${score}, and this can only raise it to ${max}.`
     : `${name} is already ${score}, the highest this can raise it to.`;

@@ -68,7 +68,7 @@ export interface Sheet {
 
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const ARMOR_CATEGORIES: Armor['category'][] = ['light', 'medium', 'heavy'];
-const MAX_SCORE = 20;
+export const MAX_SCORE = 20;
 const UNARMORED_BASE = 10;
 const SHIELD_AC = 2;
 /** In armour that asks for more Strength than there is. */
@@ -119,16 +119,17 @@ function raised(base: number | null, ability: Ability, raises: Raise[]): number 
 }
 
 /** The abilities that this choice offers and can't raise any further. */
-function toppedOf(c: Character, active: ActiveChoice, raises: Raise[]): Topped[] {
+function toppedOf(c: Character, active: ActiveChoice, raises: Raise[], scores: Mods): Topped[] {
   const max = highest(active);
   // What goes higher is added after these, so it takes nothing from them.
   const upToHere = raises.filter((r) => r.max <= max);
   return ABILITIES.filter((ability) => active.choice.options.some((o) => o.id === ability)).flatMap((ability) => {
-    const score = raised(c.baseScores[ability], ability, upToHere);
-    if (score === null || score < max) return [];
+    const reached = raised(c.baseScores[ability], ability, upToHere);
+    if (reached === null || reached < max) return [];
     const own = upToHere.findIndex((r) => r.key === active.key && r.ability === ability);
     const without = upToHere.filter((_, i) => i !== own);
-    return [{ ability, score, wasted: own >= 0 && raised(c.baseScores[ability], ability, without) === score }];
+    const wasted = own >= 0 && raised(c.baseScores[ability], ability, without) === reached;
+    return [{ ability, score: scores[ability] ?? reached, wasted }];
   });
 }
 
@@ -178,7 +179,7 @@ export function derive(c: Character, lib: Library): Sheet {
   const scores = {} as Mods;
   for (const ability of ABILITIES) scores[ability] = raised(c.baseScores[ability], ability, raises);
   const choices = resolved.choices.map((a) => {
-    const topped = a.choice.kind === 'abilityBoost' ? toppedOf(c, a, raises) : [];
+    const topped = a.choice.kind === 'abilityBoost' ? toppedOf(c, a, raises, scores) : [];
     return topped.length > 0 ? { ...a, topped } : a;
   });
 

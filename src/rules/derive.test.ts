@@ -67,15 +67,15 @@ describe('raises that would be wasted', () => {
     expect(picked(20, ['dex', 'dex'])).toEqual([{ ability: 'str', score: 20, wasted: false }]);
   });
 
-  it('counts other choices up to its own highest, and leaves out what goes higher', () => {
+  it('counts other choices up to its own highest, and gives the score on the sheet', () => {
     const choices = {
       [ASI]: ['str', 'str'], 'barbarian:epic-boon': ['truesight'], [BOON]: ['str'],
     };
     const c = { level: 20, baseScores: str(18), choices };
     expect(sheetOf(hero(c)).abilities.str.score).toBe(25);
-    expect(topped('barbarian:ability-score-improvement-8', c)).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+    expect(topped('barbarian:ability-score-improvement-8', c)).toEqual([{ ability: 'str', score: 25, wasted: false }]);
     // Its own two points were needed to reach 20.
-    expect(topped(ASI, c)).toEqual([{ ability: 'str', score: 20, wasted: false }]);
+    expect(topped(ASI, c)).toEqual([{ ability: 'str', score: 25, wasted: false }]);
     // 30 is still far off.
     expect(topped(BOON, c)).toBeUndefined();
     // The boon and Primal Champion take it past 20, but another plain raise would still count.
