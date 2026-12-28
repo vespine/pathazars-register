@@ -13,6 +13,10 @@ const usedBy = (c: Character): (string | null)[] => [
 
 export const usersOf = (id: string, cs: Character[]): Character[] => cs.filter((c) => usedBy(c).includes(id));
 
+/** The subclasses that belong to this class. A copy of it may offer them too, but they are not the copy's. */
+export const subclassesOf = (classId: string, all: Homebrew[]): Homebrew[] =>
+  all.filter((h) => h.kind === 'subclass' && h.item.classId === classId);
+
 /** These items, then the classes that any subclasses among them belong to. */
 export function withClasses(items: Homebrew[], all: Homebrew[]): Homebrew[] {
   const classIds = new Set(items.flatMap((h) => (h.kind === 'subclass' ? [h.item.classId] : [])));

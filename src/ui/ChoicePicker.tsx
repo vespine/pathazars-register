@@ -4,6 +4,7 @@ import type { ActiveChoice } from '../rules/derive';
 import type { Option } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf } from './format';
+import { MakeYourOwn } from './MakeYourOwn';
 
 interface PickProps {
   active: ActiveChoice;
@@ -33,7 +34,9 @@ export function ChoicePicker(p: PickProps & { onClose(): void }) {
       {choice.kind === 'expertise' && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
+      {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
       <Options active={p.active} onChange={p.onChange} />
+      {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
 }

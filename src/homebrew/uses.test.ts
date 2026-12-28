@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
+import { builtIn } from '../content';
+import { byId } from '../content/testHelpers';
 import type { ClassDef, Subclass } from '../rules/types';
 import { copyOf, newHomebrew, type Homebrew } from './model';
-import { lacksClass, missingFrom, neededBy, usersOf, withClasses } from './uses';
+import { lacksClass, missingFrom, neededBy, subclassesOf, usersOf, withClasses } from './uses';
 
 const classOf = (change: Partial<ClassDef> = {}): Homebrew => {
   const h = newHomebrew('class');
@@ -37,6 +39,18 @@ test('a homebrew subclass brings its homebrew class', () => {
 test('a subclass picked through a copy of its class brings both classes', () => {
   const c = character({ classId: copy.id, choices: { [`${copy.id}:path`]: [collector.id] } });
   expect(neededBy([c], all)).toEqual([collector, tollKeeper, copy]);
+});
+
+test('a copy of an included class needs no more than itself for an included subclass', () => {
+  const rogue = copyOf('class', byId(builtIn.classes, 'rogue'));
+  const c = character({ classId: rogue.id, choices: { [`${rogue.id}:subclass`]: ['thief'] } });
+  expect(neededBy([c], [...all, rogue])).toEqual([rogue]);
+  expect(missingFrom([rogue], c)).toBe(false);
+});
+
+test('the subclasses of a class are those that belong to it, not those it only offers', () => {
+  expect(subclassesOf(tollKeeper.id, all)).toEqual([collector]);
+  expect(subclassesOf(copy.id, all)).toEqual([]);
 });
 
 test('a homebrew subclass of a built-in class is found', () => {

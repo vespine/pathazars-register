@@ -1,8 +1,9 @@
 // The homebrew this window knows of: what it last read, with what it has changed since. Kept outside
 // the screens so that all of them, and the library, see the same.
 
-import { removeHomebrew, saveHomebrew, type Loaded } from '../storage/db';
 import type { Homebrew } from '../homebrew/model';
+import { itemName } from '../homebrew/onSheet';
+import { noteDeletedClass, removeHomebrew, saveHomebrew, type Loaded } from '../storage/db';
 import { createKeeper } from './keeper';
 
 /** As stored, as far as this window knows. */
@@ -34,7 +35,10 @@ export const homebrewKeeper = createKeeper<Homebrew>({
     changes++;
   },
   async remove(id) {
+    const h = heldHomebrew().items.find((held) => held.id === id);
     await removeHomebrew(id);
+    // It is only a help, so the deletion stands without it.
+    if (h?.kind === 'class') await noteDeletedClass(id, itemName(h.kind, h.item.name)).catch(() => {});
     stored = without(id);
     changes++;
   },

@@ -75,6 +75,7 @@ export function SelectField<T extends string>(p: {
   value: T;
   /** A value that is not among these, from a file, is offered as it is. */
   options: (readonly [value: T, words: string])[];
+  note?: string;
   onChange(value: T): void;
 }) {
   const ownId = useId();
@@ -83,7 +84,7 @@ export function SelectField<T extends string>(p: {
   return (
     <div class="field">
       <label for={id}>{p.label}</label>
-      <select id={id} value={p.value} onChange={(e) => p.onChange(e.currentTarget.value as T)}>
+      <select id={id} value={p.value} aria-describedby={p.note && `${id}-note`} onChange={(e) => p.onChange(e.currentTarget.value as T)}>
         {!known && <option value={p.value}>{p.value || 'Not chosen'}</option>}
         {p.options.map(([value, words]) => (
           <option key={value} value={value}>
@@ -91,6 +92,11 @@ export function SelectField<T extends string>(p: {
           </option>
         ))}
       </select>
+      {p.note && (
+        <p class="note" id={`${id}-note`}>
+          {p.note}
+        </p>
+      )}
     </div>
   );
 }

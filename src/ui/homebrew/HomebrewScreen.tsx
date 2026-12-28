@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Character } from '../../character/model';
 import { builtIn } from '../../content';
 import { copyOf, newHomebrew, type Homebrew } from '../../homebrew/model';
-import { usersOf } from '../../homebrew/uses';
+import { subclassesOf, usersOf } from '../../homebrew/uses';
 import type { ContentItem } from '../../rules/types';
 import { requestPersistence, type Loaded } from '../../storage/db';
 import { CouldNotOpen, LoadFailed } from '../Alerts';
@@ -15,11 +15,14 @@ import { ScreenHeading } from '../ScreenHeading';
 import { loadLatest } from '../unsaved';
 import { useOnReturn } from '../useOnReturn';
 import { editHref, ROLL_HREF } from '../useRoute';
+import { BelongsTo } from './missingClass';
 
-/** The kinds that have a form, with what is built in. */
+/** Every kind, with what is built in. */
 const KINDS = [
   { kind: 'species', title: 'Species', included: builtIn.species },
   { kind: 'background', title: 'Backgrounds', included: builtIn.backgrounds },
+  { kind: 'class', title: 'Classes', included: builtIn.classes },
+  { kind: 'subclass', title: 'Subclasses', included: builtIn.subclasses },
 ] satisfies { kind: Homebrew['kind']; title: string; included: ContentItem[] }[];
 type Kind = (typeof KINDS)[number];
 
@@ -28,7 +31,7 @@ export function HomebrewScreen() {
   const [loaded, setLoaded] = useState<Loaded | 'loading' | 'failed'>('loading');
   const [problem, setProblem] = useState<string | null>(null);
   const [copying, setCopying] = useState<Kind | null>(null);
-  const [doomed, setDoomed] = useState<{ item: Homebrew; users: Character[] } | null>(null);
+  const [doomed, setDoomed] = useState<Doomed | null>(null);
   /** The item to move the focus to, or the kind if there is none. */
   const [focus, setFocus] = useState<string | null>(null);
   const leaving = useRef(false);
@@ -84,15 +87,15 @@ export function HomebrewScreen() {
     const latest = await refresh().catch(() => null);
     const item = (latest?.homebrew ?? heldHomebrew().items).find((h) => h.id === listed.id);
     if (!item) setProblem(`${homebrewName(listed)} isn't here any more. Nothing was changed.`);
-    return { item, characters: (latest ?? loaded).characters };
+    return { item, homebrew: latest?.homebrew ?? heldHomebrew().items, characters: (latest ?? loaded).characters };
   };
   const post = async (listed: Homebrew) => {
     const { item } = await latestOf(listed);
     if (item) setProblem(postHomebrew(item));
   };
   const askToDelete = async (listed: Homebrew) => {
-    const { item, characters } = await latestOf(listed);
-    if (item) setDoomed({ item, users: usersOf(item.id, characters) });
+    const { item, homebrew, characters } = await latestOf(listed);
+    if (item) setDoomed({ item, users: usersOf(item.id, characters), subclasses: subclassesOf(item.id, homebrew) });
   };
   const remove = async (h: Homebrew) => {
     const same = loaded.homebrew.filter(({ kind }) => kind === h.kind);
@@ -138,6 +141,7 @@ export function HomebrewScreen() {
               .map((h) => (
                 <li key={h.id} class="panel" aria-labelledby={`name-${h.id}`}>
                   <h3 id={`name-${h.id}`}>{homebrewName(h)}</h3>
+                  {h.kind === 'subclass' && <BelongsTo classId={h.item.classId} />}
                   <p class="note">Last changed {lastChanged(h)}</p>
                   <div class="toolbar">
                     <a id={openId(h.id)} class="button primary" href={editHref(h.id)}>
@@ -165,7 +169,7 @@ export function HomebrewScreen() {
       )}
       {doomed && (
         <Dialog
-          title={deleteQuestion(doomed.item, doomed.users)}
+          title={deleteQuestion(doomed)}
           onClose={() => setDoomed(null)}
           buttons={(close) => (
             <>
@@ -201,13 +205,25 @@ const BackToRoll = () => (
   </p>
 );
 
-function deleteQuestion(h: Homebrew, users: Character[]): string {
+/** What he is asked about before it is deleted, and what depends on it. */
+interface Doomed {
+  item: Homebrew;
+  users: Character[];
+  subclasses: Homebrew[];
+}
+
+function deleteQuestion({ item: h, users, subclasses }: Doomed): string {
   const n = users.length;
   const used =
     n === 0
       ? ''
       : ` ${n === 1 ? '1 character uses' : `${n} characters use`} it: ${users.map(displayName).join(', ')}. They will keep their other choices.`;
-  return `Delete ${homebrewName(h)}?${used} This can't be undone unless you have a backup.`;
+  const some = subclasses.length;
+  const belong =
+    some === 0
+      ? ''
+      : ` ${some === 1 ? '1 subclass belongs' : `${some} subclasses belong`} to it: ${subclasses.map(homebrewName).join(', ')}. ${some === 1 ? 'It stays' : 'They stay'}, but will need another class.`;
+  return `Delete ${homebrewName(h)}?${used}${belong} This can't be undone unless you have a backup.`;
 }
 
 function CopyDialog(p: { kind: Kind; homebrew: Homebrew[]; onClose(): void; onCopy(item: ContentItem): void }) {

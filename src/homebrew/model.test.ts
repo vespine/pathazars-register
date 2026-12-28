@@ -276,6 +276,11 @@ describe('parseHomebrew refuses', () => {
     ['unknown class armour', item({ armor: ['paper'] }, 'class')],
     ['class shields that are not yes or no', item({ shields: null }, 'class')],
     ['class weapons that are not text', item({ weapons: [{}] }, 'class')],
+    ['a class with 201 features', item({ features: many(201, (i) => ({ ...FEATURE, id: `f${i}`, level: 20 })) }, 'class')],
+    ['a class with 201 weapons', item({ weapons: many(201, () => 'Net') }, 'class')],
+    ['a class feature for level 21', item({ features: [{ ...FEATURE, level: 21 }] }, 'class')],
+    ['a Hit Die of 1000', item({ hitDie: 1000 }, 'class')],
+    ['a subclass with a 20,001-character feature', item({ features: [{ ...FEATURE, text: 'x'.repeat(20_001) }] }, 'subclass')],
     // They become a character's own scores, which must be from 1 to 20.
     ['a suggested score of 21', item({ suggestedScores: { str: 21, dex: 1, con: 1, int: 1, wis: 1, cha: 1 } }, 'class')],
     ['a missing suggested score', item({ suggestedScores: { str: 15 } }, 'class')],

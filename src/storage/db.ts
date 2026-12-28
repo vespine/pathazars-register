@@ -24,8 +24,11 @@ export interface Loaded {
 interface Schema extends DBSchema {
   characters: { key: string; value: Character };
   homebrew: { key: string; value: Homebrew };
-  /** Single values, by name. `loadedSince` is when each id was last loaded from a file. */
-  meta: { key: 'lastFullBackup' | 'loadedSince'; value: string | Map<string, string> };
+  /**
+   * Single values, by name. `loadedSince` is when each id was last loaded from a file, and
+   * `deletedClass:` with an id is what that class was called.
+   */
+  meta: { key: 'lastFullBackup' | 'loadedSince' | `deletedClass:${string}`; value: string | Map<string, string> };
 }
 
 type StoreName = StoreNames<Schema>;
@@ -214,6 +217,17 @@ async function removeFrom(store: RecordStore, id: string): Promise<void> {
 export const remove = (id: string): Promise<void> => removeFrom('characters', id);
 
 export const removeHomebrew = (id: string): Promise<void> => removeFrom('homebrew', id);
+
+/** Remembers what a deleted class was called, for the subclasses that belonged to it. */
+export const noteDeletedClass = (id: string, name: string): Promise<void> =>
+  write(['meta'], [(t) => t.objectStore('meta').put(name, `deletedClass:${id}`)]);
+
+/** null if it was not deleted on this device. */
+export async function deletedClassName(id: string): Promise<string | null> {
+  const transaction = await begin(['meta'], 'readonly');
+  const [name] = await Promise.all([transaction.objectStore('meta').get(`deletedClass:${id}`), transaction.done]);
+  return typeof name === 'string' ? name : null;
+}
 
 export interface Meta {
   /** null if there has been no full backup. */

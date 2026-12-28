@@ -15,6 +15,9 @@ const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => [String(i + 1), S
 /** The field that takes the focus when the feature is new. */
 export const featureNameId = (f: Feature) => `feature-${f.id}-name`;
 
+/** The field that keeps the focus when the feature moves to another level. */
+export const featureLevelId = (f: Feature) => `feature-${f.id}-level`;
+
 /** The parts of a feature that are missing when there is nothing in them. */
 type Parts = Partial<Pick<Feature, 'tracker' | 'effects' | 'choices' | 'column'>>;
 
@@ -94,6 +97,7 @@ export function FeatureEditor(p: {
         <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange({ ...f, name })} />
         {p.withLevel && (
           <SelectField
+            id={featureLevelId(f)}
             label="Level"
             value={String(f.level)}
             options={LEVELS}
