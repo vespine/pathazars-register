@@ -232,6 +232,7 @@ export const berserker: Subclass = {
   classId: 'barbarian',
   edition: '5.5e',
   source: 'srd',
+  description: 'Channel Rage into Violent Fury\nBarbarians who walk the Path of the Berserker direct their Rage primarily toward violence. Their path is one of untrammeled fury, and they thrill in the chaos of battle as they allow their Rage to seize and empower them.',
   choices: [],
   features: [
     {

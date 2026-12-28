@@ -2,9 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
-import type { Option } from '../rules/types';
+import type { Option, Subclass } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf, whyOff } from './format';
+import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
 import { SpellPicker } from './spells/SpellPicker';
 
@@ -21,8 +22,19 @@ export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): v
   return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
 }
 
+/** With what each subclass is. Only the picker says so: text on the choice itself would be on the sheet too. */
+const withDescriptions = (active: ActiveChoice, subclasses: Subclass[]): ActiveChoice => ({
+  ...active,
+  choice: {
+    ...active.choice,
+    options: active.choice.options.map((o) => ({ ...o, text: subclasses.find((s) => s.id === o.id)?.description?.trim() })),
+  },
+});
+
 function OptionPicker(p: PickProps & { onClose(): void }) {
-  const { choice, count, chosen } = p.active;
+  const { subclasses } = useLibrary();
+  const active = p.active.choice.kind === 'subclass' ? withDescriptions(p.active, subclasses) : p.active;
+  const { choice, count, chosen } = active;
   const left = count - chosen.length;
   const isBoost = choice.kind === 'abilityBoost';
   const Options = isBoost ? BoostOptions : count === 1 ? SingleOptions : SeveralOptions;
@@ -45,7 +57,7 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
-      <Options active={p.active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
+      <Options active={active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );

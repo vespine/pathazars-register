@@ -82,6 +82,10 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
   });
 });
 
+test.each(subclasses.map((s) => [s.id, s] as const))('%s has its tagline and introduction, for the picker', (_, { description }) => {
+  expect(description?.split('\n').map((line) => line.trim().length > 0)).toEqual([true, true]);
+});
+
 /** The classes with a spell list in the SRD. Some are in the library later than their lists are used. */
 const SPELL_LISTS = ['bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
 
