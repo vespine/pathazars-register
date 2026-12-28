@@ -454,7 +454,11 @@ test('a copied Elf says what the Wood Elf also changes', async () => {
   await db.saveHomebrew(h);
   await start(`#/h/${h.id}`, 'Species: Elf (copy)');
   expect(group('Elven Lineage').getByText('Also changes: Speed +5.')).toBeDefined();
-  expect(group('Elven Lineage').getByText(/can't be changed here/)).toBeDefined();
+  expect(group('Elven Lineage').getByText(
+    'Also gives spells: Longstrider from level 3, Pass without Trace from level 5.',
+  )).toBeDefined();
+  // The lineages, and the ability for their spells.
+  expect(group('Elven Lineage').getAllByText(/can't be changed here/)).toHaveLength(2);
 });
 
 test('a copied Fighter keeps the rule that no style is picked twice, and says so', async () => {

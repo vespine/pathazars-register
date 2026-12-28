@@ -1,5 +1,6 @@
 // In plain words, the parts of a choice that the forms keep but have no fields for.
 
+import { builtIn } from '../../content';
 import type { Ability, Amount, Choice, Effect, Library, Option } from '../../rules/types';
 import { ABILITY_NAMES, signed } from '../format';
 import { WHENS, WHICH } from './EffectEditor';
@@ -9,6 +10,7 @@ type Skills = Library['skills'];
 
 const wordsFor = <T extends string>(table: [T, string][], value: T): string =>
   table.find(([known]) => known === value)?.[1] ?? value;
+const spellName = (id: string): string => builtIn.spells.find((s) => s.id === id)?.name ?? id;
 const abilityName = (a: Ability): string => wordsFor(ABILITY_NAMES, a);
 
 function amountText(a: Amount): string {
@@ -43,6 +45,20 @@ function effectText(e: Effect, skills: Skills): string {
       ];
       return `Also gives training: ${gives.join(', ') || 'none yet'}.`;
     }
+    case 'spells': {
+      const given = Object.entries(e.spells).flatMap(([level, ids]) => ids.map((id) => `${spellName(id)} from level ${level}`));
+      return `Also gives spells: ${given.join(', ') || 'none yet'}.`;
+    }
+    case 'spellAbility':
+      return `Also sets the spellcasting ability: ${abilityName(e.ability)}.`;
+    case 'halfProficiency':
+      return 'Also adds half your Proficiency Bonus to other skills.';
+    case 'skillBonus': {
+      const names = e.skills.map((id) => skills.find((s) => s.id === id)?.name ?? id);
+      return `Also changes: ${names.join(', ')} ${amountText(e.value)}.`;
+    }
+    case 'size':
+      return `Also changes: Size ${e.size}.`;
   }
 }
 

@@ -2,7 +2,7 @@ import type { Character } from '../character/model';
 import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
-import type { ActiveChoice, Sheet, SheetFeature } from '../rules/derive';
+import type { ActiveChoice, Sheet, SheetFeature, TrackerNow } from '../rules/derive';
 import type { Ability, Option, Tracker } from '../rules/types';
 import { couldNotOpen } from './heldHomebrew';
 
@@ -84,7 +84,7 @@ export function pickedText(active: ActiveChoice): string {
 }
 
 /** What each rest does to a tracker, such as "Long rest restores all." */
-export function restNotes({ mode, shortRest, longRest }: Tracker): string {
+export function restNotes({ mode, shortRest, longRest }: TrackerNow): string {
   const note = (rest: string, amount: number | 'all') => {
     if (amount === 0) return [];
     if (mode !== 'counter') return [`${rest} restores ${amount}.`];

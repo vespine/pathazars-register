@@ -4,6 +4,7 @@
 import { isScore, type Character } from '../character/model';
 import { amount, holds, maxAmount, type Standing } from './amounts';
 import { activeFeatures, pickedOptions, resolve, type ActiveChoice, type Topped } from './choices';
+import { afterRest, castingsOf, restedSpells, spellsOf, type SheetCasting, type SheetSpell } from './spells';
 import {
   stepAt,
   type Ability,
@@ -12,10 +13,12 @@ import {
   type Feature,
   type Library,
   type Option,
+  type Restored,
+  type Spell,
   type Tracker,
 } from './types';
 
-export type { ActiveChoice };
+export type { ActiveChoice, SheetCasting, SheetSpell };
 
 export interface Hole {
   id: string;
@@ -24,10 +27,16 @@ export interface Hole {
   choiceKey?: string;
 }
 
+/** With what each rest gives back at the character's level. */
+export interface TrackerNow extends Tracker {
+  shortRest: Restored;
+  longRest: Restored;
+}
+
 export interface SheetFeature {
   key: string;
   sourceName: string;
-  feature: Feature;
+  feature: Feature & { tracker?: TrackerNow };
   /** The column's value at this level, once it has one. */
   column?: { name: string; value: string };
   /** The chosen options of its choices that have text to read. */
@@ -62,6 +71,11 @@ export interface Sheet {
   trained: { armor: Armor['category'][]; shields: boolean };
   equipment: string[];
   features: SheetFeature[];
+  castings: SheetCasting[];
+  /** By level, then by name. One that two sources give is there for each, as their abilities may differ. */
+  spells: SheetSpell[];
+  /** In his spellbook, but not prepared. */
+  book: Spell[];
   choices: ActiveChoice[];
   holes: Hole[];
 }
@@ -164,12 +178,15 @@ function trackerMax({ max }: Tracker, standing: Standing): number | null {
   return most === null ? null : Math.max(most, 0);
 }
 
+const restoredAt = (rest: Tracker['shortRest'], level: number): Restored =>
+  typeof rest === 'object' ? (stepAt(rest.byLevel, level) ?? 0) : rest;
+
 /** Uses can't pass their maximum. A counter stays where he put it, even when its maximum drops. */
 const trackerUsed = ({ mode }: Tracker, stored: number, max: number | null) =>
   mode === 'counter' || max === null ? Math.max(stored, 0) : clamp(stored, max);
 
 export function derive(c: Character, lib: Library): Sheet {
-  const { species, cls, background, sources, skills: proficientSkills, effects, ...resolved } = resolve(c, lib);
+  const { species, cls, background, sources, skills: proficientSkills, effects, casters, known, book, ...resolved } = resolve(c, lib);
   const proficiencyBonus = 2 + Math.floor((c.level - 1) / 4);
 
   const worn = lib.armor.find((a) => a.id === c.armorId);
@@ -183,20 +200,10 @@ export function derive(c: Character, lib: Library): Sheet {
     return topped.length > 0 ? { ...a, topped } : a;
   });
 
-  const saves = new Set([...(cls?.saves ?? []), ...training.flatMap((t) => t.saves ?? [])]);
   const mods = {} as Mods;
-  const abilities = {} as Sheet['abilities'];
   for (const ability of ABILITIES) {
     const score = scores[ability];
-    const mod = score === null ? null : Math.floor((score - 10) / 2);
-    const saveProficient = saves.has(ability);
-    mods[ability] = mod;
-    abilities[ability] = {
-      score,
-      mod,
-      save: plus(mod, saveProficient ? proficiencyBonus : 0),
-      saveProficient,
-    };
+    mods[ability] = score === null ? null : Math.floor((score - 10) / 2);
   }
 
   const standing: Standing = { level: c.level, proficiencyBonus, mods, worn };
@@ -209,13 +216,32 @@ export function derive(c: Character, lib: Library): Sheet {
       0,
     );
 
+  const saves = new Set([...(cls?.saves ?? []), ...training.flatMap((t) => t.saves ?? [])]);
+  const everySave = bonus('saves');
+  const abilities = {} as Sheet['abilities'];
+  for (const ability of ABILITIES) {
+    const mod = mods[ability];
+    const saveProficient = saves.has(ability);
+    abilities[ability] = {
+      score: scores[ability],
+      mod,
+      save: plus(mod, (saveProficient ? proficiencyBonus : 0) + everySave),
+      saveProficient,
+    };
+  }
+
   const features: SheetFeature[] = sources.flatMap((source) =>
     activeFeatures(source, c.level).map((feature) => {
-      const { column, tracker } = feature;
+      const { column } = feature;
+      const tracker = feature.tracker && {
+        ...feature.tracker,
+        shortRest: restoredAt(feature.tracker.shortRest, c.level),
+        longRest: restoredAt(feature.tracker.longRest, c.level),
+      };
       const sheetFeature: SheetFeature = {
         key: `${source.id}:${feature.id}`,
         sourceName: source.name,
-        feature,
+        feature: { ...feature, tracker },
         picks: choices
           .filter((a) => a.featureKey === `${source.id}:${feature.id}`)
           .flatMap(pickedOptions)
@@ -233,11 +259,18 @@ export function derive(c: Character, lib: Library): Sheet {
   );
 
   const experts = new Set(picksOfKind(choices, 'expertise').map((o) => o.id));
+  const otherSkills = effects.some((e) => e.kind === 'halfProficiency') ? Math.floor(proficiencyBonus / 2) : 0;
+  const skillBonus = (id: string) =>
+    effects.reduce(
+      (sum, e) => (e.kind === 'skillBonus' && e.skills.includes(id) ? sum + (amount(e.value, standing) ?? 0) : sum),
+      0,
+    );
   const skills = lib.skills.map(({ id, name, ability }) => {
     const proficient = proficientSkills.has(id);
     const expert = experts.has(id);
     const times = Number(proficient) + Number(expert);
-    return { id, name, ability, proficient, expert, bonus: plus(mods[ability], times * proficiencyBonus) };
+    const training = times > 0 ? times * proficiencyBonus : otherSkills;
+    return { id, name, ability, proficient, expert, bonus: plus(mods[ability], training + skillBonus(id)) };
   });
 
   const { dex, con } = mods;
@@ -293,7 +326,7 @@ export function derive(c: Character, lib: Library): Sheet {
   hole('class', 'Class', cls ? 0 : 1);
   hole('background', 'Background', background ? 0 : 1);
   hole('abilities', 'Ability scores', ABILITIES.filter((a) => scores[a] === null).length);
-  for (const a of choices) hole(a.key, a.choice.label, a.count - a.chosen.length, a.key);
+  for (const a of choices) if (!a.choice.optional) hole(a.key, a.choice.label, a.count - a.chosen.length, a.key);
 
   return {
     abilities,
@@ -305,27 +338,32 @@ export function derive(c: Character, lib: Library): Sheet {
     ac,
     initiative: plus(dex, bonus('initiative')),
     speed,
-    size: species?.size ?? null,
+    size: effects.findLast((e) => e.kind === 'size')?.size || species?.size || null,
     stealthDisadvantage: worn?.stealthDisadvantage ?? false,
     tooHeavy,
     proficiencies,
     trained,
     equipment: picksOfKind(choices, 'equipment').map((o) => o.text ?? o.name),
     features,
+    castings: castingsOf(casters, standing, c.trackersUsed),
+    spells: spellsOf(known, standing, c.trackersUsed),
+    book,
     choices,
     holes,
   };
 }
 
-/** The character after a rest. Only trackers on the current sheet are touched. */
+/** The character after a rest. Only trackers, slots and castings on the current sheet are touched. */
 export function rest(c: Character, kind: 'short' | 'long', lib: Library): Character {
   // No prototype, as in the saved character model.
   const trackersUsed: Character['trackersUsed'] = Object.assign(Object.create(null), c.trackersUsed);
-  for (const { feature, tracker } of derive(c, lib).features) {
+  const sheet = derive(c, lib);
+  for (const { feature, tracker } of sheet.features) {
     if (!feature.tracker || !tracker) continue;
     const restored = kind === 'short' ? feature.tracker.shortRest : feature.tracker.longRest;
     if (restored === 0) continue;
-    trackersUsed[tracker.key] = restored === 'all' ? 0 : Math.max(0, tracker.used - restored);
+    trackersUsed[tracker.key] = afterRest(tracker.used, restored);
   }
+  Object.assign(trackersUsed, restedSpells(sheet, kind));
   return { ...c, trackersUsed, currentHp: kind === 'long' ? null : c.currentHp };
 }

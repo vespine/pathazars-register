@@ -94,6 +94,10 @@ describe('parseHomebrew accepts', () => {
     { kind: 'bonus', target: 'speed', value: 5, when: 'unarmoredNoShield' },
     { kind: 'unarmoredAc', abilities: ['dex'] },
     { kind: 'unarmoredAc', abilities: ['dex', 'wis'], base: 13, shield: false },
+    { kind: 'spells', spells: { 1: ['glow'], 5: [] } },
+    { kind: 'spells', spells: { 3: ['glow'] }, free: 'atWill' },
+    { kind: 'spells', spells: { 3: ['glow'] }, free: { uses: { proficiencyBonus: true }, shortRest: 1, longRest: 'all' } },
+    { kind: 'spellAbility', ability: 'cha' },
     { kind: 'training', training: {} },
     {
       kind: 'training',

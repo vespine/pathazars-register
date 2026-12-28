@@ -1,6 +1,5 @@
 import { useId } from 'preact/hooks';
-import type { SheetFeature } from '../rules/derive';
-import type { Tracker } from '../rules/types';
+import type { SheetFeature, TrackerNow } from '../rules/derive';
 import { FeatureText, PickTexts } from './FeatureText';
 import { columnText, hasBoxes, restNotes, shown } from './format';
 import { NumberStepper } from './NumberStepper';
@@ -42,7 +41,7 @@ export function FeatureList(p: { features: SheetFeature[]; onUse(trackerKey: str
 }
 
 interface UsesProps {
-  tracker: Tracker;
+  tracker: TrackerNow;
   max: number | null;
   used: number;
   onUse(used: number): void;

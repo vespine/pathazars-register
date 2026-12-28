@@ -1,8 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import type { Character } from '../character/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
-import type { ActiveChoice, Sheet } from '../rules/derive';
-import type { Tracker } from '../rules/types';
+import type { ActiveChoice, Sheet, TrackerNow } from '../rules/derive';
 import { Expert } from './AbilityPanel';
 import { FeatureText, PickTexts } from './FeatureText';
 import { ABILITY_NAMES, armorCosts, columnText, contentName, hasBoxes, pickedText, restNotes, signed, trainingText } from './format';
@@ -325,7 +324,7 @@ function Line(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-function Uses({ tracker, children }: { tracker: Tracker; children: ComponentChildren }) {
+function Uses({ tracker, children }: { tracker: TrackerNow; children: ComponentChildren }) {
   return (
     <div class="print-uses">
       <strong>{tracker.name}</strong>

@@ -45,7 +45,8 @@ export interface Training {
 export type Effect =
   | {
       kind: 'bonus';
-      target: 'ac' | 'speed' | 'initiative' | 'hpMax' | 'hpPerLevel';
+      /** 'saves' is all six saving throws. */
+      target: 'ac' | 'speed' | 'initiative' | 'hpMax' | 'hpPerLevel' | 'saves';
       value: Amount;
       /** 'always' when missing. */
       when?: When;
@@ -54,7 +55,48 @@ export type Effect =
   | { kind: 'unarmoredAc'; abilities: Ability[]; base?: number; shield?: boolean }
   | { kind: 'training'; training: Training }
   /** Raises a score, though never past `max`. */
-  | { kind: 'ability'; ability: Ability; value: number; max: number };
+  | { kind: 'ability'; ability: Ability; value: number; max: number }
+  /** Spell ids he always has prepared, or knows, from each level. With `free`, he can cast them without a slot. */
+  | { kind: 'spells'; spells: Record<number, string[]>; free?: FreeCasting }
+  /**
+   * The spellcasting ability for the spells of the same feature. From an option, it doesn't count for
+   * the other options of its choice.
+   */
+  | { kind: 'spellAbility'; ability: Ability }
+  /** Half the Proficiency Bonus, rounded down, on the skills he isn't proficient in. */
+  | { kind: 'halfProficiency' }
+  | { kind: 'skillBonus'; skills: string[]; value: Amount }
+  /** Instead of the species' own. */
+  | { kind: 'size'; size: string };
+
+/** What a rest gives back: 'all' for everything. */
+export type Restored = number | 'all';
+
+/** Casting without a slot. */
+export type FreeCasting = 'atWill' | { uses: Amount; shortRest: Restored; longRest: Restored };
+
+export interface Spellcasting {
+  ability: Ability;
+  /** Slots of each spell level, by character level: {1: {1: 2, 2: 3}, 2: {3: 2}}. */
+  slots: Record<number, ByLevel>;
+  /** When spent slots come back. A Short Rest also covers a Long one. */
+  restore: 'short' | 'long';
+}
+
+/** Which spells a choice offers. All parts must hold. */
+export interface SpellFilter {
+  /** Class ids whose lists it draws from, by the character's level: {1: ['bard'], 10: ['bard', 'cleric']}. */
+  lists: Record<number, string[]>;
+  /** Single spells offered besides those on the lists. */
+  also?: string[];
+  min: number;
+  /** 'slots' is the highest level he has a slot for. */
+  max: number | 'slots';
+  schools?: School[];
+  ritual?: true;
+  /** Only from the spells in his book, or from those he knows already. Picking a known one only marks it. */
+  among?: 'book' | 'known';
+}
 
 export interface Tracker {
   id: string;
@@ -64,14 +106,20 @@ export interface Tracker {
   /** null: a counter with no limit. */
   max: ByLevel | 'proficiencyBonus' | Amount | null;
   /** Uses restored by the rest, or taken off a counter. 'all' sets either to 0. */
-  shortRest: number | 'all';
-  longRest: number | 'all';
+  shortRest: Restored | { byLevel: Record<number, Restored> };
+  longRest: Restored | { byLevel: Record<number, Restored> };
 }
 
 export interface Option {
   id: string;
   name: string;
   text?: string;
+  /** The character level it asks for. Below it, the option is offered but can't be picked. */
+  level?: number;
+  /** The id of another option of the same choice, without which this one can't be picked. */
+  needs?: string;
+  /** How many times it can be picked. Its own choices then ask for as many times more. 1 when missing. */
+  repeat?: number;
   effects?: Effect[];
   /** Active while the option is chosen. One level deep only. */
   choices?: Choice[];
@@ -82,20 +130,30 @@ export interface Choice {
   label: string;
   count: ByLevel;
   /**
-   * Empty for a subclass choice, whose options are the class's subclasses in the library, and for an
-   * expertise choice, whose options are the skills the character is proficient in.
+   * Empty for a subclass choice, whose options are the class's subclasses in the library, for an
+   * expertise choice, whose options are the skills the character is proficient in, and for a spell
+   * choice, whose options are the library's spells that `spells` allows.
    */
   options: Option[];
-  kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'plain';
+  kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'spell' | 'plain';
   /** abilityBoost only: the most that one ability can be raised by. */
   maxEach?: number;
   /** abilityBoost only: the highest a score can be raised to. 20 when missing. */
   max?: number;
   /**
    * An option taken in one choice is unavailable in the others with the same name here. Skill,
-   * language and expertise choices do this among their own kind without it.
+   * language and expertise choices do this among their own kind without it, and so do the spells he
+   * has and those in his book.
    */
   distinct?: string;
+  /** Spell only: what it offers. */
+  spells?: SpellFilter;
+  /** Spell only: the picks go in his spellbook, and he doesn't have them prepared. */
+  book?: true;
+  /** Spell only: he can cast the picks without a slot. */
+  free?: FreeCasting;
+  /** Never shown as still to choose. */
+  optional?: true;
 }
 
 export interface Feature {
@@ -106,6 +164,7 @@ export interface Feature {
   /** A value by level from the class's table, such as Rage Damage. */
   column?: { name: string; values: Record<number, string> };
   effects?: Effect[];
+  spellcasting?: Spellcasting;
   tracker?: Tracker;
   choices?: Choice[];
 }

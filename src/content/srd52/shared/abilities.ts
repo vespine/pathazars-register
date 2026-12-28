@@ -10,5 +10,5 @@ const all: (Option & { id: Ability })[] = [
 ];
 
 /** The named abilities as choice options, or all six when none are named. */
-export const abilityOptions = (...ids: Ability[]): Option[] =>
+export const abilityOptions = (...ids: Ability[]): (Option & { id: Ability })[] =>
   all.filter((a) => !ids.length || ids.includes(a.id)).map((a) => ({ ...a }));

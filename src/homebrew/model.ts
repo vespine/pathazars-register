@@ -13,7 +13,9 @@ import type {
   ContentItem,
   Effect,
   Feature,
+  FreeCasting,
   Option,
+  Restored,
   Species,
   Subclass,
   Tracker,
@@ -49,7 +51,8 @@ const LEVEL = /^[1-9]\d?$/;
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const ARMOR: Armor['category'][] = ['light', 'medium', 'heavy'];
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
-const EFFECT_KINDS: Effect['kind'][] = ['bonus', 'unarmoredAc', 'training', 'ability'];
+// Only what the included species use so far. The other new kinds are not read yet.
+const EFFECT_KINDS = ['bonus', 'unarmoredAc', 'training', 'ability', 'spells', 'spellAbility'] satisfies Effect['kind'][];
 const TARGETS: Extract<Effect, { kind: 'bonus' }>['target'][] = ['ac', 'speed', 'initiative', 'hpMax', 'hpPerLevel'];
 const WHENS: When[] = ['always', 'armored', 'unarmored', 'unarmoredNoShield', 'notHeavy'];
 const CHOICE_KINDS: Choice['kind'][] = [
@@ -71,6 +74,7 @@ const CHOICE_NOUNS: Record<Choice['kind'], string> = {
   language: 'languages',
   expertise: 'expertise',
   subclass: 'subclass',
+  spell: 'spells',
   plain: 'choice',
 };
 
@@ -290,9 +294,25 @@ class Reader {
           value: this.whole(e.value, 1),
           max: this.whole(e.max, 1, HIGHEST_SCORE),
         };
+      case 'spells':
+        return present({
+          kind,
+          spells: this.levels(e.spells, (ids) => this.list(ids, this.innerId)),
+          free: this.optional(e.free, this.freeCasting),
+        });
+      case 'spellAbility':
+        return { kind, ability: this.oneOf(e.ability, ABILITIES) };
     }
   };
   private effects = (raw: unknown): Effect[] => this.list(raw, this.effect);
+
+  private restored = (n: unknown): Restored => (n === 'all' ? n : this.whole(n, 0));
+
+  private freeCasting = (raw: unknown): FreeCasting => {
+    if (raw === 'atWill') return raw;
+    const f = this.object(raw);
+    return { uses: this.amount(f.uses, 0), shortRest: this.restored(f.shortRest), longRest: this.restored(f.longRest) };
+  };
 
   private trackerMax(raw: unknown): Tracker['max'] {
     if (raw === null || raw === 'proficiencyBonus') return raw;
@@ -303,14 +323,13 @@ class Reader {
 
   private tracker = (raw: unknown): Tracker => {
     const t = this.object(raw);
-    const rest = (n: unknown) => (n === 'all' ? n : this.whole(n, 0));
     return present({
       id: this.id(t.id),
       name: this.name(t.name),
       mode: this.optional(t.mode, (mode) => this.oneOf(mode, ['uses', 'counter'])),
       max: this.trackerMax(t.max),
-      shortRest: rest(t.shortRest),
-      longRest: rest(t.longRest),
+      shortRest: this.restored(t.shortRest),
+      longRest: this.restored(t.longRest),
     });
   };
 
