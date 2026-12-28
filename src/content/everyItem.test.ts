@@ -399,3 +399,14 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
     }
   }
 });
+
+test('a value that the text says grows with level grows on the sheet too', () => {
+  // As in "at levels 5 (2d10), 11 (3d10), and 17 (4d10)".
+  const steps = items.flatMap((item) =>
+    item.features.flatMap(({ name, text, column }) =>
+      column ? [...text.matchAll(/(\d+) \((\d+d\d+)\)/g)].map((m) => [`${item.name}: ${name}`, column.values[Number(m[1])], m[2]]) : [],
+    ),
+  );
+  expect(steps.length).toBeGreaterThan(0);
+  for (const [who, shown, written] of steps) expect(shown, who as string).toBe(written);
+});
