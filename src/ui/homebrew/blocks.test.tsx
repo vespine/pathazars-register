@@ -1,5 +1,5 @@
 // Each block as it is filled in, and exactly what is saved.
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter } from '../../character/model';
@@ -8,7 +8,7 @@ import { byId } from '../../content/testHelpers';
 import { newHomebrew, parseHomebrew, withItem, type Homebrew } from '../../homebrew/model';
 import { forSheet } from '../../homebrew/onSheet';
 import { derive } from '../../rules/derive';
-import type { Feature, Species } from '../../rules/types';
+import type { Feature, Species, Tracker } from '../../rules/types';
 import { FeatureEditor } from './FeatureEditor';
 
 const BLANK: Feature = { id: 'f', name: 'Rooted', level: 1, text: '' };
@@ -57,6 +57,12 @@ const add = async (block: string) => {
   await tap('Add to this...');
   await tap(block);
 };
+const answer = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+/** Limited uses, with the fields to fill in himself. */
+const addOwnUses = async () => {
+  await add('Limited uses');
+  await fireEvent.click(answer('Something else'));
+};
 const block = (name: string) => within(screen.getByRole('group', { name }));
 const type = (el: HTMLElement, value: string) => fireEvent.input(el, { target: { value } });
 const pick = (el: HTMLElement, words: string) => {
@@ -98,10 +104,17 @@ test('offers the six blocks, and leaves out those there can only be one of', asy
   expect(offered()).toEqual(['A number bonus', 'Training', 'A pick from a list']);
 });
 
+test('each thing to add says when he would want it', async () => {
+  edit();
+  await tap('Add to this...');
+  expect(screen.getByRole('button', { name: 'A counter', description: /^For points that go up and down in a fight\./ })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Limited uses', description: /^Strong things get a limit\./ })).toBeDefined();
+});
+
 describe('limited uses', () => {
   test('two for each long rest', async () => {
     const { last } = edit();
-    await add('Limited uses');
+    await addOwnUses();
     const uses = block('Limited uses');
     await type(uses.getByLabelText('Number'), '2');
     expect(last()).toEqual({
@@ -115,7 +128,7 @@ describe('limited uses', () => {
 
   test('every way of saying how many, and what was typed in each is kept', async () => {
     const { last } = edit();
-    await add('Limited uses');
+    await addOwnUses();
     const uses = block('Limited uses');
     const how = uses.getByLabelText('How many');
     await type(uses.getByLabelText('Number'), '3');
@@ -146,7 +159,7 @@ describe('limited uses', () => {
 
   test('go by the name of the trait until they have their own', async () => {
     const { saved } = edit();
-    await add('Limited uses');
+    await addOwnUses();
     const own = screen.getByLabelText<HTMLInputElement>('Name on the sheet');
     const { id } = saved().tracker!;
     await type(screen.getAllByLabelText('Name')[0]!, 'Bog Roots');
@@ -157,7 +170,7 @@ describe('limited uses', () => {
 
   test('a number given back is kept while another answer is tried', async () => {
     const { last } = edit();
-    await add('Limited uses');
+    await addOwnUses();
     const rest = screen.getByLabelText('A Short Rest gives back');
     await pick(rest, 'Some of them');
     await type(screen.getByLabelText('How many a Short Rest gives back'), '4');
@@ -168,8 +181,59 @@ describe('limited uses', () => {
     expect(last()).toMatchObject({ tracker: { shortRest: 4 } });
   });
 
+  test('starts with two answers, and has its fields only under the third', async () => {
+    const { last } = edit();
+    await add('Limited uses');
+    const uses = block('Limited uses');
+    expect(uses.getAllByRole('radio').map((r) => (r as HTMLInputElement).labels![0]!.textContent)).toEqual([
+      expect.stringMatching(/^A few times a day.*2 times at level 1, and more as you go up levels\. A Long Rest gives them all back\.$/s),
+      expect.stringMatching(/^Once a day/),
+      expect.stringMatching(/^Something else/),
+    ]);
+    expect(answer('Once a day').checked).toBe(true);
+    expect(document.activeElement).toBe(answer('Once a day'));
+    expect(uses.queryByLabelText('How many')).toBeNull();
+    const { tracker } = last() as Feature;
+    await fireEvent.click(answer('A few times a day'));
+    expect(last()).toEqual({ tracker: { ...tracker, max: 'proficiencyBonus' } });
+    await fireEvent.click(answer('Something else'));
+    expect(uses.getByLabelText<HTMLSelectElement>('How many').selectedOptions[0]!.textContent).toBe('Your Proficiency Bonus');
+    await fireEvent.click(answer('Once a day'));
+    expect(last()).toEqual({ tracker });
+    expect(uses.queryByLabelText('How many')).toBeNull();
+  });
+
+  test('“Something else” and back changes nothing, whichever way it was written', async () => {
+    for (const max of ['proficiencyBonus', { proficiencyBonus: true }, 1] as const) {
+      const { saved } = edit({ text: 'Roots.', tracker: { id: 't', name: 'Mine', max, shortRest: 0, longRest: 'all' }, column: { name: 'c', values: { 1: 'x' } } });
+      const before = saved();
+      const first = max === 1 ? 'Once a day' : 'A few times a day';
+      expect(answer(first).checked).toBe(true);
+      await fireEvent.click(answer('Something else'));
+      await fireEvent.click(answer(first));
+      expect(answer(first).checked).toBe(true);
+      expect(saved()).toEqual(before);
+      cleanup();
+    }
+    expect(handedOn).toEqual([]);
+  });
+
+  test('any other limit opens as it was saved, and is kept while another answer is tried', async () => {
+    const tracker: Tracker = { id: 't', name: 'Mine', mode: 'uses', max: 3, shortRest: 1, longRest: 'all', note: 'Only at night.' };
+    const { last } = edit({ tracker });
+    expect(answer('Something else').checked).toBe(true);
+    expect(handedOn).toEqual([]);
+    await fireEvent.click(answer('A few times a day'));
+    expect(answer('A few times a day').checked).toBe(true);
+    expect(last()).toEqual({ tracker: { ...tracker, max: 'proficiencyBonus', shortRest: 0 } });
+    expect(screen.getByText('Its note on the sheet: Only at night.')).toBeDefined();
+    await fireEvent.click(answer('Something else'));
+    expect(last()).toEqual({ tracker });
+    expect(screen.getByLabelText<HTMLInputElement>('Number').value).toBe('3');
+  });
+
   test('stage 1 ways of writing the maximum are shown for what they are', () => {
-    edit({ tracker: { id: 't', name: 'T', max: 'proficiencyBonus', shortRest: 0, longRest: 'all' } });
+    edit({ tracker: { id: 't', name: 'T', max: 'proficiencyBonus', shortRest: 'all', longRest: 'all' } });
     expect(screen.getByLabelText<HTMLSelectElement>('How many').selectedOptions[0]!.textContent).toBe('Your Proficiency Bonus');
   });
 });
@@ -353,7 +417,7 @@ describe('a mistyped number', () => {
 
   test.each(['two', '2.5', '1e3', '- 1', '٣', '-1'])('%s is not a number of uses', async (text) => {
     const { last } = edit();
-    await add('Limited uses');
+    await addOwnUses();
     await type(screen.getByLabelText('Number'), text);
     expect(screen.getByLabelText<HTMLInputElement>('Number').value).toBe(text);
     expect(screen.getByText('Use a whole number from 0 to 999')).toBeDefined();
@@ -377,7 +441,8 @@ test('names he gave the blocks survive any change to the name of the trait', asy
   for (const [block, label] of [
     ['Limited uses', 'Name on the sheet'], ['A pick from a list', 'What is being picked'], ['Something that grows with level', 'What is it?'],
   ] as const) {
-    await add(block);
+    if (block === 'Limited uses') await addOwnUses();
+    else await add(block);
     await type(screen.getByLabelText(label), 'Root');
   }
   const [name] = screen.getAllByLabelText('Name');

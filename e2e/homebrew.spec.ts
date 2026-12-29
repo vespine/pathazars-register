@@ -57,6 +57,12 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await trait.getByRole('button', { name: 'Add to this...' }).click();
   await trait.getByRole('button', { name: 'Limited uses' }).click();
   const uses = trait.getByRole('group', { name: 'Limited uses' });
+  // With his thumb on the words, not the small circle.
+  await uses.getByText('A few times a day').click();
+  await expect(uses.getByRole('radio', { name: 'A few times a day' })).toBeChecked();
+  await expect(uses.getByLabel('Number', { exact: true })).toHaveCount(0);
+  await uses.getByText('Once a day').click();
+  await uses.getByText('Something else').click();
   await uses.getByRole('button', { name: 'Add 1 to Number' }).click();
   await expect(uses.getByLabel('Number', { exact: true })).toHaveValue('2');
   await expect(uses.getByLabel('A Long Rest gives back')).toHaveValue('all');
@@ -148,6 +154,12 @@ for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
       await check(`before ${block}`);
       await page.getByRole('button', { name: block, exact: true }).click();
     }
+    await page.getByRole('button', { name: 'Add a trait' }).click();
+    const limited = page.getByRole('group', { name: 'Not named yet' }).last();
+    await limited.getByRole('button', { name: 'Add to this...' }).click();
+    await limited.getByRole('button', { name: 'Limited uses' }).click();
+    await check('limited uses');
+    await limited.getByRole('radio', { name: 'Something else' }).check();
     await page.getByLabel('How much').selectOption('Different at different levels');
     await page.getByLabel('How many to pick').selectOption('Different at different levels');
     await check('species');
@@ -201,6 +213,7 @@ test('make a class and a subclass, play and print both, and get both back after 
   await about.getByLabel('Which class it belongs to').selectOption('Fighter');
   await addFeature(page, 3, 'Fireburst', 'Limited uses');
   const uses = feature(page, 'Fireburst').getByRole('group', { name: 'Limited uses' });
+  await uses.getByRole('radio', { name: 'Something else' }).check();
   await uses.getByLabel('Number', { exact: true }).fill('3');
   await expect(uses.getByLabel('A Long Rest gives back')).toHaveValue('all');
 

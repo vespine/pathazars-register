@@ -207,7 +207,7 @@ export function Block(p: Removal & { id?: string; title: string; children: Compo
 
 /**
  * Gives back a function that moves the focus once the change just made is on the page: to the element
- * with this id or, if it is not a control, to the first field or button in it.
+ * with this id or, if it is not a control, to the answer already chosen or the first field in it.
  */
 export function useFocusNext(): (id: string) => void {
   const next = useRef<string | null>(null);
@@ -216,7 +216,9 @@ export function useFocusNext(): (id: string) => void {
     if (!target) return;
     next.current = null;
     const controls = 'input, select, textarea, button';
-    const control = target.matches(controls) ? target : target.querySelector<HTMLElement>('input, select, textarea');
+    const control = target.matches(controls)
+      ? target
+      : (target.querySelector<HTMLElement>('input[type=radio]:checked') ?? target.querySelector<HTMLElement>('input, select, textarea'));
     control?.focus();
   });
   return (id) => void (next.current = id);

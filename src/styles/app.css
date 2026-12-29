@@ -1293,6 +1293,10 @@ fieldset.field {
   color: var(--accent);
 }
 
+.how-often {
+  margin-top: 0;
+}
+
 /* Fields side by side where there is room. */
 .amount,
 .pair {

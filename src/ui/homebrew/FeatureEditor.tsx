@@ -94,12 +94,12 @@ export function FeatureEditor(p: {
 
   const moreEffects = effects.length < LONGEST_LIST;
   const offers: (Offer | false)[] = [
-    !tracker && { name: 'Limited uses', about: 'Boxes to tick, such as 2 each day.', add: () => addTracker('uses') },
-    !tracker && { name: 'A counter', about: 'A number you move up and down.', add: () => addTracker('counter') },
-    moreEffects && { name: 'A number bonus', about: 'More Speed, Armour Class or Hit Points.', add: () => addEffect(newBonus()) },
-    moreEffects && { name: 'Training', about: 'Skills, saves, armour, weapons and more.', add: () => addEffect({ kind: 'training', training: {} }) },
-    choices.length < LONGEST_LIST && { name: 'A pick from a list', about: 'Write the options and pick on the sheet.', add: addChoice },
-    !column && { name: 'Something that grows with level', about: 'Such as 1d6, then 2d6 at level 5.', add: addColumn },
+    !tracker && { name: 'Limited uses', about: 'Strong things get a limit. A Dragonborn can breathe fire only a few times a day.', add: () => addTracker('uses') },
+    !tracker && { name: 'A counter', about: 'For points that go up and down in a fight.', add: () => addTracker('counter') },
+    moreEffects && { name: 'A number bonus', about: 'It changes a number on the sheet. A Dwarf has more Hit Points.', add: () => addEffect(newBonus()) },
+    moreEffects && { name: 'Training', about: 'You are good at a skill, or can use a tool. An Elf notices more than most.', add: () => addEffect({ kind: 'training', training: {} }) },
+    choices.length < LONGEST_LIST && { name: 'A pick from a list', about: 'You choose one when you make the character. A Goliath chooses their giant.', add: addChoice },
+    !column && { name: 'Something that grows with level', about: 'It gets stronger. A Dragonborn’s breath does 1d10 damage, and 2d10 at level 5.', add: addColumn },
   ];
 
   return (
