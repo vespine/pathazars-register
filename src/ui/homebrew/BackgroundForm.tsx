@@ -46,6 +46,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
         />
         <TickBoxes<Ability>
           label="Ability scores"
+          hint="abilityScores"
           note="Tick three. On the sheet you raise one by 2 and another by 1, or all three by 1."
           options={ABILITY_NAMES}
           ticked={(boosts?.options ?? []).map((o) => o.id as Ability)}
@@ -56,6 +57,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
         />
         <TickBoxes
           label="Skills"
+          hint="backgroundSkills"
           note="Tick two."
           options={skills.map((s) => [s.id, s.name] as const)}
           ticked={background.skills}
@@ -64,6 +66,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
         />
         <NamesField
           label="Tool"
+          hint="tool"
           note="Such as Cook's Utensils. If there is more than one, put a comma between them."
           names={background.tools}
           onChange={(tools) => change({ tools })}
@@ -78,6 +81,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
       <FeaturesEditor
         title="Feat"
         one="feat"
+        hint="feat"
         note="A background gives one feat."
         features={background.features}
         onChange={(features) => change({ features })}

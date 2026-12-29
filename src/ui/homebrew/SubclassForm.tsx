@@ -2,6 +2,7 @@ import type { Subclass } from '../../rules/types';
 import { ContentSelect } from '../ContentSelect';
 import { useLibrary } from '../LibraryContext';
 import { TextField } from './fields';
+import { Hint } from './Hints';
 import { ItemChoices } from './ItemChoices';
 import { LevelTable } from './LevelTable';
 import { useMissingClass, WhenPicked } from './missingClass';
@@ -35,10 +36,13 @@ export function SubclassForm({ subclass, onChange }: { subclass: Subclass; onCha
             )
           }
           onChange={(classId) => change({ classId: classId ?? '' })}
-        />
+        >
+          <Hint id="parentClass" of="Which class it belongs to" />
+        </ContentSelect>
         <ItemChoices kind="subclass" item={subclass} onChange={(choices) => change({ choices })} />
       </section>
       <LevelTable
+        hint="subclass"
         note="Tap a feature to change it. Most subclasses start at level 3."
         features={subclass.features}
         onChange={(features) => change({ features })}

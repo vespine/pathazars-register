@@ -2,8 +2,10 @@
 
 import type { ComponentChildren } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { HintId } from '../../homebrew/hints';
 import { LONGEST_LIST, LONGEST_NAME, LONGEST_TEXT } from '../../homebrew/model';
 import { Dialog } from '../Dialog';
+import { Hint } from './Hints';
 
 /** One line, or with `long` a box that grows. */
 export function TextField(p: {
@@ -12,6 +14,7 @@ export function TextField(p: {
   value: string;
   long?: boolean;
   note?: string;
+  hint?: HintId;
   /** What is used while it is blank. */
   placeholder?: string;
   onChange(value: string): void;
@@ -37,12 +40,13 @@ export function TextField(p: {
           {p.note}
         </p>
       )}
+      {p.hint && <Hint id={p.hint} of={p.label} />}
     </div>
   );
 }
 
 /** Names with commas between them, such as tools. What was typed stays while he is typing it. */
-export function NamesField(p: { label: string; note?: string; names: string[]; onChange(names: string[]): void }) {
+export function NamesField(p: { label: string; note?: string; hint?: HintId; names: string[]; onChange(names: string[]): void }) {
   const id = useId();
   const [typed, setTyped] = useState<string | null>(null);
   const parse = (text: string) =>
@@ -65,6 +69,7 @@ export function NamesField(p: { label: string; note?: string; names: string[]; o
       <p class="note" id={`${id}-note`}>
         {p.note ?? 'Put a comma between them.'}
       </p>
+      {p.hint && <Hint id={p.hint} of={p.label} />}
     </div>
   );
 }
@@ -76,6 +81,7 @@ export function SelectField<T extends string>(p: {
   /** A value that is not among these, from a file, is offered as it is. */
   options: (readonly [value: T, words: string])[];
   note?: string;
+  hint?: HintId;
   onChange(value: T): void;
 }) {
   const ownId = useId();
@@ -97,6 +103,7 @@ export function SelectField<T extends string>(p: {
           {p.note}
         </p>
       )}
+      {p.hint && <Hint id={p.hint} of={p.label} />}
     </div>
   );
 }
@@ -105,6 +112,7 @@ export function SelectField<T extends string>(p: {
 export function TickBoxes<T extends string>(p: {
   label: string;
   note?: string;
+  hint?: HintId;
   options: (readonly [value: T, words: string])[];
   ticked: T[];
   /** No more than this many. */
@@ -127,6 +135,7 @@ export function TickBoxes<T extends string>(p: {
           {p.note}
         </p>
       )}
+      {p.hint && <Hint id={p.hint} of={p.label} />}
       <div class="ticks">
         {p.options.map(([value, words]) => {
           const ticked = p.ticked.includes(value);

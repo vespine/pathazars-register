@@ -2,15 +2,18 @@
 
 import type { ComponentChildren } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
+import { HINTS, type OfferHintId } from '../../homebrew/hints';
 import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId, usualFeatureLabel } from '../../homebrew/model';
 import { canAddBack } from '../../homebrew/usualParts';
 import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
+import { useHints } from '../hintsSetting';
 import { useLibrary } from '../LibraryContext';
 import { ChoiceEditor, newOption } from './ChoiceEditor';
 import { ColumnEditor } from './ColumnEditor';
 import { effectText, spellcastingLines, spellsToReadText } from './describe';
 import { EffectEditor, isEditable, newBonus } from './EffectEditor';
 import { Block, RemoveButton, SelectField, TextField, useFocusNext } from './fields';
+import { SeeExamples } from './Hints';
 import { KeptLines } from './KeptPart';
 import { TrackerEditor } from './TrackerEditor';
 
@@ -94,12 +97,12 @@ export function FeatureEditor(p: {
 
   const moreEffects = effects.length < LONGEST_LIST;
   const offers: (Offer | false)[] = [
-    !tracker && { name: 'Limited uses', about: 'Strong things get a limit. A Dragonborn can breathe fire only a few times a day.', add: () => addTracker('uses') },
-    !tracker && { name: 'A counter', about: 'For points that go up and down in a fight.', add: () => addTracker('counter') },
-    moreEffects && { name: 'A number bonus', about: 'It changes a number on the sheet. A Dwarf has more Hit Points.', add: () => addEffect(newBonus()) },
-    moreEffects && { name: 'Training', about: 'You are good at a skill, or can use a tool. An Elf notices more than most.', add: () => addEffect({ kind: 'training', training: {} }) },
-    choices.length < LONGEST_LIST && { name: 'A pick from a list', about: 'You choose one when you make the character. A Goliath chooses their giant.', add: addChoice },
-    !column && { name: 'Something that grows with level', about: 'It gets stronger. A Dragonborn’s breath does 1d10 damage, and 2d10 at level 5.', add: addColumn },
+    !tracker && { name: 'Limited uses', hint: 'uses', about: 'Strong things get a limit.', add: () => addTracker('uses') },
+    !tracker && { name: 'A counter', hint: 'counter', about: 'For points that go up and down in a fight.', add: () => addTracker('counter') },
+    moreEffects && { name: 'A number bonus', hint: 'bonus', about: 'It changes a number on the sheet.', add: () => addEffect(newBonus()) },
+    moreEffects && { name: 'Training', hint: 'training', about: 'You are good at a skill, or can use a tool.', add: () => addEffect({ kind: 'training', training: {} }) },
+    choices.length < LONGEST_LIST && { name: 'A pick from a list', hint: 'pick', about: 'You choose one when you make the character.', add: addChoice },
+    !column && { name: 'Something that grows with level', hint: 'grows', about: 'It gets stronger.', add: addColumn },
   ];
 
   return (
@@ -190,12 +193,15 @@ export function FeatureEditor(p: {
 
 interface Offer {
   name: string;
+  /** When he would want it. */
   about: string;
+  hint: OfferHintId;
   add(): void;
 }
 
 function AddMenu({ id, offers }: { id: string; offers: Offer[] }) {
   const [open, setOpen] = useState(false);
+  const [hints] = useHints();
   const listId = useId();
   return (
     <div>
@@ -218,12 +224,18 @@ function AddMenu({ id, offers }: { id: string; offers: Offer[] }) {
               >
                 <span>
                   {o.name}
-                  <small id={`${listId}-${i}`}>{o.about}</small>
+                  <small id={`${listId}-${i}`}>
+                    {o.about}
+                    {hints && <> <em>{HINTS[o.hint].text}</em></>}
+                  </small>
                 </span>
               </button>
             </li>
           ))}
         </ul>
+      )}
+      {open && hints && (
+        <SeeExamples of="Things to add" groups={offers.map((o) => ({ title: o.name, examples: HINTS[o.hint].examples }))} />
       )}
     </div>
   );

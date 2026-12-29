@@ -3,12 +3,14 @@ import { withItem, type Homebrew } from '../../homebrew/model';
 import type { Background, ClassDef, ContentItem, Species, Subclass } from '../../rules/types';
 import { homebrewName, KIND_NAMES } from '../format';
 import { homebrewKeeper } from '../heldHomebrew';
+import { useHintsKnown } from '../hintsSetting';
 import { postHomebrew } from '../postCopy';
 import { RecordBar, RecordRoute, type RecordKind } from '../RecordRoute';
 import { ScreenHeading } from '../ScreenHeading';
 import { HOMEBREW_HREF } from '../useRoute';
 import { BackgroundForm } from './BackgroundForm';
 import { ClassForm } from './ClassForm';
+import { HintsSwitch } from './Hints';
 import { SpeciesForm } from './SpeciesForm';
 import { SubclassForm } from './SubclassForm';
 
@@ -25,15 +27,19 @@ const HOMEBREW: RecordKind<Homebrew> = {
 
 /** The form for one homebrew item, found by the id in the address. */
 export function HomebrewRoute({ id, warning }: { id: string; warning: ComponentChildren }) {
+  const hintsKnown = useHintsKnown();
   return (
     <RecordRoute id={id} kind={HOMEBREW} warning={warning}>
-      {(h, onChange) => (
+      {(h, onChange) => !hintsKnown ? warning : (
         <>
           <RecordBar warning={warning} back={HOMEBREW.back} post={() => postHomebrew(h)} />
           <div class="form">
-            <ScreenHeading>
-              {KIND_NAMES[h.kind]}: {homebrewName(h)}
-            </ScreenHeading>
+            <div class="block-head">
+              <ScreenHeading>
+                {KIND_NAMES[h.kind]}: {homebrewName(h)}
+              </ScreenHeading>
+              <HintsSwitch />
+            </div>
             <Form
               homebrew={h}
               onChange={(item) => onChange(withItem(h, item))}

@@ -1,6 +1,7 @@
 import { newInnerId } from '../../homebrew/model';
 import type { Option } from '../../rules/types';
 import { RemoveButton, TextField, useFocusNext } from './fields';
+import { Hint } from './Hints';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -14,6 +15,7 @@ export function EquipmentEditor(p: { note: string; options: Option[]; onChange(o
     <section class="panel form-fields" aria-labelledby="equipment-title">
       <h2 id="equipment-title">Starting equipment</h2>
       <p class="note">{p.note}</p>
+      <Hint id="equipment" of="Starting equipment" />
       {options.map((o, i) => (
         <div class="with-remove" key={o.id}>
           <TextField

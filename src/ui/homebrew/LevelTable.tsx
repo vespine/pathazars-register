@@ -1,11 +1,13 @@
 // Levels 1 to 20 of a class or subclass, down the page. One feature is open at a time, in its own level.
 
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { HintId } from '../../homebrew/hints';
 import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId } from '../../homebrew/model';
 import { atLevel, extraAttackFeature, improvementFeature, improvementLevel, subclassFeature, subclassLevel } from '../../homebrew/usualParts';
 import { stepAt, type Choice, type Feature } from '../../rules/types';
 import { FeatureEditor, featureLevelId, featureNameId } from './FeatureEditor';
 import { useFocusNext } from './fields';
+import { Hint } from './Hints';
 
 const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => i + 1);
 
@@ -34,6 +36,7 @@ function valuesAt(features: Feature[], level: number): Value[] {
 
 export function LevelTable(p: {
   note: string;
+  hint: HintId;
   features: Feature[];
   /** For a class: the choices that come with it, whose ids a new one must not share. Subclasses have no subclass choice. */
   classChoices?: Choice[];
@@ -94,6 +97,7 @@ export function LevelTable(p: {
     <section ref={section} class="panel form-fields" aria-labelledby="levels-title">
       <h2 id="levels-title">Levels</h2>
       <p class="note">{p.note}</p>
+      <Hint id={p.hint} of="Levels" />
       {room && (
         <div class="usual-parts" role="group" aria-labelledby="usual-title">
           <p id="usual-title">Add a common part, ready made:</p>

@@ -7,6 +7,7 @@ import { useLibrary } from '../LibraryContext';
 import { CountField } from './ChoiceEditor';
 import { EquipmentEditor } from './EquipmentEditor';
 import { Block, NamesField, SelectField, TextField, TickBoxes } from './fields';
+import { Hint } from './Hints';
 import { ItemChoices } from './ItemChoices';
 import { LevelTable } from './LevelTable';
 import { NumberField } from './NumberField';
@@ -61,6 +62,7 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
             label="Hit Die"
             value={String(cls.hitDie)}
             options={HIT_DICE}
+            hint="hitDie"
             note="A bigger Hit Die means more Hit Points."
             onChange={(die) => change({ hitDie: Number(die), fixedHp: FIXED_HP[die] ?? cls.fixedHp })}
           />
@@ -71,6 +73,7 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
         <p class="note">What everyone in this class is good at from the start.</p>
         <TickBoxes
           label="Saving throws"
+          hint="saves"
           note="Tick two."
           options={ABILITY_NAMES}
           ticked={cls.saves}
@@ -79,12 +82,13 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
         />
         <NamesField
           label="Weapons"
+          hint="weapons"
           note="Such as Simple weapons, Martial weapons. Put a comma between them."
           names={cls.weapons}
           onChange={(weapons) => change({ weapons })}
         />
-        <ArmorTicks armor={cls.armor} shields={cls.shields} onChange={change} />
-        <NamesField label="Tools" names={cls.tools} onChange={(tools) => change({ tools })} />
+        <ArmorTicks hint="armor" armor={cls.armor} shields={cls.shields} onChange={change} />
+        <NamesField label="Tools" hint="tool" names={cls.tools} onChange={(tools) => change({ tools })} />
         <SkillFields choice={skillChoice} skills={skills} onChange={(patch) => setChoice('skill', skillChoice, patch)} />
         <ItemChoices kind="class" item={cls} shown={[skillChoice, equipment]} onChange={(next) => change({ choices: next })} />
       </section>
@@ -95,6 +99,7 @@ export function ClassForm({ cls, onChange }: { cls: ClassDef; onChange(c: ClassD
       />
       <SuggestedScores scores={suggestedScores} onChange={(scores) => change({ suggestedScores: scores })} />
       <LevelTable
+        hint="levels"
         note={`Tap a feature to change it.${alsoOffers}`}
         features={cls.features}
         classChoices={choices}
@@ -124,6 +129,7 @@ function SkillFields(p: { choice: Choice | undefined; skills: Library['skills'];
             Only {options.length} {options.length === 1 ? 'is' : 'are'} ticked, so the sheet asks for {options.length}.
           </p>
         )}
+        <Hint id="classSkills" of={label} />
       </div>
       <TickBoxes
         label="Skills to pick from"
@@ -147,6 +153,7 @@ function SuggestedScores(p: { scores: ClassDef['suggestedScores']; onChange(scor
     <section class="panel form-fields" aria-labelledby="scores-title">
       <h2 id="scores-title">Suggested ability scores</h2>
       <p class="note">“Use standard set” on the sheet fills these in. You can always change them there.</p>
+      <Hint id="suggestedScores" of="Suggested ability scores" />
       {scores ? (
         <Block title="Suggested scores" ask onRemove={() => p.onChange(undefined)}>
           <div class="level-grid">

@@ -1,5 +1,7 @@
+import { useEffect } from 'preact/hooks';
 import { AboutScreen } from './AboutScreen';
 import { NotSaved } from './Alerts';
+import { readHints } from './hintsSetting';
 import { HomebrewRoute } from './homebrew/HomebrewRoute';
 import { HomebrewScreen } from './homebrew/HomebrewScreen';
 import { HomebrewNotice, LibraryProvider } from './LibraryContext';
@@ -11,6 +13,7 @@ import { useRoute } from './useRoute';
 
 export function App() {
   const route = useRoute();
+  useEffect(readHints, []);
   // Whichever screen he is on, while any change is only in memory.
   const warning = useAnyFailed() && <NotSaved />;
   return (

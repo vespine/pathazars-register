@@ -1,6 +1,7 @@
 import type { Species } from '../../rules/types';
 import { SelectField, TextField } from './fields';
 import { FeaturesEditor } from './FeaturesEditor';
+import { Hint } from './Hints';
 import { ItemChoices } from './ItemChoices';
 import { NumberField } from './NumberField';
 
@@ -20,15 +21,22 @@ export function SpeciesForm({ species, onChange }: { species: Species; onChange(
           onChange={(description) => change({ description })}
         />
         <div class="amount">
-          <TextField label="Creature type" value={species.creatureType} onChange={(creatureType) => change({ creatureType })} />
-          <SelectField label="Size" value={species.size} options={SIZES} onChange={(size) => change({ size })} />
-          <NumberField label="Speed in feet" value={species.speed} step={5} onChange={(speed) => change({ speed })} />
+          <TextField
+            label="Creature type"
+            hint="creatureType"
+            value={species.creatureType}
+            onChange={(creatureType) => change({ creatureType })}
+          />
+          <SelectField label="Size" hint="size" value={species.size} options={SIZES} onChange={(size) => change({ size })} />
+          <NumberField label="Speed in feet" hint="speed" value={species.speed} step={5} onChange={(speed) => change({ speed })} />
         </div>
+        {species.choices.length > 0 && <Hint id="speciesChoices" of="A pick from a list" />}
         <ItemChoices kind="species" item={species} onChange={(choices) => change({ choices })} />
       </section>
       <FeaturesEditor
         title="Traits"
         one="trait"
+        hint="traits"
         note="What makes them special. Most species have a few."
         features={species.features}
         onChange={(features) => change({ features })}
