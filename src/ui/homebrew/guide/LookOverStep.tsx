@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { newCharacter } from '../../../character/model';
 import { buildLibrary } from '../../../content';
 import { HOW_OFTEN, howOftenOf } from '../../../homebrew/guide/howOften';
@@ -7,8 +7,10 @@ import type { Homebrew } from '../../../homebrew/model';
 import { forSheet } from '../../../homebrew/onSheet';
 import { derive } from '../../../rules/derive';
 import type { Feature, Species } from '../../../rules/types';
+import { requestPersistence } from '../../../storage/db';
 import { FeatureText } from '../../FeatureText';
-import { guideHref } from '../../useRoute';
+import { keep } from '../../unsaved';
+import { guideHref, sheetHref } from '../../useRoute';
 import { goToTrait } from './moving';
 import { WordList } from './WhatItMeans';
 
@@ -19,6 +21,16 @@ export function LookOverStep({ homebrew }: { homebrew: SpeciesRecord }) {
   const species = useMemo(() => forSheet(homebrew) as Species, [homebrew]);
   // With what its traits add, as on the sheet.
   const speed = useMemo(() => derive({ ...newCharacter(), speciesId: id }, buildLibrary([homebrew])).speed, [homebrew]);
+  const leaving = useRef(false);
+  const makeCharacter = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    void requestPersistence();
+    const c = { ...newCharacter(), speciesId: id };
+    // If this fails, the sheet says so.
+    await keep(c).catch(() => {});
+    location.hash = sheetHref(c.id);
+  };
   const facts = [
     species.creatureType.trim(),
     species.size && `Size: ${species.size}`,
@@ -44,6 +56,9 @@ export function LookOverStep({ homebrew }: { homebrew: SpeciesRecord }) {
           </li>
         ))}
       </ul>
+      <button type="button" class="primary" onClick={makeCharacter}>
+        Make a character with it
+      </button>
     </>
   );
 }

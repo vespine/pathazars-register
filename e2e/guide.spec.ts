@@ -124,9 +124,8 @@ for (const [width, height] of [[360, 740], [800, 1280]] as const) {
       await atStep(page, 4);
       await expect(page.getByText('You have 3 traits. The included species have 3 to 5.')).toBeVisible();
 
-      await page.goto('');
-      await page.getByRole('button', { name: 'Sign the register (new character)' }).tap();
-      await page.getByLabel('Species').selectOption('Turnipfolk');
+      await tap(page, 'Make a character with it');
+      await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
       const stat = (name: string) => page.getByRole('group', { name, exact: true });
       await expect(stat('Speed')).toContainText('Size: Small');
       await page.getByLabel('Dexterity score').fill('10');

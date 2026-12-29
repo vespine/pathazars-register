@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -26,8 +26,9 @@ Files made from purchased books are for private use. Never put them in this repo
 
 - [ ] Install it as above.
 - [ ] Turn on aeroplane mode, open the app from its icon and build a character.
-- [ ] Tap **Homebrew**, then **Make a new species**. Give it a name, a speed and a trait, using the on-screen keyboard. The keyboard shouldn't hide what you are typing.
-- [ ] Go back to the roll, open the character and pick the new species. Its speed and trait should be on the sheet.
+- [ ] Tap **Homebrew**, then **Show me how**. Make a species with the four steps, with one trait from **My own idea**, using the on-screen keyboard. The keyboard shouldn't hide what you are typing, and the tablet's Back button should go back one step.
+- [ ] On the last step, tap **Make a character with it**. The new species and its traits should be on the sheet.
+- [ ] Tap **Homebrew**, then **Start with a blank form**, and give it a name, a speed and a trait. Then pick it for the character you built first. Its speed and trait should be on the sheet.
 - [ ] In **Homebrew**, make a class: give it a name, tap **Subclass choice** and add a feature at level 1. Then make a subclass that belongs to it.
 - [ ] Copy the Rogue (under Classes, **Copy one to change**), rename it and change one feature.
 - [ ] Sign a new character, pick the copied class and set the level to 20. Fill in what is missing. Every feature should be there, with your change.

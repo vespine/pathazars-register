@@ -17,13 +17,13 @@ import { useOnReturn } from '../useOnReturn';
 import { editHref, guideHref, ROLL_HREF } from '../useRoute';
 import { BelongsTo } from './missingClass';
 
-/** Every kind, with what is built in. */
+/** Every kind, with what it is and what is built in. */
 const KINDS = [
-  { kind: 'species', title: 'Species', included: builtIn.species },
-  { kind: 'background', title: 'Backgrounds', included: builtIn.backgrounds },
-  { kind: 'class', title: 'Classes', included: builtIn.classes },
-  { kind: 'subclass', title: 'Subclasses', included: builtIn.subclasses },
-] satisfies { kind: Homebrew['kind']; title: string; included: ContentItem[] }[];
+  { kind: 'species', title: 'Species', about: 'What you are, like an Elf or a Dwarf.', included: builtIn.species },
+  { kind: 'background', title: 'Backgrounds', about: 'What you did before, like a Soldier.', included: builtIn.backgrounds },
+  { kind: 'class', title: 'Classes', about: 'What you do, like a Wizard or a Rogue.', included: builtIn.classes },
+  { kind: 'subclass', title: 'Subclasses', about: 'Your own kind of a class, like a Thief is a kind of Rogue.', included: builtIn.subclasses },
+] satisfies { kind: Homebrew['kind']; title: string; about: string; included: ContentItem[] }[];
 type Kind = (typeof KINDS)[number];
 
 /** All of his homebrew, and the ways to make more. */
@@ -127,6 +127,7 @@ export function HomebrewScreen() {
       {KINDS.map((k) => (
         <section class="homebrew-kind" key={k.kind} aria-labelledby={`kind-${k.kind}`}>
           <h2 id={`kind-${k.kind}`}>{k.title}</h2>
+          <p class="note">{k.about}</p>
           {k.kind === 'species' ? (
             <WaysToStart
               ways={[

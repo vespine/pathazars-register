@@ -318,6 +318,18 @@ test('the last step shows what each remark is about, and none of them stops him'
   expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Fire Punch' }));
 });
 
+test('a character can be made with it, once', async () => {
+  const h = turnipfolk({ features: [ROOTED] });
+  await open(h, 4);
+  await atStep(4);
+  const make = button('Make a character with it');
+  fireEvent.click(make);
+  fireEvent.click(make);
+  await heading(/^Character sheet:/);
+  expect(screen.getByLabelText<HTMLSelectElement>('Species').value).toBe(h.id);
+  expect((await db.loadAll()).characters.map((c) => c.speciesId)).toEqual([h.id]);
+});
+
 test('says so when it can’t be saved', async () => {
   const h = turnipfolk();
   await open(h);

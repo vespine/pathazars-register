@@ -112,6 +112,17 @@ test('from the roll: a new species is opened, filled in and saved', async () => 
   });
 });
 
+test('each kind says in a line what it is', async () => {
+  await start('#/homebrew', 'Homebrew');
+  const lines = ['Species', 'Backgrounds', 'Classes', 'Subclasses'].map((name) => screen.getByRole('region', { name }).querySelector('.note')!.textContent);
+  expect(lines).toEqual([
+    'What you are, like an Elf or a Dwarf.',
+    'What you did before, like a Soldier.',
+    'What you do, like a Wizard or a Rogue.',
+    'Your own kind of a class, like a Thief is a kind of Rogue.',
+  ]);
+});
+
 test('a background', async () => {
   await start('#/homebrew', 'Homebrew');
   await tap('Make a new background');
