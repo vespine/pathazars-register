@@ -187,7 +187,15 @@ export const sorcerer: ClassDef = {
       name: 'Sorcerous Restoration',
       level: 5,
       text: 'When you finish a Short Rest, you can regain expended Sorcery Points, but no more than a number equal to half your Sorcerer level (round down). Once you use this feature, you can’t do so again until you finish a Long Rest.',
-      tracker: { id: 'sorcerous-restoration', name: 'Sorcerous Restoration', max: 1, shortRest: 0, longRest: 'all' },
+      // Half the level, rounded down.
+      column: {
+        name: 'Sorcery Points to recover',
+        values: { 5: '2', 6: '3', 8: '4', 10: '5', 12: '6', 14: '7', 16: '8', 18: '9', 20: '10' },
+      },
+      tracker: {
+        id: 'sorcerous-restoration', name: 'Sorcerous Restoration', max: 1, shortRest: 0, longRest: 'all',
+        note: 'Change your Sorcery Points yourself.',
+      },
     },
     {
       id: 'sorcery-incarnate',

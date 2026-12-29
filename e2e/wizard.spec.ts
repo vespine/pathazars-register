@@ -27,6 +27,12 @@ test('a Wizard fills the spellbook, prepares from it, and copies a spell into it
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('dialog')).toHaveCount(0);
 
+  // Each list says what it is.
+  await pick(page, 'Spells in your spellbook').click();
+  await expect(page.getByRole('dialog')).toContainText('Your spellbook holds the spells you know.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+
   await tick(page, 'Spells in your spellbook', 'Detect Magic', 'Feather Fall', 'Mage Armor', 'Magic Missile', 'Sleep', 'Thunderwave');
   await tick(page, 'Prepared Wizard spells', 'Mage Armor', 'Magic Missile', 'Sleep', 'Thunderwave');
   await expect(spell(page, 'Sleep')).toBeVisible();
@@ -45,6 +51,7 @@ test('a Wizard fills the spellbook, prepares from it, and copies a spell into it
   await expect(pick(page, 'Spells copied into your spellbook')).toContainText('1 chosen');
   await panel(page).getByText('In the spellbook, not prepared').click();
   await expect(spell(page, 'Shield')).toBeVisible();
+  await expect(panel(page).getByText('You can cast the ones marked Ritual from the book, as a ritual.')).toBeVisible();
 });
 
 /**
@@ -70,6 +77,7 @@ test('a level 20 Wizard, the longest there is, fits the narrowest screen and the
   expect(await overflow()).toBe(0);
   await panel(page).getByText('In the spellbook, not prepared').click();
   expect(await overflow()).toBe(0);
+  await expect(panel(page).getByText('Slot levels to recover: 10')).toBeVisible();
   await expect(panel(page).getByText('Cast it without a slot, as often as you like.')).toHaveCount(2);
 
   // A tablet is much slower than this computer.

@@ -53,6 +53,8 @@ export function effectText(e: Effect, skills: Skills): string {
       return `Also sets the spellcasting ability: ${abilityName(e.ability)}.`;
     case 'halfProficiency':
       return 'Also adds half your Proficiency Bonus to other skills.';
+    case 'ritualsFromBook':
+      return 'Also lets you cast Rituals from the spellbook.';
     case 'skillBonus': {
       const names = e.skills.map((id) => skills.find((s) => s.id === id)?.name ?? id);
       return `Also changes: ${names.join(', ')} ${amountText(e.value)}.`;

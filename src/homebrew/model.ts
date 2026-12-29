@@ -64,7 +64,7 @@ const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const ARMOR: Armor['category'][] = ['light', 'medium', 'heavy'];
 const KINDS: HomebrewKind[] = ['species', 'background', 'class', 'subclass'];
 const EFFECT_KINDS: Effect['kind'][] = [
-  'bonus', 'unarmoredAc', 'training', 'ability', 'spells', 'spellAbility', 'halfProficiency', 'skillBonus', 'size',
+  'bonus', 'unarmoredAc', 'training', 'ability', 'spells', 'spellAbility', 'halfProficiency', 'ritualsFromBook', 'skillBonus', 'size',
 ];
 const TARGETS: Extract<Effect, { kind: 'bonus' }>['target'][] = ['ac', 'speed', 'initiative', 'hpMax', 'hpPerLevel', 'saves'];
 const WHENS: When[] = ['always', 'armored', 'unarmored', 'unarmoredNoShield', 'notHeavy'];
@@ -72,7 +72,9 @@ const CHOICE_KINDS: Choice['kind'][] = [
   'skill', 'expertise', 'abilityBoost', 'subclass', 'equipment', 'language', 'tool', 'spell', 'plain',
 ];
 /** Of the lists above, those that came with version 2. */
-const SINCE_2 = new Set<unknown>(['spells', 'spellAbility', 'halfProficiency', 'skillBonus', 'size', 'saves', 'spell']);
+const SINCE_2 = new Set<unknown>([
+  'spells', 'spellAbility', 'halfProficiency', 'ritualsFromBook', 'skillBonus', 'size', 'saves', 'spell',
+]);
 const SCHOOLS: School[] = [
   'abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation',
 ];
@@ -382,6 +384,7 @@ class Reader {
       case 'spellAbility':
         return { kind, ability: this.oneOf(e.ability, ABILITIES) };
       case 'halfProficiency':
+      case 'ritualsFromBook':
         return { kind };
       case 'skillBonus':
         return { kind, skills: this.ids(e.skills), value: this.amount(e.value) };
@@ -459,7 +462,8 @@ class Reader {
         const options = this.list(c.options, (o) => this.option(o, nested));
         this.unique(options.map((o) => o.id));
         if (c.kind === 'spell') this.spellChoices++;
-        // Version 1 takes no notice of the skills it names, and offers them all.
+        // Only version 2 can name the skills. The first release to read that version takes no notice of the
+        // names and offers every skill, so this stops only the releases before it.
         if (c.kind === 'expertise' && options.length > 0) this.version = 2;
         return present({
           id: this.id(c.id),

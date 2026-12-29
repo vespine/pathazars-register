@@ -128,6 +128,7 @@ export const wizard: ClassDef = {
       name: 'Ritual Adept',
       level: 1,
       text: 'You can cast any spell as a Ritual if that spell has the Ritual tag and the spell is in your spellbook. You needn’t have the spell prepared, but you must read from the book to cast a spell in this way.',
+      effects: [{ kind: 'ritualsFromBook' }],
     },
     {
       id: 'arcane-recovery',
@@ -137,7 +138,15 @@ export const wizard: ClassDef = {
         'You can regain some of your magical energy by studying your spellbook. When you finish a Short Rest, you can choose expended spell slots to recover. The spell slots can have a combined level equal to no more than half your Wizard level (round up), and none of the slots can be level 6 or higher. For example, if you’re a level 4 Wizard, you can recover up to two levels’ worth of spell slots, regaining either one level 2 spell slot or two level 1 spell slots.',
         'Once you use this feature, you can’t do so again until you finish a Long Rest.',
       ].join('\n'),
-      tracker: { id: 'arcane-recovery', name: 'Arcane Recovery', max: 1, shortRest: 0, longRest: 'all' },
+      // Half the level, rounded up.
+      column: {
+        name: 'Slot levels to recover',
+        values: { 1: '1', 3: '2', 5: '3', 7: '4', 9: '5', 11: '6', 13: '7', 15: '8', 17: '9', 19: '10' },
+      },
+      tracker: {
+        id: 'arcane-recovery', name: 'Arcane Recovery', max: 1, shortRest: 0, longRest: 'all',
+        note: 'Untick the slots yourself.',
+      },
     },
     {
       id: 'scholar',
@@ -262,7 +271,8 @@ export const evoker: Subclass = {
       level: 14,
       text: [
         'You can increase the power of your spells. When you cast a Wizard spell with a spell slot of levels 1–5 that deals damage, you can deal maximum damage with that spell on the turn you cast it.',
-        'The first time you do so, you suffer no adverse effect. If you use this feature again before you finish a Long Rest, you take 2d12 Necrotic damage for each level of the spell slot immediately after you cast it. This damage ignores Resistance and Immunity. Each time you use this feature again before finishing a Long Rest, the Necrotic damage per spell level increases by 1d12.',
+        'The first time you do so, you suffer no adverse effect. If you use this feature again before you finish a Long Rest, you take 2d12 Necrotic damage for each level of the spell slot immediately after you cast it. This damage ignores Resistance and Immunity.',
+        'Each time you use this feature again before finishing a Long Rest, the Necrotic damage per spell level increases by 1d12.',
       ].join('\n'),
       // A counter, as each use after the first hurts more.
       tracker: { id: 'overchannel', name: 'Overchannel: times used', mode: 'counter', max: null, shortRest: 0, longRest: 'all' },

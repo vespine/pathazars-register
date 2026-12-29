@@ -2,7 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
-import type { Option, Subclass } from '../rules/types';
+import type { Choice, Feature, Option, Subclass } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
@@ -19,22 +19,16 @@ interface PickProps {
   onNone(): void;
 }
 
-export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): void }) {
+export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
   return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
 }
 
-/**
- * With what each subclass is, and what it gives. Only the picker says so: text on the choice itself would be
- * on the sheet too.
- */
+/** With what each subclass is. Only the picker says so: text on the choice itself would be on the sheet too. */
 const withDescriptions = (active: ActiveChoice, subclasses: Subclass[]): ActiveChoice => ({
   ...active,
   choice: {
     ...active.choice,
-    options: active.choice.options.map((o) => {
-      const subclass = subclasses.find((s) => s.id === o.id);
-      return { ...o, text: subclass?.description?.trim(), effects: subclass?.features.flatMap((f) => f.effects ?? []) };
-    }),
+    options: active.choice.options.map((o) => ({ ...o, text: subclasses.find((s) => s.id === o.id)?.description?.trim() })),
   },
 });
 
@@ -81,17 +75,44 @@ function OptionText({ option, off }: { option: Option; off: string | undefined }
   );
 }
 
-/** The spells that an option gives, to read before he chooses it. */
-function OptionSpells({ option }: { option: Option }) {
-  const library = useLibrary();
-  const ids = (option.effects ?? []).flatMap((e) => (e.kind === 'spells' ? Object.values(e.spells).flat() : []));
-  if (spellsById(ids, library.spells).length === 0) return null;
+/** The ids of the spells that these give, each once, by the character level that he gets it at. */
+function givenSpells(parts: Pick<Feature, 'level' | 'effects'>[]): [level: number, ids: string[]][] {
+  const given = parts
+    .flatMap((part) => (part.effects ?? []).flatMap((e) => (e.kind === 'spells' ? Object.entries(e.spells) : []))
+      .map(([from, ids]) => ({ level: Math.max(Number(from), part.level), ids })))
+    .sort((a, b) => a.level - b.level);
+  const byLevel = new Map<number, string[]>();
+  const had = new Set<string>();
+  for (const { level, ids } of given) {
+    const fresh = ids.filter((id) => !had.has(id));
+    fresh.forEach((id) => had.add(id));
+    byLevel.set(level, [...(byLevel.get(level) ?? []), ...fresh]);
+  }
+  return [...byLevel];
+}
+
+/** The spells that an option gives, to read before he chooses it. A subclass gives those of its features. */
+function OptionSpells({ option, kind }: { option: Option; kind: Choice['kind'] }) {
+  const { spells, subclasses } = useLibrary();
+  const subclass = kind === 'subclass' ? subclasses.find((s) => s.id === option.id) : undefined;
+  const groups = givenSpells(subclass?.features ?? [{ level: 1, effects: option.effects }])
+    .filter(([, ids]) => spellsById(ids, spells).length > 0);
+  if (groups.length === 0) return null;
   return (
     <details class="option-spells">
       <summary>
         Read its spells<span class="visually-hidden">: {option.name}</span>
       </summary>
-      <ReadSpells ids={ids} />
+      {groups.map(([level, ids]) =>
+        groups.length === 1 ? (
+          <ReadSpells key={level} ids={ids} />
+        ) : (
+          <div key={level} role="group" aria-label={`Level ${level}`}>
+            <p class="note">Level {level}</p>
+            <ReadSpells ids={ids} />
+          </div>
+        ),
+      )}
     </details>
   );
 }
@@ -119,7 +140,7 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
               />
               <OptionText option={o} off={off} />
             </label>
-            <OptionSpells option={o} />
+            <OptionSpells option={o} kind={active.choice.kind} />
           </Fragment>
         );
       })}
@@ -148,7 +169,7 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
               >
                 <OptionText option={o} off={off} />
               </CountedOption>
-              <OptionSpells option={o} />
+              <OptionSpells option={o} kind={active.choice.kind} />
             </Fragment>
           );
         }
@@ -163,7 +184,7 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
               />
               <OptionText option={o} off={off} />
             </label>
-            <OptionSpells option={o} />
+            <OptionSpells option={o} kind={active.choice.kind} />
           </Fragment>
         );
       })}

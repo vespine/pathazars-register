@@ -93,6 +93,7 @@ const lamplighter: ClassDef = {
         { kind: 'spells', spells: { 1: ['light'], 5: ['fireball', 'sleep'] }, free: 'atWill' },
         { kind: 'spellAbility', ability: 'cha' },
         { kind: 'halfProficiency' },
+        { kind: 'ritualsFromBook' },
         { kind: 'skillBonus', skills: ['arcana'], value: { ability: 'wis', min: 1 } },
         { kind: 'size', size: 'Small' },
       ],

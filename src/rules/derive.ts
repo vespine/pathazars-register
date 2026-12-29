@@ -74,8 +74,10 @@ export interface Sheet {
   castings: SheetCasting[];
   /** By level, then by name. One that two sources give is there for each, as their abilities may differ. */
   spells: SheetSpell[];
-  /** In his spellbook, but not prepared. */
+  /** In his spellbook, but not prepared. By level, then by name. */
   book: Spell[];
+  /** Whether he can cast the Rituals among those too. */
+  ritualsFromBook: boolean;
   choices: ActiveChoice[];
   holes: Hole[];
 }
@@ -348,6 +350,7 @@ export function derive(c: Character, lib: Library): Sheet {
     castings: castingsOf(casters, standing, c.trackersUsed),
     spells: spellsOf(known, standing, c.trackersUsed),
     book,
+    ritualsFromBook: effects.some((e) => e.kind === 'ritualsFromBook'),
     choices,
     holes,
   };

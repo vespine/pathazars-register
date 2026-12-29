@@ -3,7 +3,7 @@ import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { valueAt, type Library } from '../../../rules/types';
 import { builtIn as library } from '../../index';
-import { byId, choice, feature, steps, testCasterTable, type CasterRow } from '../../testHelpers';
+import { byId, choice, feature, steps, testCasterTable, testGivenSpells, type CasterRow } from '../../testHelpers';
 import { draconic, sorcerer } from './sorcerer';
 
 const SUGGESTED = { str: 10, dex: 13, con: 14, int: 8, wis: 12, cha: 15 };
@@ -90,6 +90,15 @@ describe('Sorcerer', () => {
     expect(left('long')).toEqual([[6, 0], [2, 0], [1, 0]]);
   });
 
+  test('Sorcerous Restoration says how many points come back: half the level, rounded down', () => {
+    expect(steps((level) => onSheet({ level }, 'sorcerer:sorcerous-restoration')?.column?.value)).toEqual([
+      [1, undefined], [5, '2'], [6, '3'], [8, '4'], [10, '5'], [12, '6'], [14, '7'], [16, '8'], [18, '9'], [20, '10'],
+    ]);
+    expect(feature(sorcerer, 'sorcerous-restoration')).toMatchObject({
+      column: { name: 'Sorcery Points to recover' }, tracker: { note: 'Change your Sorcery Points yourself.' },
+    });
+  });
+
   test('says what each spell slot costs in Sorcery Points', () => {
     expect(feature(sorcerer, 'font-of-magic').text.split('\n').slice(-5)).toEqual([
       'Level 1 spell slot: 2 Sorcery Points, min. Sorcerer level 2',
@@ -172,19 +181,16 @@ describe('Draconic Sorcery', () => {
     });
   });
 
-  test('always has the spells of its table, from levels 3, 5, 7 and 9', () => {
-    const table = {
-      3: ['alter-self', 'chromatic-orb', 'command', 'dragons-breath'],
-      5: ['fear', 'fly'],
-      7: ['arcane-eye', 'charm-monster'],
-      9: ['legend-lore', 'summon-dragon'],
-    };
-    expect(given(2)).toEqual([]);
-    for (let level = 3; level <= 20; level++) {
-      const expected = Object.entries(table).flatMap(([from, ids]) => (Number(from) <= level ? ids : []));
-      expect(given(level).map((s) => s.spell.id).sort(), `level ${level}`).toEqual(expected.sort());
-    }
-    for (const s of given(20)) expect(s).toMatchObject({ from: 'Draconic Spells', always: true, ability: 'cha' });
+  testGivenSpells(draconic, {
+    3: ['alter-self', 'chromatic-orb', 'command', 'dragons-breath'],
+    5: ['fear', 'fly'],
+    7: ['arcane-eye', 'charm-monster'],
+    9: ['legend-lore', 'summon-dragon'],
+  });
+
+  test('its spells are cast with Charisma', () => {
+    expect(given(20)).toHaveLength(10);
+    for (const s of given(20)) expect(s).toMatchObject({ from: 'Draconic Spells', ability: 'cha' });
   });
 
   test('its text names the same spells', () => {

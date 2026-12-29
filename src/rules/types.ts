@@ -65,6 +65,8 @@ export type Effect =
   | { kind: 'spellAbility'; ability: Ability }
   /** Half the Proficiency Bonus, rounded down, on the skills he isn't proficient in. */
   | { kind: 'halfProficiency' }
+  /** He can cast a Ritual straight from his spellbook, without having it prepared. */
+  | { kind: 'ritualsFromBook' }
   | { kind: 'skillBonus'; skills: string[]; value: Amount }
   /** Instead of the species' own. */
   | { kind: 'size'; size: string };

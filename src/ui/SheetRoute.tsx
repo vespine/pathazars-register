@@ -35,7 +35,8 @@ export function SheetRoute({ id, warning }: { id: string; warning: ComponentChil
 
 function SheetPage(p: { character: Character; warning: ComponentChildren; onChange(c: Character): void }) {
   const { character } = p;
-  const sheet = derive(character, useLibrary());
+  const library = useLibrary();
+  const sheet = derive(character, library);
   const [described, setDescribed] = useState(false);
   return (
     <>
@@ -43,7 +44,7 @@ function SheetPage(p: { character: Character; warning: ComponentChildren; onChan
       <RecordBar warning={p.warning} back={CHARACTER.back} post={() => postCharacter(character)}>
         <PrintButton
           name={character.name}
-          descriptions={hasSpellTexts(sheet) ? { on: described, onChange: setDescribed } : undefined}
+          descriptions={hasSpellTexts(sheet, library.spells) ? { on: described, onChange: setDescribed } : undefined}
         />
       </RecordBar>
       <OnlyNumbers.Provider value={tooManyBoxes(sheet)}>

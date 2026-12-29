@@ -1,7 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { ActiveChoice, Sheet, SheetCasting, SheetSpell } from '../../rules/derive';
-import { inOrder } from '../../rules/spells';
 import type { Spell } from '../../rules/types';
 import { OnlyNumbers } from '../boxes';
 import { backAfter, hasBoxes, signed, stillToChoose } from '../format';
@@ -13,8 +12,7 @@ import { SpellText } from './SpellText';
 import { abilityName, originText } from './words';
 
 /** Whether there are descriptions to print. */
-export const hasSpellTexts = ({ spells, book, features }: Sheet): boolean =>
-  spells.length + book.length > 0 || features.some((f) => f.feature.spellsToRead?.length);
+export const hasSpellTexts = (sheet: Sheet, all: Spell[]): boolean => textsOf(sheet, all).length > 0;
 
 /** The paper page for spells. */
 export function PrintSpells({ sheet, describe, ownSheet }: {
@@ -24,8 +22,7 @@ export function PrintSpells({ sheet, describe, ownSheet }: {
   /** Starts a new sheet for someone with spell slots. The few spells of anyone else follow on. */
   ownSheet: boolean;
 }) {
-  const { castings, spells, choices } = sheet;
-  const book = [...sheet.book].sort(inOrder);
+  const { castings, spells, book, choices } = sheet;
   const unmade = choices.filter((a) => a.choice.kind === 'spell' && stillToChoose(a));
   const library = useLibrary();
   const texts = describe ? textsOf(sheet, library.spells) : [];
@@ -180,7 +177,7 @@ interface Described {
 function textsOf({ spells, book, features }: Sheet, all: Spell[]): Described[] {
   const texts = new Map<string, Described>();
   const add = (d: Described) => void (texts.has(d.spell.id) || texts.set(d.spell.id, d));
-  for (const spell of [...spells.map((s) => s.spell), ...[...book].sort(inOrder)]) add({ spell });
+  for (const spell of [...spells.map((s) => s.spell), ...book]) add({ spell });
   for (const { feature } of features) {
     for (const spell of spellsById(feature.spellsToRead ?? [], all)) add({ spell, namedIn: feature.name });
   }

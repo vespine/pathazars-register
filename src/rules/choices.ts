@@ -5,6 +5,7 @@ import {
   abilityFor,
   allowedSpells,
   highestSlot,
+  inOrder,
   type AbilitySetting,
   type Caster,
   type FreeSource,
@@ -364,7 +365,7 @@ function pickSpells(p: Picking) {
     known: [...known.values()],
     /** Always his, so that no pick of them is needed. */
     always,
-    book: library.spells.filter((s) => inBook.has(s.id) && !has.has(s.id)),
+    book: library.spells.filter((s) => inBook.has(s.id) && !has.has(s.id)).sort(inOrder),
     freeSources,
   };
 }

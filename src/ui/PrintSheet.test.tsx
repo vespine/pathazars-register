@@ -11,6 +11,7 @@ import { EquipmentPanel } from './EquipmentPanel';
 import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
 import { PrintSheet } from './PrintSheet';
+import { hasSpellTexts } from './spells/PrintSpells';
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -353,6 +354,14 @@ describe('the spell page', () => {
       expect(texts(l, false)).toEqual({ rows: ['Light', 'Fireball'], names: [] });
       cleanup();
       expect(texts(l, true)).toEqual({ rows: ['Light', 'Fireball'], names: ['Light', 'Fireball', 'Wish for Lamp Lore'] });
+    });
+
+    test('count only if they exist', () => {
+      const has = (...ids: string[]) => {
+        const l = lib([feature('Lore', { spellsToRead: ids })]);
+        return hasSpellTexts(derive({ ...newCharacter(), ...BRAM }, l), l.spells);
+      };
+      expect([has(), has('gone-spell'), has('gone-spell', 'wish')]).toEqual([false, false, true]);
     });
 
     test('are described for someone with no spells of his own, only when asked', () => {

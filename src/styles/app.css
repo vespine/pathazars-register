@@ -858,6 +858,13 @@ summary {
   margin-left: calc(24px + 12px);
 }
 
+/* A line that says what follows it */
+.spell-options > .note,
+.spells details > .note,
+.option-spells .note {
+  margin-bottom: 8px;
+}
+
 /* One spell in full */
 
 .spell-text {

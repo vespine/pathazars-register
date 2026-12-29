@@ -83,6 +83,21 @@ describe('Wizard', () => {
     expect(feature(wizard, 'arcane-recovery').tracker).toMatchObject({ max: 1, shortRest: 0, longRest: 'all' });
   });
 
+  test('Arcane Recovery says how many levels of slots come back: half the level, rounded up', () => {
+    const at = (level: number) => onSheet({ level }, 'wizard:arcane-recovery')!.column!.value;
+    expect(steps(at)).toEqual([
+      [1, '1'], [3, '2'], [5, '3'], [7, '4'], [9, '5'], [11, '6'], [13, '7'], [15, '8'], [17, '9'], [19, '10'],
+    ]);
+    expect(feature(wizard, 'arcane-recovery')).toMatchObject({
+      column: { name: 'Slot levels to recover' }, tracker: { note: 'Untick the slots yourself.' },
+    });
+  });
+
+  test('can cast Rituals from the book', () => {
+    expect(sheet().ritualsFromBook).toBe(true);
+    expect(sheet({ classId: 'bard' }).ritualsFromBook).toBe(false);
+  });
+
   test('improves ability scores at levels 4, 8, 12 and 16, and is told of Boon of Spell Recall', () => {
     expect(feature(wizard, 'ability-score-improvement').text).toContain('at Wizard levels 8, 12, and 16.');
     expect(feature(wizard, 'epic-boon').text).toContain('Boon of Spell Recall is recommended.');
@@ -249,6 +264,12 @@ describe('Evoker', () => {
 
   test('gives no spells outright, at any level', () => {
     for (let level = 1; level <= 20; level++) expect(spellIds({ level, choices: OF_EVOCATION }), `level ${level}`).toEqual([]);
+  });
+
+  test('Overchannel says in a paragraph of its own what each more use costs', () => {
+    const paragraphs = feature(evoker, 'overchannel').text.split('\n');
+    expect(paragraphs).toHaveLength(3);
+    expect(paragraphs[2]).toMatch(/^Each time you use this feature again .* increases by 1d12\.$/);
   });
 
   test('Overchannel counts its uses, as each hurts more, until a Long Rest', () => {
