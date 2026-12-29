@@ -250,6 +250,12 @@ const CLASSES: Record<string, OnPaper> = {
     trackers: ['Focus Points', 'Uncanny Metabolism'], subclassTrackers: ['Wholeness of Body'],
     improvements: [8, 12, 16], ownChoice: 'Monk skills', equipment: 'Explorer’s Pack, 11 GP', ...UNARMOURED, front: 'Focus Points',
   },
+  paladin: {
+    trackers: ['Lay On Hands: Hit Points', 'Channel Divinity'], subclassTrackers: ['Holy Nimbus'],
+    improvements: [8, 12, 16], ownChoice: 'Fighting Style', equipment: 'Priest’s Pack, 9 GP',
+    // Six with every font tried, and one to spare for a wider one.
+    most: 7,
+  },
   rogue: {
     trackers: ['Stroke of Luck'],
     improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', ...UNARMOURED,

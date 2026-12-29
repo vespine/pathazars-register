@@ -24,3 +24,20 @@ export const fightingStyles: Option[] = [
     text: 'When you make an extra attack as a result of using a weapon that has the Light property, you can add your ability modifier to the damage of that attack if you aren’t already adding it to the damage.',
   },
 ];
+
+/** What a class may offer beside those: a style that teaches two cantrips from the list of another class. */
+export const cantripStyle = (id: string, name: string, text: string, list: string): Option => ({
+  id,
+  name,
+  text,
+  choices: [
+    {
+      id: 'cantrips',
+      label: `${name} cantrips`,
+      count: { 1: 2 },
+      kind: 'spell',
+      options: [],
+      spells: { lists: { 1: [list] }, min: 0, max: 0 },
+    },
+  ],
+});
