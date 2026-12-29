@@ -254,6 +254,10 @@ const CLASSES: Record<string, OnPaper> = {
     trackers: ['Stroke of Luck'],
     improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', ...UNARMOURED,
   },
+  sorcerer: {
+    trackers: ['Innate Sorcery', 'Sorcery Points', 'Sorcerous Restoration'], subclassTrackers: ['Dragon Wings'],
+    improvements: [8, 12, 16], ownChoice: 'Metamagic options', equipment: 'Dungeoneer’s Pack, 28 GP', ...UNARMOURED, most: 6,
+  },
 };
 
 /** Every choice and counter is somewhere on paper, whichever page has room for it. */
