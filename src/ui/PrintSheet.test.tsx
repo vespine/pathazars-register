@@ -641,3 +641,17 @@ test('armour and a shield worn without training say so on paper', () => {
     'Armour worn Hide Armor (not trained), Shield (not trained)',
   );
 });
+
+test('a tool that he has from elsewhere already isn’t still to choose on paper', () => {
+  const tool = (count: number): Choice => ({
+    id: 'tool', label: 'Toll Keeper tool', kind: 'tool', count: { 1: count },
+    options: [{ id: 'picks', name: 'Thieves’ Tools' }, { id: 'lamp', name: 'Lamp' }].slice(0, count),
+  });
+  const lib = (count: number): Library => ({
+    ...library, backgrounds: [{ ...byId(library.backgrounds, 'soldier'), choices: [tool(count)] }],
+  });
+  const rogue = { ...THORA, classId: 'rogue', backgroundId: 'soldier', choices: {} };
+  expect(print(rogue, lib(1)).container.textContent).not.toContain('Toll Keeper tool');
+  cleanup();
+  expect(print(rogue, lib(2)).container.textContent).toContain('Toll Keeper tool');
+});

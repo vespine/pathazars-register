@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ActiveChoice, SheetSpell } from '../../rules/derive';
 import type { Spell } from '../../rules/types';
 import { Dialog } from '../Dialog';
-import { whyOff } from '../format';
+import { runsShortText, whyOff } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
@@ -70,6 +70,8 @@ export function SpellPicker(p: {
 
   const full = chosen.length >= count;
   const about = offered.length > 0 ? aboutList(p.active, p.choices) : choice.note;
+  // With none to pick, the count says so.
+  const short = count > 0 ? runsShortText(p.active) : undefined;
   // An always prepared pick takes over from an ordinary one, which can then be of another spell.
   const freed = choice.always ? p.spells.filter((s) => !s.always && s.free !== 'atWill').map((s) => s.spell.id) : [];
   return (
@@ -124,6 +126,7 @@ export function SpellPicker(p: {
       >
         <div class="spell-options" ref={listRef}>
           {about && <p class="note">{about}</p>}
+          {short && <p class="note">{short}</p>}
           {offered.length === 0 && <p>{emptyList(p.active, p.choices)}</p>}
           {offered.length > 0 && found.length === 0 && (
             <p>

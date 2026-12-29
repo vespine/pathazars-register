@@ -4,7 +4,8 @@ import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
 import type { Choice, Feature, Option, Subclass } from '../rules/types';
 import { Dialog } from './Dialog';
-import { copiesOf, whyOff } from './format';
+import { foldLong, type Folded } from './foldLong';
+import { copiesOf, runsShortText, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
 import { ReadSpells, spellsById } from './spells/ReadSpells';
@@ -38,6 +39,7 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
   const { choice, count, chosen } = active;
   const left = count - chosen.length;
   const isBoost = choice.kind === 'abilityBoost';
+  const short = runsShortText(active);
   const Options = isBoost ? BoostOptions : count === 1 ? SingleOptions : SeveralOptions;
   return (
     <Dialog
@@ -50,18 +52,38 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
       )}
     >
       <p aria-live="polite">
-        {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
-        {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
+        {count === 0 ? (
+          short
+        ) : (
+          <>
+            {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
+            {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
+          </>
+        )}
       </p>
+      {count > 0 && short && <p class="note">{short}</p>}
       {choice.note && <p class="note">{choice.note}</p>}
       {/* Its options are the character's own skills, which may be too few as yet. */}
-      {choice.kind === 'expertise' && choice.options.length < count && (
+      {choice.kind === 'expertise' && !short && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
       <Options active={active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
+  );
+}
+
+/** The part of an option's text that is folded away. It is outside the label, so that opening it picks nothing. */
+function ReadMore({ name, rest }: { name: string; rest: string | undefined }) {
+  if (!rest) return null;
+  return (
+    <details class="option-more">
+      <summary>
+        Read more<span class="visually-hidden">: {name}</span>
+      </summary>
+      <p>{rest}</p>
+    </details>
   );
 }
 
@@ -117,13 +139,14 @@ function OptionSpells({ option, kind }: { option: Option; kind: Choice['kind'] }
   );
 }
 
-/** Every option, with those of a higher level out of the way below the rest. */
-function OptionRows(p: { options: Option[]; level: number; row(option: Option): ComponentChildren }) {
-  const isLater = (o: Option) => (o.level ?? 0) > p.level;
-  const later = p.options.filter(isLater);
+/** Every option, with those of a higher level out of the way below the rest, and long texts folded. */
+function OptionRows(p: { options: Option[]; level: number; row(folded: Folded): ComponentChildren }) {
+  const isLater = ({ option }: Folded) => (option.level ?? 0) > p.level;
+  const folded = foldLong(p.options);
+  const later = folded.filter(isLater);
   return (
     <>
-      {p.options.filter((o) => !isLater(o)).map(p.row)}
+      {folded.filter((f) => !isLater(f)).map(p.row)}
       {later.length > 0 && (
         <details class="later-options">
           <summary>
@@ -138,7 +161,7 @@ function OptionRows(p: { options: Option[]; level: number; row(option: Option): 
 
 function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
-  const row = (o: Option) => {
+  const row = ({ option: o, rest }: Folded) => {
     const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
     return (
       <Fragment key={o.id}>
@@ -152,6 +175,7 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
           />
           <OptionText option={o} off={off} />
         </label>
+        <ReadMore name={o.name} rest={rest} />
         <OptionSpells option={o} kind={active.choice.kind} />
       </Fragment>
     );
@@ -174,7 +198,7 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
   const [first] = useState(chosen);
   const { options } = active.choice;
   const inOrder = [...options.filter((o) => first.includes(o.id)), ...options.filter((o) => !first.includes(o.id))];
-  const row = (o: Option) => {
+  const row = ({ option: o, rest }: Folded) => {
     const ticked = chosen.includes(o.id);
     const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
     if (maxEach(active, o.id) > 1) {
@@ -191,6 +215,7 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
           >
             <OptionText option={o} off={off} />
           </CountedOption>
+          <ReadMore name={o.name} rest={rest} />
           <OptionSpells option={o} kind={active.choice.kind} />
         </Fragment>
       );
@@ -206,6 +231,7 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
           />
           <OptionText option={o} off={off} />
         </label>
+        <ReadMore name={o.name} rest={rest} />
         <OptionSpells option={o} kind={active.choice.kind} />
       </Fragment>
     );

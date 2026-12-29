@@ -13,7 +13,10 @@ export const tiefling: Species = {
   choices: [
     sizeChoice('about 4–7 feet tall', 'about 3–4 feet tall'),
     // Of the species itself, as two of its traits use it.
-    spellAbilityChoice('Fiendish Legacy', 'int', 'wis', 'cha'),
+    {
+      ...spellAbilityChoice('Fiendish Legacy', 'int', 'wis', 'cha'),
+      note: 'Used for the spells of your legacy, and for Thaumaturgy.',
+    },
   ],
   features: [
     {

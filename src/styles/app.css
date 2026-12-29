@@ -854,8 +854,16 @@ summary {
 }
 
 /* In line with the words of the option it is under. */
-.option-spells {
+.option-spells,
+.option-more {
   margin-left: calc(24px + 12px);
+}
+
+.option-more p {
+  padding-bottom: 8px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  white-space: pre-line;
 }
 
 /* A line that says what follows it */

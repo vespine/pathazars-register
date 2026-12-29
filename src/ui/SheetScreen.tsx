@@ -8,7 +8,7 @@ import { ChoicePicker } from './ChoicePicker';
 import { ChoiceRows } from './ChoiceRows';
 import { EquipmentPanel } from './EquipmentPanel';
 import { FeatureList } from './FeatureList';
-import { ABILITY_NAMES } from './format';
+import { ABILITY_NAMES, isSettled } from './format';
 import { HeaderFields } from './HeaderFields';
 import { couldNotOpen } from './heldHomebrew';
 import { focusHole, HolesPanel } from './HolesPanel';
@@ -105,7 +105,7 @@ export function SheetScreen(p: {
           </div>
           <div class="column">
             <HolesPanel holes={sheet.holes} choices={sheet.choices} onOpen={openHole} />
-            {(otherChoices.some((a) => a.chosen.length > 0) || spellsChosen) && (
+            {(otherChoices.some(isSettled) || spellsChosen) && (
               <section class="panel" aria-labelledby="choices-title">
                 <h2 id="choices-title">Choices made</h2>
                 <ChoiceRows choices={otherChoices} onOpen={openChoice} />

@@ -76,6 +76,16 @@ describe('Tiefling', () => {
     expect(derive(undecided, builtIn).spells.map((s) => s.ability)).toEqual([null, null, null, null]);
   });
 
+  test('asks for the legacy before its ability, and says what that is for', () => {
+    const { holes, choices } = derive({ ...newCharacter(), speciesId: 'tiefling' }, builtIn);
+    expect(holes.map((h) => h.id).filter((id) => id.startsWith('tiefling:'))).toEqual([
+      'tiefling:size', 'tiefling:fiendish-legacy', 'tiefling:spellcasting-ability',
+    ]);
+    expect(choices.find((a) => a.key === 'tiefling:spellcasting-ability')!.choice.note).toBe(
+      'Used for the spells of your legacy, and for Thaumaturgy.',
+    );
+  });
+
   test('the two higher spells can each be cast once a day without a slot', () => {
     const c = { ...character('infernal'), trackersUsed: { 'tiefling:fiendish-legacy/free-darkness': 1 } };
     expect(derive(c, builtIn).spells.map((s) => s.free)).toEqual([

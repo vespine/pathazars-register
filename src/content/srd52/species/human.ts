@@ -41,6 +41,7 @@ export const human: Species = {
           // So that a feat of his background isn’t offered.
           distinct: 'feat',
           options: originFeats,
+          note: 'Skilled is recommended.',
         },
       ],
     },

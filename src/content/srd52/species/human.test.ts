@@ -37,6 +37,7 @@ describe('Human', () => {
     expect(names(choice(human, 'versatile'))).toEqual([
       'Alert', 'Magic Initiate (Cleric)', 'Magic Initiate (Druid)', 'Magic Initiate (Wizard)', 'Savage Attacker', 'Skilled',
     ]);
+    expect(choice(human, 'versatile').note).toBe('Skilled is recommended.');
   });
 
   test('Alert raises his Initiative', () => {

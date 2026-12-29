@@ -70,6 +70,19 @@ export const copiesOf = (id: string, picks: string[]): number => picks.filter((p
 /** Whether it has picks left to make. Never for a choice he need not make. */
 export const stillToChoose = ({ choice, chosen, count }: ActiveChoice): boolean => !choice.optional && chosen.length < count;
 
+/** Why a list asks for fewer than it would, or for none. */
+export function runsShortText({ choice, count, runsShort }: ActiveChoice): string | undefined {
+  // A list with room for more than there are would only puzzle him.
+  if (!runsShort || (choice.optional && count > 0)) return undefined;
+  if (runsShort === 'had') return count === 0 ? 'You have all of these already.' : 'You have all the others already.';
+  if (runsShort === 'locked') return count === 0 ? 'You can’t pick any of these yet.' : 'You can’t pick any of the others yet.';
+  const what = choice.kind === 'expertise' ? 'skills' : choice.kind === 'spell' ? 'spells' : 'options';
+  return `You have no ${count === 0 ? '' : 'other '}${what} for this.`;
+}
+
+/** Whether a choice has something to show among those made: a pick, or why there is nothing to pick. */
+export const isSettled = ({ chosen, count }: ActiveChoice): boolean => chosen.length > 0 || count === 0;
+
 /** Longer text is only under the feature, so that page 1 of the paper copy never runs over. */
 const LONGEST_PICK_TEXT = 40;
 export const LONGEST_EQUIPMENT = 300;

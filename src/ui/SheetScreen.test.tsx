@@ -675,3 +675,91 @@ describe('the subclass picker says what each one is', () => {
     expect(words('Path of the Old')).toBeUndefined();
   });
 });
+
+describe('a list with fewer left than it asks for', () => {
+  const toll = (count: number, names: string[]): Library => ({
+    ...builtIn,
+    backgrounds: [{
+      ...byId(builtIn.backgrounds, 'soldier'), id: 'toll', name: 'Toll Keeper', features: [],
+      choices: [{ id: 'tool', label: 'Toll Keeper tool', count: { 1: count }, kind: 'tool', options: names.map((name) => ({ id: name[0]!, name })) }],
+    }],
+  });
+  const row = () => button(/^Toll Keeper tool/);
+
+  test('says that he has all of them, and leaves no hole', async () => {
+    open({ classId: 'rogue', backgroundId: 'toll' }, toll(1, ['Thieves’ Tools']));
+    expect(holes().queryByRole('button', { name: /Toll Keeper tool/ })).toBeNull();
+    expect(row().textContent).toBe('Toll Keeper tool You have all of these already. Look');
+    await fireEvent.click(row());
+    expect(picker().getByText('You have all of these already.')).toBeDefined();
+    expect(picker().queryByText(/Choose/)).toBeNull();
+    expect(picker().getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);
+  });
+
+  test('says why it asks for only one', async () => {
+    open({ classId: 'rogue', backgroundId: 'toll' }, toll(2, ['Thieves’ Tools', 'Lamp']));
+    await fireEvent.click(holes().getByRole('button', { name: 'Toll Keeper tool' }));
+    expect(picker().getByText('Choose 1. 1 left.')).toBeDefined();
+    expect(picker().getByText('You have all the others already.')).toBeDefined();
+    await fireEvent.click(picker().getByLabelText('Lamp'));
+    expect(row().textContent).toBe('Toll Keeper tool Lamp Change');
+  });
+
+  test('says nothing of it when there are enough', async () => {
+    open({ classId: 'rogue', backgroundId: 'toll' }, toll(1, ['Thieves’ Tools', 'Lamp']));
+    await fireEvent.click(holes().getByRole('button', { name: 'Toll Keeper tool' }));
+    expect(picker().queryByText(/all the others/)).toBeNull();
+  });
+
+  test('says of Expertise what is missing: a skill', async () => {
+    const expert = (count: number): Library => ({
+      ...toll(1, ['Lamp']),
+      classes: [{ ...byId(builtIn.classes, 'rogue'), features: [], choices: [{ id: 'expert', label: 'Expert', count: { 1: count }, kind: 'expertise', options: [] }] }],
+      species: [{ ...byId(builtIn.species, 'dwarf') }],
+    });
+    open({ speciesId: 'dwarf', classId: 'rogue', backgroundId: 'toll' }, expert(3));
+    await fireEvent.click(holes().getByRole('button', { name: 'Expert: choose 2' }));
+    expect(picker().getByText('You have no other skills for this.')).toBeDefined();
+  });
+});
+
+describe('long options', () => {
+  const versatile = async () => {
+    const opened = open({ speciesId: 'human' });
+    await fireEvent.click(holes().getByRole('button', { name: 'Versatile' }));
+    return opened;
+  };
+
+  test('are folded when a picker has several, with the name and how each starts in view', async () => {
+    await versatile();
+    expect(picker().getByText('Skilled is recommended.')).toBeDefined();
+    const words = (name: RegExp) => picker().getByRole('radio', { name }).closest('label')!.textContent;
+    expect(words(/^Alert/)).toBe(
+      'AlertYou gain the following benefits.\nInitiative Proficiency. When you roll Initiative, you can add your Proficiency Bonus to the roll.',
+    );
+    expect(words(/^Magic Initiate \(Druid\)/)).toBe(
+      'Magic Initiate (Druid)You gain the following benefits.\nTwo Cantrips. You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list.',
+    );
+    // The short ones are there in full.
+    expect(words(/^Savage Attacker/)).toContain('use either roll against the target.');
+    expect(picker().getAllByText(/^Read more/)).toHaveLength(4);
+  });
+
+  test('“Read more” shows the rest, and picks nothing', async () => {
+    const { saved } = await versatile();
+    const more = picker().getAllByText('Read more')[0]!.closest('details')!;
+    const summary = more.querySelector('summary')!;
+    expect(summary.textContent).toBe('Read more: Alert');
+    expect(summary.closest('label')).toBeNull();
+    await fireEvent.click(summary);
+    expect(more.textContent).toContain('Initiative Swap. Immediately after you roll Initiative');
+    expect(saved().choices).toEqual({});
+  });
+
+  test('stay whole where there are only one or two', async () => {
+    open({ speciesId: 'gnome' });
+    await fireEvent.click(holes().getByRole('button', { name: 'Gnomish Lineage' }));
+    expect(picker().queryByText(/^Read more/)).toBeNull();
+    expect(picker().getByRole('radio', { name: /^Rock Gnome.*as a Utilize action\.$/s })).toBeDefined();
+  });
+});

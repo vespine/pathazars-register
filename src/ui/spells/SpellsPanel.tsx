@@ -79,7 +79,7 @@ export function SpellsPanel(p: {
                 {/* Marks on spells he has show nowhere else. */}
                 <span>{a.choice.spells?.among === 'known' && a.chosen.length > 0 ? `${a.choice.label}: ${pickedText(a)}` : a.choice.label}</span>{' '}
                 <small>{howMany(a)}</small>{' '}
-                <span class="row-action">{a.chosen.length > 0 ? 'Change' : 'Choose'}</span>
+                <span class="row-action">{a.count === 0 ? 'Look' : a.chosen.length > 0 ? 'Change' : 'Choose'}</span>
               </button>
             </li>
           ))}

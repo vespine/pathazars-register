@@ -27,8 +27,13 @@ export interface Topped {
 export interface ActiveChoice {
   key: string;
   choice: Choice;
-  /** How many to pick. Fewer than the choice asks for if its spells run out. */
+  /** How many to pick: no more than he can. */
   count: number;
+  /**
+   * Why, when the choice asks for more than that: he has the others already, he can't pick some of them yet,
+   * or there are no others.
+   */
+  runsShort?: 'had' | 'locked' | 'none';
   /** The stored picks that count. */
   chosen: string[];
   /** Options already granted or taken elsewhere, or whose own conditions aren't met. */
@@ -79,17 +84,30 @@ const featureOrigin = (item: ContentItem, f: Feature): Origin => ({
   places: [{ id: `${item.id}:${f.id}` }],
 });
 
-const slotsOf = (item: ContentItem, level: number): Slot[] => [
-  ...slotsFrom(`${item.id}:`, item.choices, level, {
-    origin: { itemId: item.id, from: item.name, places: [{ id: wholeItem(item.id) }] },
-  }),
-  ...activeFeatures(item, level).flatMap((f) =>
+const featureSlots = (item: ContentItem, level: number): Slot[] =>
+  activeFeatures(item, level).flatMap((f) =>
     slotsFrom(`${item.id}:`, f.choices ?? [], level, {
       origin: featureOrigin(item, f),
       featureKey: `${item.id}:${f.id}`,
     }),
-  ),
-];
+  );
+
+/** Whether it is a choice of a spellcasting ability. */
+const setsAbility = ({ options }: Choice): boolean =>
+  options.some((o) => o.effects?.some((e) => e.kind === 'spellAbility'));
+
+function slotsOf(item: ContentItem, level: number): Slot[] {
+  const own = (choices: Choice[]) =>
+    slotsFrom(`${item.id}:`, choices, level, {
+      origin: { itemId: item.id, from: item.name, places: [{ id: wholeItem(item.id) }] },
+    });
+  return [
+    ...own(item.choices.filter((c) => !setsAbility(c))),
+    ...featureSlots(item, level),
+    // After the features, as it is about their spells.
+    ...own(item.choices.filter(setsAbility)),
+  ];
+}
 
 /** The chosen options, in the order they are offered; a boost picked twice is there once. */
 export const pickedOptions = ({ choice, chosen }: Pick<ActiveChoice, 'choice' | 'chosen'>): Option[] =>
@@ -149,6 +167,13 @@ export const maxEach = ({ choice, count }: Pick<Slot, 'choice' | 'count'>, optio
 /** Whether an option's own conditions are met, going by what is picked beside it. */
 const allows = (o: Option, level: number, chosen: string[]): boolean =>
   (o.level ?? 0) <= level && (o.needs === undefined || chosen.includes(o.needs));
+
+/** Those that he can pick at this level, some of them only once he has picked others of these. */
+function withinReach(options: Option[], level: number): Option[] {
+  const ids = options.map((o) => o.id);
+  const left = options.filter((o) => allows(o, level, ids));
+  return left.length < options.length ? withinReach(left, level) : left;
+}
 
 const copiesIn = (ids: string[], id: string): number => ids.filter((p) => p === id).length;
 
@@ -295,10 +320,7 @@ function abilitySettings({ givers, slots }: Picking): AbilitySetting[] {
     ),
   );
   const unset = slots
-    .filter(
-      ({ choice, chosen }) =>
-        !chosen?.length && choice.options.some((o) => o.effects?.some((e) => e.kind === 'spellAbility')),
-    )
+    .filter(({ choice, chosen }) => !chosen?.length && setsAbility(choice))
     .flatMap(({ origin }) => origin.places.map((place) => ({ ...place, ability: null })));
   return [...set, ...unset];
 }
@@ -387,12 +409,14 @@ function pickSpells(p: Picking) {
   };
 }
 
-/**
- * Whether a list of spells may be too short, as the 7 cantrips of a Cleric are for one who is an Acolyte too.
- * Once he has all of them there is nothing left to choose. A list that is empty only because he has no slots
- * yet, or that draws on other choices, still asks for what it does.
- */
-const runsOut = ({ kind, spells, options }: Choice): boolean => kind === 'spell' && !spells?.among && options.length > 0;
+/** Whether some skill may still come of this choice, whichever option he picks. */
+const mayTrain = ({ kind, options }: Choice): boolean =>
+  options.length > 0 &&
+  (kind === 'skill' ||
+    kind === 'subclass' ||
+    options.some(
+      (o) => o.choices?.some(mayTrain) || o.effects?.some((e) => e.kind === 'training' && e.training.skills?.length),
+    ));
 
 /** The character's content, in the order it grants things, and the choices that go with it. */
 export function resolve(c: Character, lib: Library) {
@@ -502,23 +526,39 @@ export function resolve(c: Character, lib: Library) {
     character: c, library: lib, classId: cls?.id, casters, givers, slots, take, pickFrom,
   });
 
-  const choices: ActiveChoice[] = slots.map(({ key, choice, count, featureKey, chosen = [], held = [] }) => {
+  /** With no more to pick than there are: what he has already may be all that a list offers. */
+  const activate = (slot: Slot, skillsToCome: boolean): ActiveChoice => {
+    const { key, choice, count: asked, featureKey, chosen = [], held = [] } = slot;
     const group = groupOf(choice);
     // One he only has prepared can still be made an always prepared one.
     const all = group === undefined ? undefined : choice.always && group === 'spell' ? always : take(group);
-    const barred = (o: Option) =>
-      !chosen.includes(o.id) && (all?.has(tagOf(choice, o)) || !allows(o, c.level, chosen));
-    const unavailable = choice.options.filter(barred).map((o) => o.id);
+    const others = choice.options.filter((o) => !chosen.includes(o.id));
+    const had = new Set(others.filter((o) => all?.has(tagOf(choice, o))));
+    const barred = others.filter((o) => had.has(o) || !allows(o, c.level, chosen));
+
+    // These get longer with other choices, or with his first slot, so they still ask for all of it.
+    const mayGrow = choice.kind === 'spell' ? choice.options.length === 0 : choice.kind === 'expertise' && skillsToCome;
+    const free = choice.options.filter((o) => !had.has(o));
+    const canPick = withinReach(free, c.level);
+    const most = canPick.reduce((sum, o) => sum + maxEach(slot, o.id), 0);
+    const count = group === undefined || mayGrow ? asked : Math.min(asked, most);
     return {
       key,
       choice,
-      count: runsOut(choice) ? Math.min(count, choice.options.length - unavailable.length) : count,
+      count,
       chosen,
-      unavailable,
+      unavailable: barred.map((o) => o.id),
       held,
+      ...(count < asked && { runsShort: canPick.length < free.length ? 'locked' : had.size > 0 ? 'had' : 'none' }),
       ...(featureKey === undefined ? {} : { featureKey }),
     };
-  });
+  };
+  // Expertise goes by whether the others are finished.
+  const others = new Map(slots.filter((s) => s.choice.kind !== 'expertise').map((s) => [s, activate(s, false)]));
+  const skillsToCome =
+    !species || !cls || !background ||
+    [...others.values()].some((a) => !a.choice.optional && a.chosen.length < a.count && mayTrain(a.choice));
+  const choices = slots.map((s) => others.get(s) ?? activate(s, skillsToCome));
 
   return { species, cls, background, sources, choices, skills, effects, casters, known, book, freeSources };
 }

@@ -183,9 +183,17 @@ describe('the panel', () => {
     const mending = { lists: {}, also: ['mending'], min: 0, max: 0 };
     const given = feature('Tinkering', { effects: [{ kind: 'spells', spells: { 1: ['mending'] } }] });
     open(lib([casting(), { ...feature('More'), choices: [spellChoice('trick', 1, { spells: mending })] }], [given]));
-    await click(panel().getByRole('button', { name: /^Lamplighter trick You have all of these already/ }));
-    expect(dialog().getByText('You have all of these already').parentElement!.textContent).toBe('You have all of these already');
+    await click(panel().getByRole('button', { name: /^Lamplighter trick You have all of these already\. Look/ }));
+    expect(dialog().getByText('You have all of these already.').parentElement!.textContent).toBe('You have all of these already.');
     expect(dialog().getByText('Already have this')).toBeDefined();
+  });
+
+  it('says why a list asks for fewer', async () => {
+    const two = { lists: {}, also: ['mending', 'light'], min: 0, max: 0 };
+    const given = feature('Tinkering', { effects: [{ kind: 'spells', spells: { 1: ['mending'] } }] });
+    open(lib([casting(), { ...feature('More'), choices: [spellChoice('trick', 2, { spells: two })] }], [given]));
+    await click(panel().getByRole('button', { name: /^Lamplighter trick 0 of 1 chosen/ }));
+    expect(dialog().getByText('You have all the others already.')).toBeDefined();
   });
 
   it('has the choices at its top, which the choices made lead to', async () => {
