@@ -1,8 +1,8 @@
 // What the content tests share for looking things up in an item.
 import { expect, test } from 'vitest';
-import { newCharacter } from '../character/model';
+import { newCharacter, type Character } from '../character/model';
 import { derive, type Sheet } from '../rules/derive';
-import type { Choice, ClassDef, ContentItem } from '../rules/types';
+import type { Choice, ClassDef, ContentItem, Subclass } from '../rules/types';
 import { builtIn } from './index';
 
 export const feature = (item: ContentItem, id: string) => item.features.find((f) => f.id === id)!;
@@ -40,4 +40,22 @@ export function testCasterTable<T>(cls: ClassDef, own: (sheet: Sheet) => T, tabl
       expect(sheet.castings.map((c) => c.slots.map((s) => [s.level, s.max]))).toEqual([slots.map((max, i) => [i + 1, max])]);
     },
   );
+}
+
+/**
+ * Tests that a subclass gives exactly the spells of its table, always prepared, at each of the 20 levels.
+ * Every subclass with such a table needs this. `picks` are any that the spells depend on.
+ */
+export function testGivenSpells(subclass: Subclass, table: Record<number, string[]>, picks: Character['choices'] = {}) {
+  test('always has exactly the spells of its table', () => {
+    const cls = byId(builtIn.classes, subclass.classId);
+    const choices = { [`${cls.id}:subclass`]: [subclass.id], ...picks };
+    for (let level = 1; level <= 20; level++) {
+      const { spells } = derive({ ...newCharacter(), level, classId: cls.id, choices }, builtIn);
+      const given = spells.filter((s) => s.key.startsWith(`${subclass.id}:`));
+      const expected = Object.entries(table).flatMap(([from, ids]) => (Number(from) <= level ? ids : []));
+      expect(given.map((s) => s.spell.id).sort(), `level ${level}`).toEqual(expected.sort());
+      expect(given.filter((s) => !s.always), `level ${level}: not always prepared`).toEqual([]);
+    }
+  });
 }

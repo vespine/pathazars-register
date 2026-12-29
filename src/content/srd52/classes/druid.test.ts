@@ -3,7 +3,7 @@ import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { valueAt } from '../../../rules/types';
 import { builtIn as library } from '../../index';
-import { byId, choice, feature, steps, testCasterTable, type CasterRow } from '../../testHelpers';
+import { byId, choice, feature, steps, testCasterTable, testGivenSpells, type CasterRow } from '../../testHelpers';
 import { druid, land } from './druid';
 
 const SUGGESTED = { str: 8, dex: 12, con: 14, int: 13, wis: 15, cha: 10 };
@@ -210,12 +210,9 @@ describe('Circle of the Land', () => {
     ]);
   });
 
-  test.each(Object.entries(TABLES))('%s has the spells of its table prepared', (id, table) => {
-    expect(circleSpells(2, of(id))).toEqual([]);
-    for (let level = 3; level <= 20; level++) {
-      const expected = Object.entries(table).flatMap(([from, ids]) => (Number(from) <= level ? ids : []));
-      expect(circleSpells(level, of(id)), `level ${level}`).toEqual(expected.sort());
-    }
+  describe.each(Object.entries(TABLES))('%s', (id, table) => testGivenSpells(land, table, { [LAND]: [id] }));
+
+  test.each(Object.entries(TABLES))('%s names the spells of its table, cast with Wisdom', (id, table) => {
     const { name, text } = byId(choice(land, 'land').options, id);
     for (const [level, ids] of Object.entries(table)) {
       expect(text).toContain(`Level ${level}: ${ids.map((s) => byId(library.spells, s).name).join(', ')}`);
