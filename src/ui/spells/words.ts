@@ -2,7 +2,7 @@
 
 import type { ActiveChoice, SheetSpell } from '../../rules/derive';
 import type { Ability, Spell } from '../../rules/types';
-import { ABILITY_NAMES, shown, signed } from '../format';
+import { ABILITY_NAMES, runsShortText, shown, signed } from '../format';
 
 export const levelName = (level: number): string => (level === 0 ? 'Cantrips' : `Level ${level}`);
 
@@ -21,7 +21,9 @@ export function originText({ from, ability, dc, attack }: SheetSpell): string {
 }
 
 /** How far a choice is. One he need not make has no total to reach. */
-export function howMany({ choice, chosen, count }: ActiveChoice): string {
+export function howMany(active: ActiveChoice): string {
+  const { choice, chosen, count } = active;
+  if (count === 0) return runsShortText(active) ?? '';
   if (!choice.optional) return `${chosen.length} of ${count} chosen`;
   return chosen.length === 0 ? 'None yet' : `${chosen.length} chosen`;
 }

@@ -119,6 +119,55 @@ describe('distinct choices', () => {
     expect(choice(c, lib, 'common:languages')).toMatchObject({ chosen: ['orc'], unavailable: ['elvish', 'giant'] });
     expect(derive(c, lib).proficiencies.languages).toEqual(['Common', 'Elvish', 'Giant', 'Orc']);
   });
+
+  it('leave out what he has as a feature, such as a feat of his background', () => {
+    const lib = turnipfolk([pick('style', { distinct: 'fighting-style', options })], [feature({ id: 'defense' })]);
+    const c = hero({ 'turnipfolk:style': ['defense'] });
+    expect(choice(c, lib, 'turnipfolk:style')).toMatchObject({ chosen: [], unavailable: ['defense'] });
+  });
+});
+
+describe('tools', () => {
+  const lute = { id: 'lute', name: 'Lute' };
+  const flute = { id: 'flute', name: 'Flute' };
+  /** As Skilled offers them, beside skills. */
+  const trains = (o: { id: string; name: string }) => ({
+    ...o, effects: [{ kind: 'training' as const, training: { tools: [o.name] } }],
+  });
+  const skilled = pick('skilled', { kind: 'skill', count: { 1: 2 }, options: [...skills('arcana'), trains(lute), trains(flute)] });
+  const instrument = pick('instrument', { kind: 'tool', options: [lute, flute] });
+  const gives = (tool: string) => feature({ effects: [{ kind: 'training', training: { tools: [tool] } }] });
+
+  it('are picked beside skills, and each counts as what it is', () => {
+    const { proficiencies, skills: all } = derive(hero({ 'turnipfolk:skilled': ['arcana', 'lute'] }), turnipfolk([skilled]));
+    expect(proficiencies.tools).toEqual(['Lute']);
+    expect(all.filter((s) => s.proficient).map((s) => s.id)).toEqual(['arcana']);
+  });
+
+  it('are not offered twice, whichever choice took them', () => {
+    const lib = turnipfolk([skilled, instrument]);
+    const first = hero({ 'turnipfolk:skilled': ['lute'] });
+    expect(choice(first, lib, 'turnipfolk:instrument')?.unavailable).toEqual(['lute']);
+    const second = hero({ 'turnipfolk:instrument': ['lute'] });
+    expect(choice(second, lib, 'turnipfolk:skilled')?.unavailable).toEqual(['lute']);
+    // As after a change of class. The narrower choice keeps it, and the pick of the other waits.
+    const both = hero({ 'turnipfolk:skilled': ['lute', 'flute'], 'turnipfolk:instrument': ['lute'] });
+    expect(choice(both, lib, 'turnipfolk:instrument')?.chosen).toEqual(['lute']);
+    expect(choice(both, lib, 'turnipfolk:skilled')).toMatchObject({ chosen: ['flute'], unavailable: ['lute'] });
+    expect(holeIds(both, lib)).toContain('turnipfolk:skilled');
+  });
+
+  it('are not offered when he has them from a trait, his class or his background', () => {
+    const lib = turnipfolk([skilled, instrument], [gives('Lute')]);
+    expect(choice(hero({}), lib, 'turnipfolk:skilled')?.unavailable).toEqual(['lute']);
+    expect(choice(hero({}), lib, 'turnipfolk:instrument')?.unavailable).toEqual(['lute']);
+
+    const plain = turnipfolk([skilled]);
+    const taught: Library = { ...plain, classes: [{ ...barbarian, tools: ['Flute'] }] };
+    expect(choice(hero({}, { classId: 'barbarian' }), taught, 'turnipfolk:skilled')?.unavailable).toEqual(['flute']);
+    const raised: Library = { ...plain, backgrounds: [{ ...byId(library.backgrounds, 'soldier'), tools: ['Lute'] }] };
+    expect(choice(hero({}, { backgroundId: 'soldier' }), raised, 'turnipfolk:skilled')?.unavailable).toEqual(['lute']);
+  });
 });
 
 describe('expertise', () => {

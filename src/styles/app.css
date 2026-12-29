@@ -854,8 +854,16 @@ summary {
 }
 
 /* In line with the words of the option it is under. */
-.option-spells {
+.option-spells,
+.option-more {
   margin-left: calc(24px + 12px);
+}
+
+.option-more p {
+  padding-bottom: 8px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  white-space: pre-line;
 }
 
 /* A line that says what follows it */
@@ -998,7 +1006,7 @@ summary {
   margin-top: 8px;
 }
 
-.spell-count {
+.picked-count {
   flex: 1;
   align-self: center;
   font-size: 0.95rem;
@@ -1123,11 +1131,35 @@ h2 + .dialog-buttons {
   border-top: 1px solid var(--line);
 }
 
+.options > .later-options {
+  border-top: 1px solid var(--line);
+}
+
 .option-text {
   flex: 1;
 }
 
 .option-text small {
+  display: block;
+  white-space: pre-line;
+}
+
+/* The buttons are beside the name, and what there is to read has the whole width below. */
+.option.boost {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* In line with that. */
+.option.boost + .option-more {
+  margin-left: 0;
+}
+
+.option-about {
+  flex-basis: 100%;
+}
+
+.option-about small {
   display: block;
   white-space: pre-line;
 }

@@ -246,6 +246,26 @@ describe('picks', () => {
   });
 });
 
+describe('a list that runs out', () => {
+  // The lamp list has two cantrips, glow and hum.
+  const cantrips = (id: string, count: number) => spellChoice(id, count, { min: 0, max: 0 });
+  const l = lib({ choices: [cantrips('some', 1), cantrips('more', 2)] });
+
+  it('asks for no more than is left', () => {
+    const c = hero({ 'lamp:some': ['glow'], 'lamp:more': ['hum'] });
+    expect(active(c, l, 'lamp:more')).toMatchObject({ count: 1, chosen: ['hum'], unavailable: ['glow'] });
+    expect(holes(c, l)).toEqual({});
+    expect(holes(hero({ 'lamp:some': ['glow'] }), l)).toEqual({ 'lamp:more': 1 });
+    expect(holes(hero(), l)).toEqual({ 'lamp:some': 1, 'lamp:more': 2 });
+  });
+
+  it('keeps asking when it is empty for another reason', () => {
+    expect(holes(hero(), lib({ choices: [spellChoice('high', 2)] }))).toEqual({ 'lamp:high': 2 });
+    const marks = spellChoice('marks', 2, { min: 0, max: 0, among: 'known' });
+    expect(holes(hero({ 'lamp:some': ['glow'] }), lib({ choices: [cantrips('some', 1), marks] }))).toEqual({ 'lamp:marks': 2 });
+  });
+});
+
 describe('spells he always has', () => {
   it('come at their levels, and those that don’t exist are left out', () => {
     const effects: Effect[] = [{ kind: 'spells', spells: { 1: ['hum', 'gone'], 3: ['ember'], 9: ['gale'] } }];
@@ -267,7 +287,47 @@ describe('spells he always has', () => {
       { kind: 'spells', spells: { 1: ['bolt'], 3: ['bolt'] } },
       { kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill' },
     ];
-    expect(found(hero(), lib({ features: [feature('gift', { effects })] }), 'bolt')).toMatchObject([{ free: 'atWill' }]);
+    expect(found(hero(), lib({ features: [feature('gift', { effects })] }), 'bolt')).toMatchObject([{ always: true, free: 'atWill' }]);
+  });
+
+  it('that he can only cast at will can still be prepared, to cast in other ways', () => {
+    const l = lib({ features: [casting, feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['glow', 'bolt'] }, free: 'atWill' }] })] });
+    const c = hero({ 'lamp:prepared': ['bolt'] });
+    expect(active(c, l, 'lamp:prepared')).toMatchObject({ chosen: ['bolt'], unavailable: [] });
+    expect(found(c, l, 'bolt').map((s) => [s.from, s.always, s.free])).toEqual([
+      ['gift feature', false, 'atWill'], ['casting feature', false, undefined],
+    ]);
+    // A cantrip is always at will, so knowing it is all there is.
+    expect(found(c, l, 'glow')).toMatchObject([{ always: true }]);
+    expect(active(c, l, 'lamp:cantrips').unavailable).toEqual(['glow']);
+  });
+
+  it('that he can only cast a few times without a slot can be prepared too, if they say so', () => {
+    const free = { uses: 1, shortRest: 0, longRest: 'all' } as const;
+    const gives = (more: object) => lib({ features: [casting, feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['glow', 'bolt'] }, free, ...more }] })] });
+    const c = hero({ 'lamp:prepared': ['bolt'] });
+    expect(active(c, gives({ onlyFree: true }), 'lamp:prepared')).toMatchObject({ chosen: ['bolt'], unavailable: [] });
+    expect(found(c, gives({ onlyFree: true }), 'bolt')).toMatchObject([
+      { from: 'gift feature', always: false, free: { max: 1 } }, { from: 'casting feature', always: false },
+    ]);
+    expect(found(c, gives({ onlyFree: true }), 'glow')).toMatchObject([{ always: true }]);
+    // Without that it is always prepared, as most say.
+    expect(active(c, gives({}), 'lamp:prepared')).toMatchObject({ chosen: [], unavailable: ['bolt'] });
+    expect(found(c, gives({}), 'bolt')).toMatchObject([{ from: 'gift feature', always: true }]);
+  });
+
+  it('carry the note on their casting', () => {
+    const l = lib({ features: [feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill', note: 'Only on yourself.' }] })] });
+    expect(found(hero(), l, 'bolt')).toMatchObject([{ free: 'atWill', freeNote: 'Only on yourself.' }]);
+  });
+
+  it('that he learns and can cast at will is his already', () => {
+    const effects: Effect[] = [
+      { kind: 'spells', spells: { 1: ['bolt'] } },
+      { kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill' },
+    ];
+    const l = lib({ features: [casting, feature('gift', { effects })] });
+    expect(active(hero({ 'lamp:prepared': ['bolt'] }), l, 'lamp:prepared')).toMatchObject({ chosen: [], unavailable: ['bolt'] });
   });
 });
 
@@ -319,6 +379,15 @@ describe('the ability of a spell', () => {
     const c = hero({ 'turnip:own': ['dig'], 'lamp:prepared': ['ask'] });
     expect(['bolt', 'dig', 'ask'].map((id) => abilityOf(c, lib(undefined, species), id))).toEqual([['cha'], ['cha'], ['int']]);
     expect(found(c, lib(undefined, species), 'dig')[0]!.from).toBe('Turnipfolk');
+  });
+
+  it('is the one picked for the whole item, in every feature that sets none of its own', () => {
+    const own = feature('own', { effects: [gives('ember'), { kind: 'spellAbility', ability: 'wis' }] });
+    const species: Parts = { features: [feature('gift', { effects: [gives('bolt')] }), own], choices: [abilities] };
+    const l = lib({ features: [casting] }, species);
+    const c = hero({ 'turnip:ability': ['cha'], 'lamp:prepared': ['ask'] });
+    expect(['bolt', 'ember', 'ask'].map((id) => abilityOf(c, l, id))).toEqual([['cha'], ['wis'], ['int']]);
+    expect(abilityOf(hero(), l, 'bolt')).toEqual([null]);
   });
 });
 

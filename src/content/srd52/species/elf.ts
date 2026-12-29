@@ -1,25 +1,6 @@
-import type { Effect, Option, Species } from '../../../rules/types';
-import { abilityOptions } from '../shared/abilities';
+import type { Species } from '../../../rules/types';
+import { lineage, spellAbilityChoice } from '../shared/lineages';
 import { skillOptions } from '../shared/skills';
-
-/** A row of the Elven Lineages table: what it gives at levels 1, 3 and 5, and the ids of its spells. */
-const lineage = (
-  id: string, name: string, first: string, third: string, fifth: string,
-  [cantrip, atThree, atFive]: [string, string, string], effects: Effect[] = [],
-): Option => ({
-  id,
-  name,
-  text: [`Level 1: ${first}`, `Level 3: ${third}`, `Level 5: ${fifth}`].join('\n'),
-  effects: [
-    ...effects,
-    { kind: 'spells', spells: { 1: [cantrip] } },
-    {
-      kind: 'spells',
-      spells: { 3: [atThree], 5: [atFive] },
-      free: { uses: 1, shortRest: 0, longRest: 'all' },
-    },
-  ],
-});
 
 export const elf: Species = {
   id: 'elf',
@@ -74,16 +55,7 @@ export const elf: Species = {
             ),
           ],
         },
-        {
-          id: 'spellcasting-ability',
-          label: 'Elven Lineage spellcasting ability',
-          count: { 1: 1 },
-          kind: 'plain',
-          options: abilityOptions('int', 'wis', 'cha').map((o) => ({
-            ...o,
-            effects: [{ kind: 'spellAbility', ability: o.id }],
-          })),
-        },
+        spellAbilityChoice('Elven Lineage', 'int', 'wis', 'cha'),
       ],
     },
     {

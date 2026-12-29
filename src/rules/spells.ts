@@ -19,6 +19,9 @@ export interface Place {
   choice?: string;
 }
 
+/** The place of what an item offers itself, and not through one of its features. */
+export const wholeItem = (itemId: string): string => `${itemId}:`;
+
 /** Where a spell or an ability comes from. */
 export interface Origin {
   itemId: string;
@@ -40,7 +43,7 @@ export interface KnownSpell {
   from: string;
   ability: Ability | null;
   always: boolean;
-  free?: { key: string; casting: FreeCasting };
+  free?: { key: string; casting: FreeCasting; note?: string };
 }
 
 /** Something on the sheet that gives free castings, though perhaps none of them yet. */
@@ -64,6 +67,8 @@ export interface SheetSpell {
   always: boolean;
   /** `max` is null while the ability score that it follows is missing. With no uses yet, there is no `free`. */
   free?: 'atWill' | { key: string; max: number | null; used: number; shortRest: Restored; longRest: Restored };
+  /** What limits that, such as "Only on yourself." */
+  freeNote?: string;
 }
 
 export interface SheetCasting {
@@ -114,13 +119,14 @@ export function allowedSpells(filter: SpellFilter, reach: Reach, spells: Spell[]
 }
 
 /**
- * The ability set nearest to where the spell comes from, then that of the item's own spellcasting, then
- * the class's. An option's ability doesn't count for the other options of its choice.
+ * The ability set nearest to where the spell comes from, up to one set for the whole item, then that of the
+ * item's own spellcasting, then the class's. An option's ability doesn't count for the other options of its choice.
  */
 export function abilityFor(
   origin: Origin, settings: AbilitySetting[], casters: Caster[], classId: string | undefined,
 ): Ability | null {
-  for (const { id, choice } of origin.places) {
+  const places: Place[] = [...origin.places, { id: wholeItem(origin.itemId) }];
+  for (const { id, choice } of places) {
     const here = settings.filter((s) => s.id === id && (choice === undefined || s.choice !== choice));
     const setting = here.find((s) => s.ability !== null) ?? here[0];
     if (setting) return setting.ability;
@@ -171,7 +177,7 @@ export const spellsOf = (known: KnownSpell[], standing: Standing, used: Spent): 
     .map((k) => {
       const { key, spell, from, ability, always } = k;
       const free = freeCasting(k, standing, used);
-      return { key, spell, from, ability, ...castingNumbers(ability, standing), always, ...(free && { free }) };
+      return { key, spell, from, ability, ...castingNumbers(ability, standing), always, ...(free && { free, ...(k.free?.note && { freeNote: k.free.note }) }) };
     });
 
 /** The keys of slots and free castings end in these. Neither a tracker's id nor a choice's can hold a `/`. */

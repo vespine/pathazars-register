@@ -200,6 +200,43 @@ test('a Rogue with every choice still to make has page 1 on one page', async ({ 
   await expect(page.locator('.print-front')).toContainText('Expertise');
 });
 
+/** What each of these species has on paper besides its choices, at level 5. */
+const SPECIES: Record<string, { trackers: string[]; spell?: string }> = {
+  gnome: { trackers: [], spell: 'Prestidigitation' },
+  goliath: { trackers: ['Giant Ancestry', 'Large Form'] },
+  halfling: { trackers: [] },
+  human: { trackers: [] },
+  orc: { trackers: ['Adrenaline Rush', 'Relentless Endurance'] },
+  tiefling: { trackers: [], spell: 'Hellish Rebuke' },
+};
+for (const [species, { trackers, spell }] of Object.entries(SPECIES)) {
+  // An Acolyte has the most to choose, and a Monk the most to keep count of.
+  test(`${species}: page 1 is one page and loses nothing, finished or not`, async ({ page }) => {
+    await signTheRegister(page);
+    await page.setViewportSize(PRINTED_AREA);
+    await page.getByLabel('Level').selectOption('5');
+    await page.getByLabel('Species').selectOption(species);
+    await page.getByLabel('Class', { exact: true }).selectOption('monk');
+    await page.getByLabel('Background').selectOption('acolyte');
+    const holes = await page.getByRole('region', { name: /Holes in the record/ }).getByRole('button').allTextContents();
+    const choices = holes.filter((hole) => !/^(Name|Ability scores)/.test(hole)).map((hole) => hole.replace(/: choose \d+$/, ''));
+    expect(choices).toContain('Magic Initiate (Cleric) level 1 spell');
+    await expectPageOne(page, `${species}, unfinished`, PAST_PAGE_ONE, 5);
+    await page.emulateMedia({ media: 'print' });
+    await expectSpareRoom(page);
+    await expectAll(page, [...choices, ...trackers]);
+    await page.emulateMedia({ media: null });
+
+    await finishCharacter(page, '5', { species, background: 'acolyte', cls: 'monk' });
+    await expectPageOne(page, `${species}, finished`, PAST_PAGE_ONE, 5);
+    await page.emulateMedia({ media: 'print' });
+    await expectSpareRoom(page);
+    await expectAll(page, trackers);
+    await expect(page.locator('.print-features')).toContainText('Two Cantrips. You learn two cantrips');
+    if (spell) await expect(page.locator('.print-spells')).toContainText(spell);
+  });
+}
+
 /** What the finished level 20 character of each class must have on paper. A new class adds one record. */
 interface OnPaper {
   trackers: string[];
@@ -250,6 +287,18 @@ const CLASSES: Record<string, OnPaper> = {
     trackers: ['Focus Points', 'Uncanny Metabolism'], subclassTrackers: ['Wholeness of Body'],
     improvements: [8, 12, 16], ownChoice: 'Monk skills', equipment: 'Explorer’s Pack, 11 GP', ...UNARMOURED, front: 'Focus Points',
   },
+  paladin: {
+    trackers: ['Lay On Hands: Hit Points', 'Channel Divinity'], subclassTrackers: ['Holy Nimbus'],
+    improvements: [8, 12, 16], ownChoice: 'Fighting Style', equipment: 'Priest’s Pack, 9 GP',
+    // Six with every font tried, and one to spare for a wider one.
+    most: 7,
+  },
+  ranger: {
+    trackers: ['Tireless', 'Nature’s Veil'],
+    improvements: [8, 12, 16], ownChoice: 'Deft Explorer: Expertise', equipment: 'Explorer’s Pack, 7 GP', armor: 'plate', notTrained: ['armor'],
+    // Five with most fonts, six with a wide one, and one to spare.
+    most: 7,
+  },
   rogue: {
     trackers: ['Stroke of Luck'],
     improvements: [8, 10, 12, 16], ownChoice: 'Expertise', equipment: 'Burglar’s Pack, 8 GP', ...UNARMOURED,
@@ -257,6 +306,12 @@ const CLASSES: Record<string, OnPaper> = {
   sorcerer: {
     trackers: ['Innate Sorcery', 'Sorcery Points', 'Sorcerous Restoration'], subclassTrackers: ['Dragon Wings'],
     improvements: [8, 12, 16], ownChoice: 'Metamagic options', equipment: 'Dungeoneer’s Pack, 28 GP', ...UNARMOURED, most: 6,
+  },
+  warlock: {
+    trackers: ['Magical Cunning'], subclassTrackers: ['Dark One’s Own Luck', 'Hurl Through Hell'],
+    improvements: [8, 12, 16], ownChoice: 'Eldritch Invocations', equipment: 'Scholar’s Pack, 15 GP', ...UNARMOURED,
+    // Eight with most fonts, as the helper takes the invocations with the most to say, and one to spare.
+    most: 9,
   },
   wizard: {
     trackers: ['Arcane Recovery'], subclassTrackers: ['Overchannel: times used'],

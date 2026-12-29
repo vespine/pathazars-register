@@ -266,6 +266,17 @@ describe('Circle of the Land', () => {
     expect(used(rest(spent, 'short', library))).toEqual([[1, 1], [1, 1]]);
     expect(used(rest(spent, 'long', library))).toEqual([[1, 0], [1, 0]]);
   });
+
+  test('Natural Recovery says how many levels of slots come back: half the level, rounded up', () => {
+    const at = (level: number) =>
+      sheet({ level, choices: of('arid') }).features.find((f) => f.key === 'land:natural-recovery-slots')?.column?.value;
+    expect(steps(at)).toEqual([
+      [1, undefined], [6, '3'], [7, '4'], [9, '5'], [11, '6'], [13, '7'], [15, '8'], [17, '9'], [19, '10'],
+    ]);
+    expect(feature(land, 'natural-recovery-slots')).toMatchObject({
+      column: { name: 'Slot levels to recover' }, tracker: { note: 'Untick the slots yourself.' },
+    });
+  });
 });
 
 describe('Dara, a finished Dragonborn Criminal of the Circle of the Land', () => {

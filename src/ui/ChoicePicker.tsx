@@ -1,14 +1,17 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
 import type { Choice, Feature, Option, Subclass } from '../rules/types';
 import { Dialog } from './Dialog';
-import { copiesOf, whyOff } from './format';
+import { foldLong, type Folded } from './foldLong';
+import { copiesOf, runsShortText, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
 import { ReadSpells, spellsById } from './spells/ReadSpells';
+import { mostOfUse } from './spells/marks';
 import { SpellPicker } from './spells/SpellPicker';
+import { howMany } from './spells/words';
 
 interface PickProps {
   active: ActiveChoice;
@@ -17,6 +20,8 @@ interface PickProps {
   onChange(chosen: string[]): void;
   /** He says that he wants none, where he can only have one. */
   onNone(): void;
+  /** How many times an option can be of use, if that is less than it can be picked, and what to say then. */
+  mostOfUse?(option: Option): { most: number; why: string } | undefined;
 }
 
 export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
@@ -32,48 +37,94 @@ const withDescriptions = (active: ActiveChoice, subclasses: Subclass[]): ActiveC
   },
 });
 
-function OptionPicker(p: PickProps & { onClose(): void }) {
-  const { subclasses } = useLibrary();
-  const active = p.active.choice.kind === 'subclass' ? withDescriptions(p.active, subclasses) : p.active;
+function OptionPicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
+  const library = useLibrary();
+  const active = p.active.choice.kind === 'subclass' ? withDescriptions(p.active, library.subclasses) : p.active;
   const { choice, count, chosen } = active;
   const left = count - chosen.length;
   const isBoost = choice.kind === 'abilityBoost';
-  const Options = isBoost ? BoostOptions : count === 1 ? SingleOptions : SeveralOptions;
+  const short = runsShortText(active);
+  const several = !isBoost && count !== 1;
+  const Options = isBoost ? BoostOptions : several ? SeveralOptions : SingleOptions;
   return (
     <Dialog
       title={choice.label}
       onClose={p.onClose}
       buttons={(close) => (
-        <button type="button" class="primary" onClick={close}>
-          Done
-        </button>
+        <>
+          {/* A long list scrolls the top out of view. */}
+          {several && count > 0 && (
+            <p class="picked-count" aria-live="polite">
+              <strong>{howMany(active)}</strong>
+              {left <= 0 && '. Take one back to swap it.'}
+            </p>
+          )}
+          <button type="button" class="primary" onClick={close}>
+            Done
+          </button>
+        </>
       )}
     >
-      <p aria-live="polite">
-        {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
-        {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
+      <p aria-live={several ? undefined : 'polite'}>
+        {count === 0 ? (
+          short
+        ) : (
+          <>
+            {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
+            {!several && (left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.')}
+          </>
+        )}
       </p>
+      {count > 0 && short && <p class="note">{short}</p>}
       {choice.note && <p class="note">{choice.note}</p>}
       {/* Its options are the character's own skills, which may be too few as yet. */}
-      {choice.kind === 'expertise' && choice.options.length < count && (
+      {choice.kind === 'expertise' && !short && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
-      <Options active={active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
+      <Options
+        active={active}
+        level={p.level}
+        onChange={p.onChange}
+        onNone={p.onNone}
+        mostOfUse={(o) => mostOfUse(o, active, p.level, p.spells, p.choices, library)}
+      />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
 }
 
-function OptionText({ option, off }: { option: Option; off: string | undefined }) {
+/** The part of an option's text that is folded away. It is outside the label, so that opening it picks nothing. */
+function ReadMore({ name, rest }: { name: string; rest: string | undefined }) {
+  if (!rest) return null;
   return (
-    <span class="option-text">
-      <span>{option.name}</span>
-      {option.text && <small>{option.text}</small>}
-      {off && <small>{off}</small>}
-    </span>
+    <details class="option-more">
+      <summary>
+        Read more<span class="visually-hidden">: {name}</span>
+      </summary>
+      <p>{rest}</p>
+    </details>
   );
 }
+
+interface TextProps {
+  option: Option;
+  off: string | undefined;
+}
+
+const AboutOption = ({ option, off }: TextProps) => (
+  <>
+    {option.text && <small>{option.text}</small>}
+    {off && <small>{off}</small>}
+  </>
+);
+
+const OptionText = (p: TextProps) => (
+  <span class="option-text">
+    <span>{p.option.name}</span>
+    <AboutOption {...p} />
+  </span>
+);
 
 /** The ids of the spells that these give, each once, by the character level that he gets it at. */
 function givenSpells(parts: Pick<Feature, 'level' | 'effects'>[]): [level: number, ids: string[]][] {
@@ -117,8 +168,47 @@ function OptionSpells({ option, kind }: { option: Option; kind: Choice['kind'] }
   );
 }
 
+/** Every option, with those of a higher level out of the way below the rest, and long texts folded. */
+function OptionRows(p: { options: Option[]; level: number; row(folded: Folded): ComponentChildren }) {
+  const isLater = ({ option }: Folded) => (option.level ?? 0) > p.level;
+  const folded = foldLong(p.options);
+  const later = folded.filter(isLater);
+  return (
+    <>
+      {folded.filter((f) => !isLater(f)).map(p.row)}
+      {later.length > 0 && (
+        <details class="later-options">
+          <summary>
+            From a higher level <small>{later.length}</small>
+          </summary>
+          {later.map(p.row)}
+        </details>
+      )}
+    </>
+  );
+}
+
 function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
+  const row = ({ option: o, rest }: Folded) => {
+    const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
+    return (
+      <Fragment key={o.id}>
+        <label class="option">
+          <input
+            type="radio"
+            name={name}
+            checked={active.chosen.includes(o.id)}
+            disabled={off !== undefined}
+            onChange={() => onChange([o.id])}
+          />
+          <OptionText option={o} off={off} />
+        </label>
+        <ReadMore name={o.name} rest={rest} />
+        <OptionSpells option={o} kind={active.choice.kind} />
+      </Fragment>
+    );
+  };
   return (
     <div class="options">
       <label class="option">
@@ -126,68 +216,63 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
         <input type="radio" name={name} checked={active.chosen.length === 0} onClick={onNone} />
         <span class="option-text">Not chosen</span>
       </label>
-      {active.choice.options.map((o) => {
-        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
-        return (
-          <Fragment key={o.id}>
-            <label class="option">
-              <input
-                type="radio"
-                name={name}
-                checked={active.chosen.includes(o.id)}
-                disabled={off !== undefined}
-                onChange={() => onChange([o.id])}
-              />
-              <OptionText option={o} off={off} />
-            </label>
-            <OptionSpells option={o} kind={active.choice.kind} />
-          </Fragment>
-        );
-      })}
+      <OptionRows options={active.choice.options} level={level} row={row} />
     </div>
   );
 }
 
-function SeveralOptions({ active, level, onChange }: PickProps) {
+function SeveralOptions({ active, level, onChange, mostOfUse }: PickProps) {
   const { chosen, count } = active;
+  // Those he has, to swap one without a search. Only as it opens, so that no row moves under his finger.
+  const [first] = useState(chosen);
+  const { options } = active.choice;
+  const inOrder = [...options.filter((o) => first.includes(o.id)), ...options.filter((o) => !first.includes(o.id))];
+  const row = ({ option: o, rest }: Folded) => {
+    const ticked = chosen.includes(o.id);
+    const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
+    if (maxEach(active, o.id) > 1) {
+      const copies = copiesOf(o.id, chosen);
+      const use = off === undefined ? mostOfUse?.(o) : undefined;
+      const useless = use !== undefined && copies >= use.most && copies < maxEach(active, o.id);
+      return (
+        <Fragment key={o.id}>
+          <CountedOption
+            id={o.id}
+            name={o.name}
+            total={String(copies)}
+            full={off !== undefined || useless || copies >= maxEach(active, o.id) || chosen.length >= count}
+            chosen={chosen}
+            onChange={onChange}
+            about={<AboutOption option={o} off={useless ? use.why : off} />}
+          >
+            <span class="option-text">
+              <span>{o.name}</span>
+            </span>
+          </CountedOption>
+          <ReadMore name={o.name} rest={rest} />
+          <OptionSpells option={o} kind={active.choice.kind} />
+        </Fragment>
+      );
+    }
+    return (
+      <Fragment key={o.id}>
+        <label class="option">
+          <input
+            type="checkbox"
+            checked={ticked}
+            disabled={off !== undefined || (!ticked && chosen.length >= count)}
+            onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
+          />
+          <OptionText option={o} off={off} />
+        </label>
+        <ReadMore name={o.name} rest={rest} />
+        <OptionSpells option={o} kind={active.choice.kind} />
+      </Fragment>
+    );
+  };
   return (
     <div class="options">
-      {active.choice.options.map((o) => {
-        const ticked = chosen.includes(o.id);
-        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
-        if (maxEach(active, o.id) > 1) {
-          const copies = copiesOf(o.id, chosen);
-          return (
-            <Fragment key={o.id}>
-              <CountedOption
-                id={o.id}
-                name={o.name}
-                total={String(copies)}
-                full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
-                chosen={chosen}
-                onChange={onChange}
-              >
-                <OptionText option={o} off={off} />
-              </CountedOption>
-              <OptionSpells option={o} kind={active.choice.kind} />
-            </Fragment>
-          );
-        }
-        return (
-          <Fragment key={o.id}>
-            <label class="option">
-              <input
-                type="checkbox"
-                checked={ticked}
-                disabled={off !== undefined || (!ticked && chosen.length >= count)}
-                onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
-              />
-              <OptionText option={o} off={off} />
-            </label>
-            <OptionSpells option={o} kind={active.choice.kind} />
-          </Fragment>
-        );
-      })}
+      <OptionRows options={inOrder} level={level} row={row} />
     </div>
   );
 }
@@ -201,6 +286,8 @@ function CountedOption(p: {
   describedBy?: string;
   chosen: string[];
   onChange(chosen: string[]): void;
+  /** Below the name and the buttons, so that it has the whole width. */
+  about?: ComponentChildren;
   children: ComponentChildren;
 }) {
   const last = p.chosen.lastIndexOf(p.id);
@@ -227,6 +314,7 @@ function CountedOption(p: {
       >
         +
       </button>
+      {p.about && <div class="option-about">{p.about}</div>}
     </div>
   );
 }

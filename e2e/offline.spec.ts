@@ -107,9 +107,9 @@ test.describe('a new version', () => {
 
   /** Adds a species to the included content, as a release with something new in it does. */
   function withNewContent(code: string) {
-    const list = 'species: [dragonborn, dwarf, elf]';
-    if (!code.includes(list)) throw new Error('The species list has moved');
-    return code.replace(list, "species: [dragonborn, dwarf, elf, { ...dwarf, id: 'newcomer', name: 'Newcomer' }]");
+    const list = /species: \[(dragonborn, dwarf, [a-z, ]+)\]/;
+    if (!list.test(code)) throw new Error('The species list has moved');
+    return code.replace(list, "species: [$1, { ...dwarf, id: 'newcomer', name: 'Newcomer' }]");
   }
 
   /** Builds the app again with a mark in it, over the version being served. */

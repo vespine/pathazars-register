@@ -42,6 +42,7 @@ test('a Druid picks beasts of the right rating, and a new land after a night’s
     await dialog.getByRole('checkbox', { name: new RegExp(`^${name}`) }).check();
   }
   await expect(dialog.getByText('CR is Challenge Rating: how tough the beast is.')).toHaveCount(1);
+  await dialog.getByText(/^From a higher level/).click();
   await expect(dialog.getByRole('checkbox', { name: /^Lion.*From level 8/ })).toBeDisabled();
   await expect(dialog.getByRole('checkbox', { name: /^Warhorse.*From level 4/ })).toBeDisabled();
   await expect(dialog.getByRole('checkbox', { name: /^Owl.*From level 8/ })).toBeDisabled();

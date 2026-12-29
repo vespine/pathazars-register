@@ -2,6 +2,7 @@
 
 import type { ActiveChoice } from '../../rules/derive';
 import type { SpellFilter } from '../../rules/types';
+import { tooFewFit } from './marks';
 
 /** The list for spells he finds and copies in, if there is one. */
 const copiedList = (choices: ActiveChoice[]): ActiveChoice | undefined =>
@@ -24,8 +25,9 @@ export function aboutList({ choice, chosen, count }: ActiveChoice, choices: Acti
 }
 
 /** What to do when a list has nothing to pick from. */
-export function emptyList({ choice: { spells } }: ActiveChoice, choices: ActiveChoice[]): string {
-  if (spells?.among === 'known') return 'Choose the other spells first.';
+export function emptyList(active: ActiveChoice, choices: ActiveChoice[]): string {
+  const { spells } = active.choice;
+  if (spells?.among === 'known') return tooFewFit(active, choices) ?? 'Choose the other spells first.';
   if (spells?.among === 'book') {
     if (!choices.some(({ choice, chosen }) => choice.book && chosen.length > 0)) return 'Put some spells in the spellbook first.';
     return `Your spellbook has no ${whatFits(spells)}. Swap one in${copiedList(choices) ? ', or copy one' : ''}.`;

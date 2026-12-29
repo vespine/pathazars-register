@@ -809,7 +809,7 @@ test('what is in memory is never stored over a record that cannot be opened', as
   await homebrewKeeper.keep(folk).catch(() => {});
   save.mockRestore();
   const raw = await openDB('pathazar');
-  const unreadable = { ...folk, schemaVersion: 3 };
+  const unreadable = { ...folk, schemaVersion: 4 };
   await raw.put('homebrew', unreadable);
   raw.close();
   await load(fileOf([], [folk]));
@@ -865,7 +865,7 @@ test('homebrew that cannot be opened is never written over', async () => {
   const folk = brewed('species', 'Turnipfolk');
   await openRoll();
   const raw = await openDB('pathazar');
-  const unreadable = { ...folk, schemaVersion: 3 };
+  const unreadable = { ...folk, schemaVersion: 4 };
   await raw.put('homebrew', unreadable);
   await load(fileOf([{ ...named('Thora'), speciesId: folk.id }], [folk]));
   await loaded('1 character and 1 homebrew item loaded.');

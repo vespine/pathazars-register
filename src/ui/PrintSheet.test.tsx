@@ -260,7 +260,7 @@ test('armour too heavy for his Strength says so on paper', () => {
 });
 
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'sage', armorId: 'mirror-mail' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'hermit', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }
@@ -413,6 +413,18 @@ describe('the spell page', () => {
     expect(rows[1]![5]).toBe('C A');
     expect(spells.querySelectorAll('tbody .tick-box')).toHaveLength(2);
     expect(spells.querySelector('.print-key')!.textContent).toBe('C Concentration, R Ritual, A always prepared');
+  });
+
+  test('says what limits a casting without a slot', () => {
+    const gift = feature('Turnip Magic', {
+      effects: [
+        { kind: 'spells', spells: { 1: ['jump'] }, free: 'atWill', note: 'Only on yourself.' },
+        { kind: 'spells', spells: { 1: ['bless'] }, free: { uses: 1, shortRest: 0, longRest: 'all' }, note: 'Only at dawn.' },
+      ],
+    });
+    const { spells } = page(lib([casting], [gift]));
+    expect(spells.textContent).toContain('Cast it without a slot, as often as you like. Only on yourself.');
+    expect(spells.textContent).toContain('Without a slot. Only at dawn. Back after a Long Rest');
   });
 
   test('has blanks for numbers that need an ability score', () => {
@@ -627,8 +639,31 @@ test('nor while an option still to pick could train him', () => {
   expect(print({ ...start, choices: { ...start.choices, 'picky:way': ['b'] } }, lib).part('Armour').textContent).toBe('Armour None');
 });
 
+test('nor while a feat still to pick could teach him a tool', () => {
+  const human = { ...THORA, speciesId: 'human', backgroundId: 'soldier', choices: THORA.choices };
+  const idle = { ...byId(library.backgrounds, 'soldier'), choices: [] };
+  const lib = { ...library, backgrounds: [idle] };
+  expect(onScreen('Tools', human, lib)).toBe('—');
+  cleanup();
+  expect(onScreen('Tools', { ...human, choices: { ...THORA.choices, 'human:versatile': ['alert'] } }, lib)).toBe('None');
+});
+
 test('armour and a shield worn without training say so on paper', () => {
   expect(print({ ...MONK, armorId: 'hide', shield: true }).part('Armour worn').textContent).toBe(
     'Armour worn Hide Armor (not trained), Shield (not trained)',
   );
+});
+
+test('a tool that he has from elsewhere already isn’t still to choose on paper', () => {
+  const tool = (count: number): Choice => ({
+    id: 'tool', label: 'Toll Keeper tool', kind: 'tool', count: { 1: count },
+    options: [{ id: 'picks', name: 'Thieves’ Tools' }, { id: 'lamp', name: 'Lamp' }].slice(0, count),
+  });
+  const lib = (count: number): Library => ({
+    ...library, backgrounds: [{ ...byId(library.backgrounds, 'soldier'), choices: [tool(count)] }],
+  });
+  const rogue = { ...THORA, classId: 'rogue', backgroundId: 'soldier', choices: {} };
+  expect(print(rogue, lib(1)).container.textContent).not.toContain('Toll Keeper tool');
+  cleanup();
+  expect(print(rogue, lib(2)).container.textContent).toContain('Toll Keeper tool');
 });

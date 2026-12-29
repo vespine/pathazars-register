@@ -2,11 +2,12 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ActiveChoice, SheetSpell } from '../../rules/derive';
 import type { Spell } from '../../rules/types';
 import { Dialog } from '../Dialog';
-import { whyOff } from '../format';
+import { runsShortText, whyOff } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
 import { aboutList, emptyList } from './listWords';
+import { tooFewFit } from './marks';
 import { howMany, levelName, nameHas } from './words';
 
 /** The rows drawn at first, and added each time. More would make it slow to open. */
@@ -70,8 +71,12 @@ export function SpellPicker(p: {
 
   const full = chosen.length >= count;
   const about = offered.length > 0 ? aboutList(p.active, p.choices) : choice.note;
+  // With none to pick, the count says so.
+  const short = count > 0 ? runsShortText(p.active) : undefined;
+  const tooFew = offered.length > 0 ? tooFewFit(p.active, p.choices) : undefined;
   // An always prepared pick takes over from an ordinary one, which can then be of another spell.
-  const freed = choice.always ? p.spells.filter((s) => !s.always).map((s) => s.spell.id) : [];
+  const ordinary = p.choices.filter(({ choice: c }) => c.kind === 'spell' && !c.always && !c.book && c.spells?.among !== 'known');
+  const freed = choice.always ? ordinary.flatMap((a) => a.chosen) : [];
   return (
     <>
       <Dialog
@@ -112,9 +117,9 @@ export function SpellPicker(p: {
         }
         buttons={(close) => (
           <>
-            <p class="spell-count" aria-live="polite">
+            <p class="picked-count" aria-live="polite">
               <strong>{howMany(p.active)}</strong>
-              {full && '. Take one back to swap it.'}
+              {full && chosen.length > 0 && '. Take one back to swap it.'}
             </p>
             <button type="button" class="primary" onClick={close}>
               Done
@@ -124,6 +129,8 @@ export function SpellPicker(p: {
       >
         <div class="spell-options" ref={listRef}>
           {about && <p class="note">{about}</p>}
+          {short && <p class="note">{short}</p>}
+          {tooFew && <p class="note">{tooFew}</p>}
           {offered.length === 0 && <p>{emptyList(p.active, p.choices)}</p>}
           {offered.length > 0 && found.length === 0 && (
             <p>

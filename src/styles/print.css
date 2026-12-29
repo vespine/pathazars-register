@@ -130,7 +130,7 @@
   .print-numbers {
     display: grid;
     gap: 3mm;
-    margin-bottom: 3mm;
+    margin-bottom: 2.5mm;
     text-align: center;
   }
 
@@ -291,7 +291,7 @@
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
-    margin-top: 3mm;
+    margin-top: 2.5mm;
     break-inside: avoid;
   }
 

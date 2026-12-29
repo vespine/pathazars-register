@@ -38,6 +38,13 @@ describe('library', () => {
     expect(items.map((i) => i.id)).toEqual(expect.arrayContaining(['dwarf', 'barbarian', 'berserker', 'soldier']));
   });
 
+  test('has the nine species and four backgrounds of the SRD', () => {
+    expect(library.species.map((s) => s.name)).toEqual([
+      'Dragonborn', 'Dwarf', 'Elf', 'Gnome', 'Goliath', 'Halfling', 'Human', 'Orc', 'Tiefling',
+    ]);
+    expect(library.backgrounds.map((b) => b.name)).toEqual(['Acolyte', 'Criminal', 'Sage', 'Soldier']);
+  });
+
   test('has the shared armour, skills and languages', () => {
     expect(library.armor).toBe(armor);
     expect(library.skills).toBe(skills);

@@ -168,10 +168,10 @@ describe('readBackup', () => {
       'a newer character after a damaged one',
       { characters: [{}, { ...newCharacter(), schemaVersion: 2 }] },
     ],
-    ['newer homebrew', { homebrew: [{ ...newHomebrew('species'), schemaVersion: 3 }] }],
+    ['newer homebrew', { homebrew: [{ ...newHomebrew('species'), schemaVersion: 4 }] }],
     [
       'newer homebrew beside a damaged character',
-      { homebrew: [{ ...newHomebrew('species'), schemaVersion: 3 }], characters: [{}] },
+      { homebrew: [{ ...newHomebrew('species'), schemaVersion: 4 }], characters: [{}] },
     ],
   ])('calls %s newer', (_, over) => {
     expect(readBackup(file(over))).toEqual(refused(NEWER));
