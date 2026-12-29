@@ -59,7 +59,7 @@ export const paladin: ClassDef = {
       ].join('\n'),
       tracker: {
         id: 'lay-on-hands', name: 'Lay On Hands: Hit Points', max: { perLevel: 5 }, shortRest: 0, longRest: 'all',
-        note: 'Removing the Poisoned condition uses 5.',
+        note: 'Removing a condition uses 5.',
       },
     },
     {
@@ -184,6 +184,7 @@ export const paladin: ClassDef = {
         'If another Paladin is present, a creature can benefit from only one Aura of Protection at a time; the creature chooses which aura while in them.',
       ].join('\n'),
       effects: [{ kind: 'bonus', target: 'saves', value: { ability: 'cha', min: 1 } }],
+      column: { name: 'Saving throws', values: { 6: 'Already in your saves. Leave it out while you are Incapacitated.' } },
     },
     laterImprovement(8),
     {

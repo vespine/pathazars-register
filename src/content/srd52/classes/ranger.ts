@@ -96,6 +96,7 @@ export const ranger: ClassDef = {
           free: { uses: { byLevel: { 1: 2, 5: 3, 9: 4, 13: 5, 17: 6 } }, shortRest: 0, longRest: 'all' },
         },
       ],
+      column: { name: 'Free castings', values: { 1: '2', 5: '3', 9: '4', 13: '5', 17: '6' } },
     },
     {
       id: 'weapon-mastery',

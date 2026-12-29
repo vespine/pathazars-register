@@ -175,6 +175,12 @@ describe('Aura of Protection', () => {
     expect(added(10)).toEqual([1, 1, 1, 1, 1, 1]);
     expect(added(6)).toEqual([1, 1, 1, 1, 1, 1]);
   });
+
+  test('says that they have it already, and when they don’t', () => {
+    expect(sheet({ level: 6 }).features.find((f) => f.key === 'paladin:aura-of-protection')!.column).toEqual({
+      name: 'Saving throws', value: 'Already in your saves. Leave it out while you are Incapacitated.',
+    });
+  });
 });
 
 describe('Oath of Devotion', () => {

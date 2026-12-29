@@ -92,6 +92,14 @@ describe('Ranger', () => {
     expect(offers({}, 'ranger:prepared').unavailable).toEqual(['hunters-mark']);
   });
 
+  test('says how many free castings Favored Enemy gives, as many as there are boxes', () => {
+    for (const [level, count] of [[1, 2], [4, 2], [5, 3], [9, 4], [13, 5], [17, 6], [20, 6]] as const) {
+      const s = sheet({ level });
+      expect(s.features.find((f) => f.key === 'ranger:favored-enemy')!.column, `level ${level}`).toEqual({ name: 'Free castings', value: `${count}` });
+      expect(freeMarks(s)).toBe(count);
+    }
+  });
+
   test('improves ability scores at levels 4, 8, 12 and 16, and is told of Boon of Dimensional Travel', () => {
     expect(feature(ranger, 'ability-score-improvement').text).toContain('at Ranger levels 8, 12, and 16.');
     expect(feature(ranger, 'epic-boon').text).toContain('Boon of Dimensional Travel is recommended.');

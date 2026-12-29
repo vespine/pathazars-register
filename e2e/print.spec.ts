@@ -296,8 +296,8 @@ const CLASSES: Record<string, OnPaper> = {
   ranger: {
     trackers: ['Tireless', 'Nature’s Veil'],
     improvements: [8, 12, 16], ownChoice: 'Deft Explorer: Expertise', equipment: 'Explorer’s Pack, 7 GP', armor: 'plate', notTrained: ['armor'],
-    // Five with most fonts, and six with a wide one.
-    most: 6,
+    // Five with most fonts, six with a wide one, and one to spare.
+    most: 7,
   },
   rogue: {
     trackers: ['Stroke of Luck'],
