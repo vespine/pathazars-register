@@ -110,6 +110,8 @@ export interface Tracker {
   /** Uses restored by the rest, or taken off a counter. 'all' sets either to 0. */
   shortRest: Restored | { byLevel: Record<number, Restored> };
   longRest: Restored | { byLevel: Record<number, Restored> };
+  /** Something to know about it, shown after what the rests do. */
+  note?: string;
 }
 
 export interface Option {
@@ -161,6 +163,8 @@ export interface Choice {
   free?: FreeCasting;
   /** Never shown as still to choose. */
   optional?: true;
+  /** What he needs to know to choose, shown once in the picker. */
+  note?: string;
 }
 
 export interface Feature {
@@ -168,6 +172,8 @@ export interface Feature {
   name: string;
   level: number;
   text: string;
+  /** Ids of spells that the text names, to read from here. He doesn't have them through this. */
+  spellsToRead?: string[];
   /** A value by level from the class's table, such as Rage Damage. */
   column?: { name: string; values: Record<number, string> };
   effects?: Effect[];

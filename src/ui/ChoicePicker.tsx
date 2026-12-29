@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
@@ -7,6 +7,7 @@ import { Dialog } from './Dialog';
 import { copiesOf, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
+import { ReadSpells, spellsById } from './spells/ReadSpells';
 import { SpellPicker } from './spells/SpellPicker';
 
 interface PickProps {
@@ -22,12 +23,18 @@ export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): v
   return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
 }
 
-/** With what each subclass is. Only the picker says so: text on the choice itself would be on the sheet too. */
+/**
+ * With what each subclass is, and what it gives. Only the picker says so: text on the choice itself would be
+ * on the sheet too.
+ */
 const withDescriptions = (active: ActiveChoice, subclasses: Subclass[]): ActiveChoice => ({
   ...active,
   choice: {
     ...active.choice,
-    options: active.choice.options.map((o) => ({ ...o, text: subclasses.find((s) => s.id === o.id)?.description?.trim() })),
+    options: active.choice.options.map((o) => {
+      const subclass = subclasses.find((s) => s.id === o.id);
+      return { ...o, text: subclass?.description?.trim(), effects: subclass?.features.flatMap((f) => f.effects ?? []) };
+    }),
   },
 });
 
@@ -52,6 +59,7 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
         {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
         {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
       </p>
+      {choice.note && <p class="note">{choice.note}</p>}
       {/* Its options are the character's own skills, which may be too few as yet. */}
       {choice.kind === 'expertise' && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
@@ -73,6 +81,21 @@ function OptionText({ option, off }: { option: Option; off: string | undefined }
   );
 }
 
+/** The spells that an option gives, to read before he chooses it. */
+function OptionSpells({ option }: { option: Option }) {
+  const library = useLibrary();
+  const ids = (option.effects ?? []).flatMap((e) => (e.kind === 'spells' ? Object.values(e.spells).flat() : []));
+  if (spellsById(ids, library.spells).length === 0) return null;
+  return (
+    <details class="option-spells">
+      <summary>
+        Read its spells<span class="visually-hidden">: {option.name}</span>
+      </summary>
+      <ReadSpells ids={ids} />
+    </details>
+  );
+}
+
 function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
   return (
@@ -85,16 +108,19 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
       {active.choice.options.map((o) => {
         const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
         return (
-          <label class="option" key={o.id}>
-            <input
-              type="radio"
-              name={name}
-              checked={active.chosen.includes(o.id)}
-              disabled={off !== undefined}
-              onChange={() => onChange([o.id])}
-            />
-            <OptionText option={o} off={off} />
-          </label>
+          <Fragment key={o.id}>
+            <label class="option">
+              <input
+                type="radio"
+                name={name}
+                checked={active.chosen.includes(o.id)}
+                disabled={off !== undefined}
+                onChange={() => onChange([o.id])}
+              />
+              <OptionText option={o} off={off} />
+            </label>
+            <OptionSpells option={o} />
+          </Fragment>
         );
       })}
     </div>
@@ -111,29 +137,34 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
         if (maxEach(active, o.id) > 1) {
           const copies = copiesOf(o.id, chosen);
           return (
-            <CountedOption
-              key={o.id}
-              id={o.id}
-              name={o.name}
-              total={String(copies)}
-              full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
-              chosen={chosen}
-              onChange={onChange}
-            >
-              <OptionText option={o} off={off} />
-            </CountedOption>
+            <Fragment key={o.id}>
+              <CountedOption
+                id={o.id}
+                name={o.name}
+                total={String(copies)}
+                full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
+                chosen={chosen}
+                onChange={onChange}
+              >
+                <OptionText option={o} off={off} />
+              </CountedOption>
+              <OptionSpells option={o} />
+            </Fragment>
           );
         }
         return (
-          <label class="option" key={o.id}>
-            <input
-              type="checkbox"
-              checked={ticked}
-              disabled={off !== undefined || (!ticked && chosen.length >= count)}
-              onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
-            />
-            <OptionText option={o} off={off} />
-          </label>
+          <Fragment key={o.id}>
+            <label class="option">
+              <input
+                type="checkbox"
+                checked={ticked}
+                disabled={off !== undefined || (!ticked && chosen.length >= count)}
+                onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
+              />
+              <OptionText option={o} off={off} />
+            </label>
+            <OptionSpells option={o} />
+          </Fragment>
         );
       })}
     </div>

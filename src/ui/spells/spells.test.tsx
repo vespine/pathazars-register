@@ -533,3 +533,68 @@ describe('other options with conditions', () => {
     expect(saved().choices['lamp:inv']).toEqual(['blast']);
   });
 });
+
+const features = () => within(screen.getByRole('region', { name: 'Features' }));
+
+describe('spells to read before he has them', () => {
+  const names = () => dialog().getAllByRole('button', { name: /^Read / }).map((b) => b.textContent);
+
+  it('open from the feature that names them, and are not among his spells', async () => {
+    open(lib([feature('Lamp Lore', { text: 'It names Wish.', spellsToRead: ['wish', 'gone-spell'] })]));
+    expect(panelNow()).toBeNull();
+    const lore = features().getByText('It names Wish.').closest('details')!;
+    const buttons = within(lore).getAllByRole('button', { hidden: true });
+    expect(buttons.map((b) => b.textContent)).toEqual(['Read Wish']);
+    await click(buttons[0]!);
+    expect(dialog().getByRole('heading').textContent).toBe('Wish');
+    expect(dialog().getByText(/^Level 9 Conjuration/)).toBeDefined();
+    await click(dialog().getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  const lands = (count: number): Choice => ({
+    id: 'land', label: 'Land', count: { 1: count }, kind: 'plain', note: 'A land is a place.',
+    options: [
+      { id: 'dry', name: 'Dry', effects: [{ kind: 'spells', spells: { 1: ['blur'], 5: ['fireball', 'blur'] } }] },
+      { id: 'wet', name: 'Wet', level: 9, repeat: 2, effects: [{ kind: 'spells', spells: { 1: ['web'] } }] },
+      { id: 'bare', name: 'Bare', effects: [{ kind: 'halfProficiency' }] },
+    ],
+  });
+
+  it.each([1, 3])('open from an option that gives them, which stays as it was, when he picks %i', async (count) => {
+    const saved = open(lib([feature('Lands', { choices: [lands(count)] })]));
+    await openPicker(/^Land/);
+    expect(dialog().getAllByText('A land is a place.')).toHaveLength(1);
+    const summaries = [...screen.getByRole('dialog').querySelectorAll('summary')];
+    // Wet is out of reach for now, and can be read all the same.
+    expect(summaries.map((s) => s.textContent)).toEqual(['Read its spells: Dry', 'Read its spells: Wet']);
+    for (const s of summaries) s.parentElement!.setAttribute('open', '');
+    expect(names()).toEqual(['Read Blur', 'Read Fireball', 'Read Web']);
+    await click(dialog().getByRole('button', { name: 'Read Fireball' }));
+    expect(dialog().getByRole('heading').textContent).toBe('Fireball');
+    await click(dialog().getByRole('button', { name: 'Close' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(saved().choices['lamp:land'] ?? []).toEqual([]);
+  });
+
+  it('open from a subclass, by what its features give', async () => {
+    open(builtIn, { classId: 'cleric', speciesId: null });
+    await openPicker(/^Cleric subclass/);
+    const [summary, ...more] = screen.getByRole('dialog').querySelectorAll('summary');
+    expect(more).toEqual([]);
+    summary!.parentElement!.setAttribute('open', '');
+    expect(names()).toHaveLength(10);
+    expect(names()).toContain('Read Death Ward');
+  });
+
+  it('a note on a choice of spells is in its picker too', async () => {
+    open(caster(3, { note: 'Pick what glows.' }));
+    await openPicker();
+    expect(dialog().getAllByText('Pick what glows.')).toHaveLength(1);
+  });
+});
+
+it('a tracker’s own note is under it, after what the rests do', () => {
+  open(lib([feature('Oil', { tracker: { id: 'oil', name: 'Oil', mode: 'counter', max: 8, shortRest: 0, longRest: 1, note: 'No glow until 0.' } })]));
+  expect(features().getByText('Long rest takes off 1. No glow until 0.')).toBeDefined();
+});

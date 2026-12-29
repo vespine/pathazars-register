@@ -8,7 +8,7 @@ import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
 import { useLibrary } from '../LibraryContext';
 import { ChoiceEditor, newOption } from './ChoiceEditor';
 import { ColumnEditor } from './ColumnEditor';
-import { effectText, spellcastingLines } from './describe';
+import { effectText, spellcastingLines, spellsToReadText } from './describe';
 import { EffectEditor, isEditable, newBonus } from './EffectEditor';
 import { Block, RemoveButton, SelectField, TextField, useFocusNext } from './fields';
 import { KeptLines } from './KeptPart';
@@ -35,12 +35,12 @@ function withParts(feature: Feature, parts: Parts): Feature {
   return result;
 }
 
-const hasContent = ({ name, text, tracker, effects, choices, column, spellcasting }: Feature): boolean =>
-  Boolean(name.trim() || text.trim() || tracker || effects || choices || column || spellcasting);
+const hasContent = ({ name, text, tracker, effects, choices, column, spellcasting, spellsToRead }: Feature): boolean =>
+  Boolean(name.trim() || text.trim() || tracker || effects || choices || column || spellcasting || spellsToRead);
 
 /** Whether the form could make this feature again, were it taken out. `withLevel` is as for `canAddBack`. */
-const canAddFeatureBack = ({ choices = [], effects = [], spellcasting }: Feature, withLevel: boolean): boolean =>
-  !spellcasting && effects.every(isEditable) && choices.every((c) => canAddBack(c, withLevel));
+const canAddFeatureBack = ({ choices = [], effects = [], spellcasting, spellsToRead, tracker }: Feature, withLevel: boolean): boolean =>
+  !spellcasting && !spellsToRead && tracker?.note === undefined && effects.every(isEditable) && choices.every((c) => canAddBack(c, withLevel));
 
 export function FeatureEditor(p: {
   feature: Feature;
@@ -53,7 +53,7 @@ export function FeatureEditor(p: {
   actions?: ComponentChildren;
 }) {
   const { feature: f } = p;
-  const { tracker, effects = [], choices = [], column, spellcasting } = f;
+  const { tracker, effects = [], choices = [], column, spellcasting, spellsToRead } = f;
   const { skills } = useLibrary();
   const prefix = `feature-${f.id}`;
   const addId = `${prefix}-add`;
@@ -117,6 +117,7 @@ export function FeatureEditor(p: {
         )}
       </div>
       <TextField label="What it does" long value={f.text} onChange={(text) => p.onChange({ ...f, text })} />
+      {spellsToRead && <KeptLines lines={[spellsToReadText(spellsToRead)]} />}
       {spellcasting && (
         <div class="block" role="group" aria-labelledby={`${prefix}-spellcasting`}>
           <div class="block-head">

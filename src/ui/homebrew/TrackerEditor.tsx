@@ -22,7 +22,7 @@ export function TrackerEditor(p: {
   const counter = t.mode === 'counter';
   const max = maxAmount(t.max);
   return (
-    <Block id={p.id} title={counter ? 'A counter' : 'Limited uses'} ask onRemove={p.onRemove}>
+    <Block id={p.id} title={counter ? 'A counter' : 'Limited uses'} ask forGood={t.note !== undefined} onRemove={p.onRemove}>
       {counter ? (
         <AmountField
           label="The most it can reach"
@@ -39,6 +39,7 @@ export function TrackerEditor(p: {
         <RestField rest="Long Rest" counter={counter} value={t.longRest} onChange={(longRest) => change({ longRest })} />
       </div>
       <TextField label="Name on the sheet" placeholder={p.placeholder} value={t.name} onChange={(name) => change({ name })} />
+      {t.note !== undefined && <KeptLines lines={[`Its note on the sheet: ${t.note}`]} />}
     </Block>
   );
 }

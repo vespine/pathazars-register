@@ -119,6 +119,7 @@ export function SpellPicker(p: {
         )}
       >
         <div class="spell-options" ref={listRef}>
+          {choice.note && <p class="note">{choice.note}</p>}
           {offered.length === 0 && <p>{nothingOffered(p.active)}</p>}
           {offered.length > 0 && found.length === 0 && (
             <p>No spell {spellLevel === null ? 'here' : 'of this level'} has that in its name.</p>

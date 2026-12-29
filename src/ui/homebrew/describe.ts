@@ -62,6 +62,8 @@ export function effectText(e: Effect, skills: Skills): string {
   }
 }
 
+export const spellsToReadText = (ids: string[]): string => `Spells to read here: ${ids.map(spellName).join(', ') || 'none yet'}.`;
+
 /** What a rest gives back where that grows with level: "none from level 1, all from level 5". */
 export const restSteps = (steps: Record<number, Restored>): string =>
   Object.entries(steps).map(([level, n]) => `${n || 'none'} from level ${level}`).join(', ') || 'none';
@@ -137,5 +139,6 @@ export function choiceRules(c: Choice): string[] {
     rules.push(`This can't raise a score above ${c.max ?? 20}.`);
   }
   if (c.distinct !== undefined) rules.push("Something picked here can't be picked again in another list of the same kind.");
+  if (c.note !== undefined) rules.push(`On the sheet, the list says: ${c.note}`);
   return rules;
 }

@@ -845,6 +845,19 @@ summary {
   margin-top: 8px;
 }
 
+/* Spells to open from a feature, or from an option before it is chosen */
+.read-spells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+/* In line with the words of the option it is under. */
+.option-spells {
+  margin-left: calc(24px + 12px);
+}
+
 /* One spell in full */
 
 .spell-text {

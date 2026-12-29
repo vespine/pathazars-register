@@ -146,6 +146,13 @@ describe('Blessed Strikes and Divine Intervention', () => {
     expect(feature(cleric, 'divine-intervention').tracker).toMatchObject({ max: 1, shortRest: 0, longRest: 'all' });
   });
 
+  test('Wish can be read from it, and the counter says what it means', () => {
+    const { spellsToRead, tracker } = feature(cleric, 'greater-divine-intervention');
+    expect(spellsToRead).toEqual(['wish']);
+    expect(tracker!.note).toBe("Divine Intervention isn't back until this is 0.");
+    expect(sheet({ level: 20 }).spells).toEqual([]);
+  });
+
   test('after Wish, the Long Rests he rolled are counted down one at a time', () => {
     const key = 'cleric:greater-divine-intervention';
     const waiting = character({ level: 20, trackersUsed: { [key]: 5 } });

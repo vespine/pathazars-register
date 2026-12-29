@@ -5,10 +5,16 @@ import { inOrder } from '../../rules/spells';
 import type { Spell } from '../../rules/types';
 import { OnlyNumbers } from '../boxes';
 import { backAfter, hasBoxes, signed, stillToChoose } from '../format';
+import { useLibrary } from '../LibraryContext';
 import { Blank, Stat, TickBoxes, Unmade, WriteCount } from '../printParts';
 import { numbersFor, standsOut } from './SpellsPanel';
+import { spellsById } from './ReadSpells';
 import { SpellText } from './SpellText';
 import { abilityName, originText } from './words';
+
+/** Whether there are descriptions to print. */
+export const hasSpellTexts = ({ spells, book, features }: Sheet): boolean =>
+  spells.length + book.length > 0 || features.some((f) => f.feature.spellsToRead?.length);
 
 /** The paper page for spells. */
 export function PrintSpells({ sheet, describe, ownSheet }: {
@@ -21,7 +27,9 @@ export function PrintSpells({ sheet, describe, ownSheet }: {
   const { castings, spells, choices } = sheet;
   const book = [...sheet.book].sort(inOrder);
   const unmade = choices.filter((a) => a.choice.kind === 'spell' && stillToChoose(a));
-  if (castings.length + spells.length + book.length + unmade.length === 0) return null;
+  const library = useLibrary();
+  const texts = describe ? textsOf(sheet, library.spells) : [];
+  if (castings.length + spells.length + book.length + unmade.length + texts.length === 0) return null;
 
   const numbers = numbersFor(castings, spells);
 
@@ -75,7 +83,7 @@ export function PrintSpells({ sheet, describe, ownSheet }: {
           ))}
         </div>
       )}
-      {describe && <Descriptions spells={[...spells.map((s) => s.spell), ...book]} />}
+      {texts.length > 0 && <Descriptions texts={texts} />}
     </section>
   );
 }
@@ -162,21 +170,36 @@ function Free({ spell: { free } }: { spell: SheetSpell }) {
   );
 }
 
-/** Each spell once, even if he has it from two places. */
-function Descriptions({ spells }: { spells: Spell[] }) {
-  const each = [...new Map(spells.map((s) => [s.id, s])).values()];
-  if (each.length === 0) return null;
-  return (
-    <div class="print-spell-texts">
-      <h3 class="print-spell-texts-title">Spell descriptions</h3>
-      <div class="print-feature-columns">
-        {each.map((spell) => (
-          <section key={spell.id}>
-            <h4>{spell.name}</h4>
-            <SpellText spell={spell} />
-          </section>
-        ))}
-      </div>
-    </div>
-  );
+interface Described {
+  spell: Spell;
+  /** The feature that names it, when he doesn't have the spell himself. */
+  namedIn?: string;
 }
+
+/** His spells, then those that his features name. Each spell once, even if he has it from two places. */
+function textsOf({ spells, book, features }: Sheet, all: Spell[]): Described[] {
+  const texts = new Map<string, Described>();
+  const add = (d: Described) => void (texts.has(d.spell.id) || texts.set(d.spell.id, d));
+  for (const spell of [...spells.map((s) => s.spell), ...[...book].sort(inOrder)]) add({ spell });
+  for (const { feature } of features) {
+    for (const spell of spellsById(feature.spellsToRead ?? [], all)) add({ spell, namedIn: feature.name });
+  }
+  return [...texts.values()];
+}
+
+const Descriptions = ({ texts }: { texts: Described[] }) => (
+  <div class="print-spell-texts">
+    <h3 class="print-spell-texts-title">Spell descriptions</h3>
+    <div class="print-feature-columns">
+      {texts.map(({ spell, namedIn }) => (
+        <section key={spell.id}>
+          <h4>
+            {spell.name}
+            {namedIn && <> <small>for {namedIn}</small></>}
+          </h4>
+          <SpellText spell={spell} />
+        </section>
+      ))}
+    </div>
+  </div>
+);

@@ -244,6 +244,13 @@ class Reader {
   private innerId = (raw: unknown): string => this.id(raw);
   private ids = (raw: unknown): string[] => this.list(raw, this.innerId);
 
+  /** Spells that it gives or names, which count towards the most there may be. */
+  private spellIds = (raw: unknown): string[] => {
+    const ids = this.ids(raw);
+    this.spellsGiven += ids.length;
+    return ids;
+  };
+
   private boolean = (raw: unknown): boolean => this.check(typeof raw === 'boolean', raw, false);
 
   private whole(raw: unknown, least = -BIGGEST_NUMBER, most = BIGGEST_NUMBER): number {
@@ -369,11 +376,7 @@ class Reader {
       case 'spells':
         return present({
           kind,
-          spells: this.levels(e.spells, (raw) => {
-            const ids = this.ids(raw);
-            this.spellsGiven += ids.length;
-            return ids;
-          }),
+          spells: this.levels(e.spells, this.spellIds),
           free: this.optional(e.free, this.freeCasting),
         });
       case 'spellAbility':
@@ -443,6 +446,7 @@ class Reader {
       max: this.trackerMax(t.max),
       shortRest: this.rest(t.shortRest),
       longRest: this.rest(t.longRest),
+      note: this.since2(t.note, this.name),
     });
   };
 
@@ -471,6 +475,7 @@ class Reader {
           always: this.since2(c.always, this.yes),
           free: this.since2(c.free, this.freeCasting),
           optional: this.since2(c.optional, this.yes),
+          note: this.since2(c.note, this.name),
         });
       },
       most,
@@ -501,6 +506,7 @@ class Reader {
       name: this.name(f.name),
       level: this.whole(f.level, 1, HIGHEST_LEVEL),
       text: this.text(f.text),
+      spellsToRead: this.since2(f.spellsToRead, this.spellIds),
       column: this.optional(f.column, (column) => {
         const { name, values } = this.object(column);
         return { name: this.name(name), values: this.levels(values, this.name) };

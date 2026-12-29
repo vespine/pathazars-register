@@ -41,6 +41,7 @@ test('a Druid picks beasts of the right rating, and a new land after a night’s
   for (const name of ['Rat', 'Riding Horse', 'Spider', 'Wolf']) {
     await dialog.getByRole('checkbox', { name: new RegExp(`^${name}`) }).check();
   }
+  await expect(dialog.getByText('CR is Challenge Rating: how tough the beast is.')).toHaveCount(1);
   await expect(dialog.getByRole('checkbox', { name: /^Lion.*From level 8/ })).toBeDisabled();
   await expect(dialog.getByRole('checkbox', { name: /^Warhorse.*From level 4/ })).toBeDisabled();
   await expect(dialog.getByRole('checkbox', { name: /^Owl.*From level 8/ })).toBeDisabled();
@@ -54,9 +55,22 @@ test('a Druid picks beasts of the right rating, and a new land after a night’s
   const before = await Promise.all(others.map((label) => row(label).textContent()));
   await expect(spell(page, 'Web')).toBeVisible();
   await row('Type of land').click();
+  // He can read what a land gives without choosing it.
+  await dialog.getByText('Read its spells: Arid Land').click();
+  await dialog.getByRole('button', { name: 'Read Fireball' }).click();
+  await expect(page.getByRole('dialog', { name: 'Fireball' })).toContainText('8d6 Fire damage');
+  await page.getByRole('dialog', { name: 'Fireball' }).getByRole('button', { name: 'Close' }).click();
+  await expect(dialog.getByRole('button', { name: 'Read Fireball' })).toBeFocused();
+  await expect(dialog.getByRole('radio', { name: /^Tropical Land/ })).toBeChecked();
   await dialog.getByRole('radio', { name: /^Arid Land/ }).check();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(spell(page, 'Web')).toHaveCount(0);
   for (const name of ['Blur', 'Burning Hands', 'Fire Bolt', 'Speak with Animals']) await expect(spell(page, name)).toBeVisible();
   expect(await Promise.all(others.map((label) => row(label).textContent()))).toEqual(before);
+
+  // Wild Companion casts a spell that isn't one of his own.
+  await expect(spell(page, 'Find Familiar')).toHaveCount(0);
+  await page.getByText('Wild Companion', { exact: true }).click();
+  await page.getByRole('button', { name: 'Read Find Familiar' }).click();
+  await expect(page.getByRole('dialog', { name: 'Find Familiar' })).toContainText('Level 1 Conjuration');
 });

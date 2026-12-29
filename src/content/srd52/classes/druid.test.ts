@@ -165,6 +165,15 @@ describe('Wild Shape', () => {
     expect(canPick(8)).toHaveLength(64);
   });
 
+  test('the picker says what CR means', () => {
+    expect(choice(druid, 'known-forms').note).toBe('CR is Challenge Rating: how tough the beast is.');
+  });
+
+  test('Find Familiar can be read from Wild Companion, but isn’t a spell he has', () => {
+    expect(feature(druid, 'wild-companion').spellsToRead).toEqual(['find-familiar']);
+    expect(sheet({ level: 2 }).spells.map((s) => s.spell.id)).toEqual(['speak-with-animals']);
+  });
+
   test('the four that are recommended can be picked at level 2', () => {
     expect(canPick(2).map((o) => o.name)).toEqual(expect.arrayContaining(['Rat', 'Riding Horse', 'Spider', 'Wolf']));
   });

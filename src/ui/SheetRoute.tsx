@@ -10,6 +10,7 @@ import { PrintButton } from './PrintButton';
 import { RecordBar, RecordRoute, type RecordKind } from './RecordRoute';
 import { ScreenHeading } from './ScreenHeading';
 import { SheetScreen } from './SheetScreen';
+import { hasSpellTexts } from './spells/PrintSpells';
 import { characterKeeper } from './unsaved';
 import { ROLL_HREF } from './useRoute';
 
@@ -35,7 +36,6 @@ export function SheetRoute({ id, warning }: { id: string; warning: ComponentChil
 function SheetPage(p: { character: Character; warning: ComponentChildren; onChange(c: Character): void }) {
   const { character } = p;
   const sheet = derive(character, useLibrary());
-  const { spells, book } = sheet;
   const [described, setDescribed] = useState(false);
   return (
     <>
@@ -43,7 +43,7 @@ function SheetPage(p: { character: Character; warning: ComponentChildren; onChan
       <RecordBar warning={p.warning} back={CHARACTER.back} post={() => postCharacter(character)}>
         <PrintButton
           name={character.name}
-          descriptions={spells.length + book.length > 0 ? { on: described, onChange: setDescribed } : undefined}
+          descriptions={hasSpellTexts(sheet) ? { on: described, onChange: setDescribed } : undefined}
         />
       </RecordBar>
       <OnlyNumbers.Provider value={tooManyBoxes(sheet)}>
