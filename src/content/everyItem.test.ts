@@ -241,13 +241,19 @@ const switching = buildLibrary([copyOf('species', species[0]!), copyOf('class', 
 const nextAfter = <T extends { id: string }>(list: T[], id: string): T =>
   list[(list.findIndex((x) => x.id === id) + 1) % list.length]!;
 
+/** Spells that choices which would take each other's are to leave alone. A spell can be in the book and prepared too. */
+interface Leave {
+  ids: string[];
+  book: Choice['book'];
+}
+
 /** The first available options, as many as the choice has left to pick. */
-function nextOptions(a: ActiveChoice, leave: string[]): string[] {
+function nextOptions(a: ActiveChoice, leave?: Leave): string[] {
   const left = a.count - a.chosen.length;
   const next: string[] = [];
   for (const { id } of a.choice.options) {
     if (next.length >= left) break;
-    if (a.unavailable.includes(id) || (a.choice.kind === 'spell' && leave.includes(id))) continue;
+    if (a.unavailable.includes(id) || (a.choice.kind === 'spell' && a.choice.book === leave?.book && leave?.ids.includes(id))) continue;
     const more = maxEach(a, id) - a.chosen.filter((p) => p === id).length;
     next.push(...Array<string>(Math.max(0, Math.min(more, left - next.length))).fill(id));
   }
@@ -258,7 +264,7 @@ function nextOptions(a: ActiveChoice, leave: string[]): string[] {
  * Finishes every choice that `mine` allows with the first available options. Where two choices take the
  * same one, only the first keeps it, so the other picks again. Optional ones are left alone, as they are never asked for. `leave` is spells that are not to be picked.
  */
-function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true, leave: string[] = []): Character {
+function pickEverything(c: Character, lib: Library, mine: (key: string) => boolean = () => true, leave?: Leave): Character {
   // Far more rounds than it takes, in case two choices keep undoing each other.
   for (let i = 0; i < 50; i++) {
     const picks = derive(c, lib).choices.flatMap((a): [string, string[]][] => {
@@ -374,7 +380,7 @@ function havers(item: ContentItem): Character[] {
 
 /** The picks of a finished character with these first in their choice, and in no other of the kind, which could take them away. */
 function swappedIn(c: Character, { key, choice }: ActiveChoice, optionIds: string[]): Character['choices'] {
-  const alike = derive(c, builtIn).choices.filter((a) => a.choice.kind === choice.kind);
+  const alike = derive(c, builtIn).choices.filter((a) => a.choice.kind === choice.kind && a.choice.book === choice.book);
   const others = alike.map((a) => [a.key, a.chosen.filter((id) => !optionIds.includes(id))] as const);
   const rest = { ...c.choices, ...Object.fromEntries(others) };
   return { ...rest, [key]: [...optionIds, ...(rest[key] ?? [])] };
@@ -397,9 +403,10 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
       (a) => a.key === key,
     );
     expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
-    const { choice: { kind, options }, count } = offered!;
-    // There are hundreds of spells, so as many as he can have are picked together.
-    const size = kind === 'spell' ? count : 1;
+    const { choice: { kind, options, book, optional }, count } = offered!;
+    // There are hundreds of spells, so as many as he can have are picked together. But an optional choice
+    // may have room for so many that they leave others with none.
+    const size = kind !== 'spell' ? 1 : optional ? Math.min(count, 20) : count;
 
     let left = options.map((o) => o.id);
     // Such as those of his domain, which he has already at the first level that offers them.
@@ -413,7 +420,7 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
       const taken = new Set<string>();
       for (const group of inGroups(left, size)) {
         const swapped = { ...finished, choices: swappedIn(finished, offered!, group) };
-        const sheet = derive(pickEverything(swapped, builtIn, undefined, group), builtIn);
+        const sheet = derive(pickEverything(swapped, builtIn, undefined, { ids: group, book }), builtIn);
         const chosen = sheet.choices.find((a) => a.key === key)?.chosen ?? [];
         const now = group.filter((o) => chosen.includes(o));
         if (now.length === 0) continue;

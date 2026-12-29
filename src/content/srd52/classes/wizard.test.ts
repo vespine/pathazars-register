@@ -247,6 +247,10 @@ describe('Evoker', () => {
     expect(offers({ level: 3, choices }, 'wizard:spellbook').unavailable.sort()).toEqual(['scorching-ray', 'shatter']);
   });
 
+  test('gives no spells outright, at any level', () => {
+    for (let level = 1; level <= 20; level++) expect(spellIds({ level, choices: OF_EVOCATION }), `level ${level}`).toEqual([]);
+  });
+
   test('Overchannel counts its uses, as each hurts more, until a Long Rest', () => {
     const key = 'evoker:overchannel';
     const used = (c: Character) => derive(c, library).features.find((f) => f.key === key)!.tracker;
