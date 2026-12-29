@@ -63,7 +63,36 @@ export function howOftenOf(tracker: Tracker | undefined): HowOften | null;
 
 - [ ] **Step 1: Failing tests.** `howOftenOf(trackerFor(x)) === x` for all three; the trackers of the Dragonborn's Breath Weapon and the Orc's Relentless Endurance read as `few` and `once`; the Orc's Adrenaline Rush (Short Rest), a counter, a tracker with a `note` and `max: 3` read as `null`.
 - [ ] **Step 2:** In the trait form, "Limited uses" shows the choice of "A few times a day", "Once a day" and "Something else", with today's fields only under "Something else". A tracker already saved that reads as `null` opens with "Something else" chosen and unchanged. Switching to "Something else" and back changes nothing else in the trait.
-- [ ] **Step 3:** Each offer of "Add to this..." has when to use it and an example: Limited uses "Strong things get a limit. A Dragonborn can breathe fire only a few times a day."; A counter "For points that go up and down in a fight."; A number bonus "It changes a number on the sheet. A Dwarf has more Hit Points."; Training "You are good at a skill, or can use a tool. An Elf notices more than most."; A pick from a list "You choose one when you make the character. A Goliath chooses their giant."; Something that grows with level "It gets stronger. A Dragonborn’s breath does 1d10 damage, and 2d10 at level 5."
+- [ ] **Step 3:** Each offer of "Add to this..." says when to use it (Task 1b moves the example into its hint): Limited uses "Strong things get a limit. A Dragonborn can breathe fire only a few times a day."; A counter "For points that go up and down in a fight."; A number bonus "It changes a number on the sheet. A Dwarf has more Hit Points."; Training "You are good at a skill, or can use a tool. An Elf notices more than most."; A pick from a list "You choose one when you make the character. A Goliath chooses their giant."; Something that grows with level "It gets stronger. A Dragonborn’s breath does 1d10 damage, and 2d10 at level 5."
+- [ ] **Step 4:** Unit tests, build, homebrew browser tests, commit.
+
+### Task 1b: Hints on every form
+
+**Files:** Create `src/homebrew/hints.ts`, `src/ui/homebrew/Hints.tsx`, `src/ui/hintsSetting.ts` and tests. Modify `fields.tsx`, `FeatureEditor.tsx`, `FeaturesEditor.tsx`, `LevelTable.tsx`, the four forms, `HomebrewRoute.tsx`, the stylesheets, `e2e/homebrew.spec.ts`.
+
+**Interfaces - Produces:**
+
+```ts
+/** Where an example is: an included item, and one of its features. */
+export interface Example { kind: HomebrewKind; itemId: string; featureId?: string; why: string }
+export interface Hint { text: string; examples: Example[] }
+export type HintId = 'traits' | 'creatureType' | 'size' | 'speed' | 'speciesChoices'
+  | 'abilityScores' | 'backgroundSkills' | 'tool' | 'feat' | 'equipment'
+  | 'hitDie' | 'saves' | 'weapons' | 'armor' | 'classSkills' | 'suggestedScores' | 'levels' | 'subclass' | 'parentClass'
+  | 'uses' | 'counter' | 'bonus' | 'training' | 'pick' | 'grows';
+export const HINTS: Record<HintId, Hint>;
+// useHints(): [on: boolean, setOn: (on: boolean) => void]   on when nothing is stored or it can't be read
+```
+
+- An example names the included item and feature by id; its name and text are read from the content, so a hint can't disagree with it. `why` is the few words in brackets.
+- Examples that must be there: traits: Dwarven Toughness, Luck, Breath Weapon. Counter: the Barbarian's Relentless Rage, the Cleric's Greater Divine Intervention. Uses: Breath Weapon, Relentless Endurance, Rage. Bonus: Dwarven Toughness. Training: Keen Senses. Pick: Giant Ancestry, Fighting Style. Grows: Breath Weapon, Sneak Attack. Hit Die: Wizard d6, Barbarian d12, with "Tougher classes have a bigger one."
+- **See examples** opens a dialog with each example's name, whose it is and its full text, long ones folded as in the pickers.
+- The switch is a button with `aria-pressed`, first on every homebrew form. Turning it changes nothing he has typed, and keeps the focus.
+- The offers of "Add to this..." from Task 1 keep their one line with hints off, and get their example with hints on.
+
+- [ ] **Step 1: Failing tests:** every example's ids exist; every part of the four forms has a hint; on by default, off is remembered after a reload and on the other forms; off leaves the form as it is today; a failing store leaves hints on; the setting isn't in a backup.
+- [ ] **Step 2:** Check each `why` against the content it names.
+- [ ] **Step 3:** Browser test by touch at 360 and 800 wide: each form with hints on fits, "See examples" opens and closes, and typing is not disturbed.
 - [ ] **Step 4:** Unit tests, build, homebrew browser tests, commit.
 
 ### Task 2: The ideas and the thinking behind the guide

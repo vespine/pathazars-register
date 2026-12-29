@@ -11,7 +11,7 @@
 ## Approaches
 
 1. **A guide that asks one question at a time and fills in the ordinary form.** Works offline and for everyone. It needs a good set of ideas, which we write once. **Chosen**, by the owner on 2026-12-29.
-2. **Only better words and examples on the forms.** Cheap, but a blank form stays a blank form. Part of it is in this design, as the guide ends in the form.
+2. **Only better words and examples on the forms.** Cheap, but it still leaves him to work out where to begin. The owner asked for it beside the guide, and it is in this design.
 3. **An assistant with artificial intelligence.** Needs internet, a paid key and safeguards for children. It may later be an optional button inside the guide, not a second version of the app.
 
 ## What he sees
@@ -48,12 +48,20 @@ The one that suits his first answer is marked "Good for this".
 
 **Step 4, look it over.** The species as it will be on the sheet, and a few friendly lines beside the included ones: "You have 4 traits. The included species have 3 to 5." or "*Fire Punch* hurts enemies and can be used all the time. Strong things usually have a limit." Each has a button to the place where he can change it, and none of them stops him. Then **Make a character with it**, **Open the whole form** and **Back to homebrew**.
 
-**The trait form, for every kind of homebrew:** each thing under "Add to this..." says when he would want it, with an example from the included content, and "Limited uses" starts with the three answers above, with today's fields under "Something else".
+**The forms, for all four kinds of homebrew,** have hints. A switch at the top says **Hints: on**, and is on until he turns it off; the app remembers it for every form on that device. With hints on:
+
+- Each part of the form says in a line what it is for, with two or three real examples: "**Traits.** What makes them special. *A Dwarf has Dwarven Toughness (more Hit Points). A Halfling has Luck (rerolls a 1).*"
+- Each thing under "Add to this..." says when he would want it, with an example: "**A counter.** A number you move up and down. *A Barbarian's Relentless Rage gets harder each time it is used, so a counter keeps track of how many times.*"
+- **See examples** opens a few included ones in full, to read. Nothing in his own homebrew changes.
+
+With hints off, the form looks as it does today. "Limited uses" starts with the three answers above either way, with today's fields under "Something else".
 
 ## Constraints
 
 - What the guide makes is ordinary homebrew. It saves as he goes, and nothing about how homebrew is stored changes. What he tapped in step 1 isn't stored: his own words tap it again.
 - Nothing is required and nothing is refused. Every step can be skipped, and the tablet's Back button goes back one step.
+- Examples in hints come from the included content, never from the books the family owns.
+- The hints switch belongs to the device. It isn't in backups, and if it can't be read, hints are on.
 - Works offline. No new dependencies.
 - The ideas are our own, or reworded from SRD 5.2.1 traits, and are called ideas, not rules. Nothing from the purchased books, and nothing from the family's own homebrew.
 - Plain words for a ten-year-old. Rules words that can't be avoided (Bonus Action, Advantage, Resistance, saving throw) are explained on the spot, in the SRD's meaning.
