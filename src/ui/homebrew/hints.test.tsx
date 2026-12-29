@@ -184,3 +184,13 @@ test('the setting isn’t in a backup, and doesn’t disturb what else is rememb
   const { characters, homebrew } = await db.loadAll();
   expect(makeBackup({ characters, homebrew }, new Date(), 'all').text).not.toMatch(/hints/i);
 });
+
+test('how many traits are usual is said once, with hints on or off', async () => {
+  await open(blank('species'));
+  const traits = () => screen.getByRole('region', { name: 'Traits' }).textContent;
+  expect(traits()).toContain('The included species have 3 to 5.');
+  expect(traits()).not.toContain('Most species have a few.');
+  await fireEvent.click(hintSwitch());
+  expect(traits()).toContain('What makes them special. Most species have a few.');
+  expect(traits()).not.toContain('3 to 5');
+});

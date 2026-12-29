@@ -16,6 +16,8 @@ export interface Idea {
   like?: string;
   /** The rules text that goes on the sheet. */
   text: string;
+  /** Kinds of damage to pick from as he adds it. The text has the first. */
+  pick?: { name: string; about: string }[];
   /** 1 when missing. */
   level?: number;
   effects?: Effect[];
@@ -327,10 +329,15 @@ export const IDEAS: Idea[] = [
     about: 'Breathe out fire, frost or something stranger, and hurt everyone just in front of you. You choose what it is.',
     often: 'few',
     like: 'a Dragonborn’s Breath Weapon',
-    text: [
-      'When you take the Attack action on your turn, you can replace one of your attacks with a mighty breath in a 15-foot Cone. Each creature in that area must make a Dexterity saving throw (DC 8 plus your Constitution modifier and Proficiency Bonus). On a failed save, a creature takes 1d10 damage. On a successful save, a creature takes half as much damage. This damage increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10).',
-      `Write what kind of damage it does. Until you change it here, it is Fire damage.${A_FEW_TIMES}`,
-    ].join('\n'),
+    text: `When you take the Attack action on your turn, you can replace one of your attacks with a mighty breath in a 15-foot Cone. Each creature in that area must make a Dexterity saving throw (DC 8 plus your Constitution modifier and Proficiency Bonus). On a failed save, a creature takes 1d10 Fire damage. On a successful save, a creature takes half as much damage. This damage increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10).${A_FEW_TIMES}`,
+    pick: [
+      { name: 'Fire', about: 'Hot flames.' },
+      { name: 'Cold', about: 'Ice and frost.' },
+      { name: 'Lightning', about: 'Crackling sparks.' },
+      { name: 'Acid', about: 'Slime that burns.' },
+      { name: 'Poison', about: 'Nasty green gas.' },
+      { name: 'Thunder', about: 'A terribly loud noise.' },
+    ],
     column: { name: 'Damage', values: { 1: '1d10', 5: '2d10', 11: '3d10', 17: '4d10' } },
   },
   {
@@ -381,7 +388,15 @@ export function ideasFor(tags: Tag[]): { fitting: Idea[]; others: Idea[] } {
   };
 }
 
-export function featureOf({ name, text, level = 1, often, effects, column }: Idea): Feature {
+/** With the kind of damage that he picked, if there is one to pick. */
+export function textOf({ text, pick: [first] = [] }: Idea, picked = first?.name): string {
+  return first ? text.replace(`${first.name} damage`, `${picked} damage`) : text;
+}
+
+/** `picked` is the name of one of the kinds in `pick`. */
+export function featureOf(idea: Idea, picked?: string): Feature {
+  const { name, level = 1, often, effects, column } = idea;
+  const text = textOf(idea, picked);
   const tracker = trackerFor(often);
   return {
     id: newInnerId(),
@@ -396,3 +411,14 @@ export function featureOf({ name, text, level = 1, often, effects, column }: Ide
 
 /** The idea this trait came from: the same name, whatever else he has changed. */
 export const ideaOf = (f: Feature): Idea | undefined => IDEAS.find((i) => i.name === f.name);
+
+/** The same, apart from ids, which are new each time. */
+function isSame(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return a === b;
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => key !== 'id');
+  return keys.every((key) => isSame(a[key as keyof typeof a], b[key as keyof typeof b]));
+}
+
+/** Whether taking this trait off loses nothing, as adding the idea again gives the same. */
+export const isAsMade = (f: Feature, idea: Idea): boolean =>
+  (idea.pick ?? [undefined]).some((kind) => isSame(f, featureOf(idea, kind?.name)));

@@ -14,7 +14,7 @@ import { postHomebrew } from '../postCopy';
 import { ScreenHeading } from '../ScreenHeading';
 import { loadLatest } from '../unsaved';
 import { useOnReturn } from '../useOnReturn';
-import { editHref, ROLL_HREF } from '../useRoute';
+import { editHref, guideHref, ROLL_HREF } from '../useRoute';
 import { BelongsTo } from './missingClass';
 
 /** Every kind, with what is built in. */
@@ -71,15 +71,15 @@ export function HomebrewScreen() {
     );
   }
 
-  /** Saves new homebrew and opens it. */
-  const open = async (make: () => Homebrew) => {
+  /** Saves new homebrew and opens it, in its form unless told otherwise. */
+  const open = async (make: () => Homebrew, href = editHref) => {
     if (leaving.current) return;
     leaving.current = true;
     void requestPersistence();
     const h = make();
     // If this fails, the form says so.
     await homebrewKeeper.keep(h).catch(() => {});
-    location.hash = editHref(h.id);
+    location.hash = href(h.id);
   };
   /** As it is now, or as it was last read if the database can't be read. */
   const latestOf = async (listed: Homebrew) => {
@@ -127,14 +127,37 @@ export function HomebrewScreen() {
       {KINDS.map((k) => (
         <section class="homebrew-kind" key={k.kind} aria-labelledby={`kind-${k.kind}`}>
           <h2 id={`kind-${k.kind}`}>{k.title}</h2>
-          <div class="toolbar">
-            <button id={makeId(k.kind)} type="button" class="primary" onClick={() => open(() => newHomebrew(k.kind))}>
-              Make a new {k.kind}
-            </button>
-            <button type="button" onClick={() => setCopying(k)}>
-              Copy one to change <span class="visually-hidden">({k.kind})</span>
-            </button>
-          </div>
+          {k.kind === 'species' ? (
+            <WaysToStart
+              ways={[
+                {
+                  name: 'Show me how',
+                  about: 'Answer a few questions. Good for your first one.',
+                  start: () => void open(() => newHomebrew('species'), guideHref),
+                },
+                {
+                  name: 'Copy one to change',
+                  label: 'Copy one to change (species)',
+                  about: 'Start from a Dwarf, an Elf or another one.',
+                  start: () => setCopying(k),
+                },
+                {
+                  name: 'Start with a blank form',
+                  about: 'For when you know what you want.',
+                  start: () => void open(() => newHomebrew('species')),
+                },
+              ]}
+            />
+          ) : (
+            <div class="toolbar">
+              <button id={makeId(k.kind)} type="button" class="primary" onClick={() => open(() => newHomebrew(k.kind))}>
+                Make a new {k.kind}
+              </button>
+              <button type="button" onClick={() => setCopying(k)}>
+                Copy one to change <span class="visually-hidden">({k.kind})</span>
+              </button>
+            </div>
+          )}
           <ul class="entries">
             {loaded.homebrew
               .filter((h) => h.kind === k.kind)
@@ -190,6 +213,38 @@ export function HomebrewScreen() {
           )}
         />
       )}
+    </div>
+  );
+}
+
+interface Way {
+  name: string;
+  /** For screen readers, where the name isn't enough. */
+  label?: string;
+  about: string;
+  start(): void;
+}
+
+/** How to begin a species, each with who it is for. The first is for someone new. */
+function WaysToStart({ ways }: { ways: Way[] }) {
+  return (
+    <div class="ways">
+      {ways.map(({ name, label = name, about, start }, i) => (
+        <button
+          type="button"
+          key={name}
+          id={i === 0 ? makeId('species') : undefined}
+          class={i === 0 ? 'row primary' : 'row'}
+          aria-label={label}
+          aria-describedby={`way-${i}`}
+          onClick={start}
+        >
+          <span>
+            {name}
+            <small id={`way-${i}`}>{about}</small>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

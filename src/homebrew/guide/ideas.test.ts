@@ -3,10 +3,10 @@ import { newCharacter } from '../../character/model';
 import { buildLibrary, builtIn } from '../../content';
 import { allTools } from '../../content/srd52/shared/tools';
 import { derive } from '../../rules/derive';
-import type { Species } from '../../rules/types';
+import type { Feature, Species } from '../../rules/types';
 import { newHomebrew, parseHomebrew, withItem } from '../model';
 import { howOftenOf } from './howOften';
-import { featureOf, ideaOf, IDEAS, ideasFor } from './ideas';
+import { featureOf, ideaOf, IDEAS, ideasFor, isAsMade } from './ideas';
 import { TAGS } from './tags';
 
 const idea = (name: string) => IDEAS.find((i) => i.name === name)!;
@@ -94,6 +94,35 @@ describe('as traits', () => {
     expect(ideaOf({ id: 'x', name: 'Claws', level: 3, text: 'Mine.' })).toBe(idea('Claws'));
     expect(ideaOf({ ...featureOf(idea('Claws')), name: 'Turnip Claws' })).toBeUndefined();
     expect(ideaOf({ id: 'x', name: '', level: 1, text: '' })).toBeUndefined();
+  });
+
+  test('what Mighty Breath does is Fire damage, or what he picks, and nothing is left for him to write', () => {
+    const breath = idea('Mighty Breath');
+    expect(featureOf(breath).text).toContain('takes 1d10 Fire damage.');
+    expect(featureOf(breath, 'Cold').text).toBe(breath.text.replace('Fire damage', 'Cold damage'));
+    expect(breath.text).not.toContain('Write what kind');
+    expect(IDEAS.filter((i) => i.pick).map((i) => i.name)).toEqual(['Mighty Breath']);
+    expect(breath.pick!.map((k) => k.name)[0]).toBe('Fire');
+    // The rest of the text says nothing of fire.
+    expect(featureOf(breath, 'Cold').text).not.toContain('Fire');
+  });
+
+  test('is known to be as it was made, whatever was picked, until he changes anything', () => {
+    for (const i of IDEAS) expect(isAsMade(featureOf(i), i), i.name).toBe(true);
+    const breath = idea('Mighty Breath');
+    expect(isAsMade(featureOf(breath, 'Acid'), breath)).toBe(true);
+    const shell = featureOf(idea('Hard Shell'));
+    const face = featureOf(idea('Fearsome Face'));
+    const changed = [
+      [{ ...shell, text: 'Mine.' }, idea('Hard Shell')],
+      [{ ...shell, level: 3 }, idea('Hard Shell')],
+      [{ ...shell, effects: [] }, idea('Hard Shell')],
+      [{ ...shell, effects: [{ kind: 'unarmoredAc', base: 14, abilities: ['dex'], shield: true }] }, idea('Hard Shell')],
+      [{ ...face, tracker: { ...face.tracker!, max: 3 } }, idea('Fearsome Face')],
+      [{ ...face, tracker: undefined }, idea('Fearsome Face')],
+      [{ ...face, choices: [] }, idea('Fearsome Face')],
+    ] as const;
+    for (const [f, i] of changed) expect(isAsMade(f as Feature, i), JSON.stringify(f)).toBe(false);
   });
 
   test('count on the sheet', () => {

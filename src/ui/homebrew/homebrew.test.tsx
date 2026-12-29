@@ -87,7 +87,7 @@ test('from the roll: a new species is opened, filled in and saved', async () => 
   await start('#/', 'The roll');
   expect(screen.getByRole('link', { name: 'Homebrew' }).getAttribute('href')).toBe('#/homebrew');
   await goTo('#/homebrew', 'Homebrew');
-  await tap('Make a new species');
+  await tap('Start with a blank form');
   await screen.findByRole('heading', { name: 'Species: Unnamed species' });
 
   await type('Name', 'Turnipfolk');
@@ -274,7 +274,7 @@ test('a character survives the deletion, and says what is missing', async () => 
   await screen.findByRole('dialog');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Turnipfolk' })).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(button('Make a new species')));
+  await waitFor(() => expect(document.activeElement).toBe(button('Show me how')));
   expect(await stored()).toBeUndefined();
   await goTo(`#/c/${bram.id}`, /Bram/);
   expect(screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0]!.textContent).toBe('Not in the register any more');

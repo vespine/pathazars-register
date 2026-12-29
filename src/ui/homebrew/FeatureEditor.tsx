@@ -19,6 +19,9 @@ import { TrackerEditor } from './TrackerEditor';
 
 const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => [String(i + 1), String(i + 1)] as const);
 
+/** The whole of it, to open the form at. */
+export const featureId = (f: Pick<Feature, 'id'>) => `feature-${f.id}`;
+
 /** The field that takes the focus when the feature is new. */
 export const featureNameId = (f: Feature) => `feature-${f.id}-name`;
 
@@ -58,7 +61,7 @@ export function FeatureEditor(p: {
   const { feature: f } = p;
   const { tracker, effects = [], choices = [], column, spellcasting, spellsToRead } = f;
   const { skills } = useLibrary();
-  const prefix = `feature-${f.id}`;
+  const prefix = featureId(f);
   const addId = `${prefix}-add`;
   const focusNext = useFocusNext();
   const setParts = (parts: Parts) => p.onChange(withParts(f, parts));
@@ -106,7 +109,7 @@ export function FeatureEditor(p: {
   ];
 
   return (
-    <div class="panel feature-editor" role="group" aria-label={f.name.trim() || 'Not named yet'}>
+    <div id={featureId(f)} class="panel feature-editor" role="group" tabIndex={-1} aria-label={f.name.trim() || 'Not named yet'}>
       <div class="block-head">
         <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange({ ...f, name })} />
         {p.withLevel && (

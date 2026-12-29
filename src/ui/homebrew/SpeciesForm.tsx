@@ -1,4 +1,6 @@
 import type { Species } from '../../rules/types';
+import { useHints } from '../hintsSetting';
+import { guideHref } from '../useRoute';
 import { SelectField, TextField } from './fields';
 import { FeaturesEditor } from './FeaturesEditor';
 import { Hint } from './Hints';
@@ -8,9 +10,15 @@ import { NumberField } from './NumberField';
 const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Small or Medium'].map((size) => [size, size] as const);
 
 export function SpeciesForm({ species, onChange }: { species: Species; onChange(s: Species): void }) {
+  const [hints] = useHints();
   const change = (patch: Partial<Species>) => onChange({ ...species, ...patch });
   return (
     <>
+      <p>
+        <a class="button" href={guideHref(species.id)}>
+          Go through it step by step
+        </a>
+      </p>
       <section class="panel form-fields" aria-label="About the species">
         <TextField label="Name" value={species.name} onChange={(name) => change({ name })} />
         <TextField
@@ -37,7 +45,8 @@ export function SpeciesForm({ species, onChange }: { species: Species; onChange(
         title="Traits"
         one="trait"
         hint="traits"
-        note="What makes them special. Most species have a few."
+        // The hint says how many the included ones have.
+        note={`What makes them special.${hints ? '' : ' Most species have a few.'}`}
         features={species.features}
         onChange={(features) => change({ features })}
       />

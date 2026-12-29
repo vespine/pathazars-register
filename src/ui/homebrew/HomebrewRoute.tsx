@@ -14,7 +14,7 @@ import { HintsSwitch } from './Hints';
 import { SpeciesForm } from './SpeciesForm';
 import { SubclassForm } from './SubclassForm';
 
-const HOMEBREW: RecordKind<Homebrew> = {
+export const HOMEBREW: RecordKind<Homebrew> = {
   keeper: homebrewKeeper,
   find: (id, { homebrew, unreadableHomebrew, homebrewFailed }) =>
     homebrew.find((h) => h.id === id) ??

@@ -11,8 +11,8 @@ const ANSWERS: { id: Answer; name: string; about: string; like?: string }[] = [
   OTHER,
 ];
 
-/** How often a trait can be used, each answer with what it is for. */
-export function HowOftenField<T extends Answer>(p: { value: T; offered: T[]; onChange(answer: T): void }) {
+/** How often a trait can be used, each answer with what it is for. `good` is the one that suits it. */
+export function HowOftenField<T extends Answer>(p: { value: T; offered: T[]; good?: HowOften; onChange(answer: T): void }) {
   const id = useId();
   return (
     <fieldset class="field">
@@ -30,6 +30,7 @@ export function HowOftenField<T extends Answer>(p: { value: T; offered: T[]; onC
             />
             <span class="option-text">
               <span id={`${id}-${a.id}`}>{a.name}</span>
+              {a.id === p.good && <span class="badge">Good for this</span>}
               <small id={`${id}-${a.id}-about`}>
                 {a.about}
                 {a.like && <> <em>{a.like}</em></>}

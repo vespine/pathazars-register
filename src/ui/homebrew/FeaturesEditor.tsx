@@ -1,8 +1,10 @@
+import { useLayoutEffect } from 'preact/hooks';
 import type { HintId } from '../../homebrew/hints';
 import { LONGEST_LIST, newInnerId } from '../../homebrew/model';
 import type { Feature } from '../../rules/types';
-import { FeatureEditor, featureNameId } from './FeatureEditor';
+import { FeatureEditor, featureId, featureNameId } from './FeatureEditor';
 import { useFocusNext } from './fields';
+import { takeTrait } from './guide/moving';
 import { Hint } from './Hints';
 
 /** A list of traits or feats, which can be added to and put in order. */
@@ -19,6 +21,14 @@ export function FeaturesEditor(p: {
   const focusNext = useFocusNext();
   const addId = `add-${p.one}`;
   const moveId = (f: Feature, way: 'up' | 'down') => `feature-${f.id}-${way}`;
+
+  useLayoutEffect(() => {
+    const id = takeTrait();
+    const editor = id && document.getElementById(featureId({ id }));
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    editor.scrollIntoView?.(); // jsdom has none
+  }, []);
 
   const add = () => {
     const feature: Feature = { id: newInnerId(), name: '', level: 1, text: '' };

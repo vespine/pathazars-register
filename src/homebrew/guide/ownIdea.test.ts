@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { newHomebrew, parseHomebrew, withItem } from '../model';
 import { howOftenOf } from './howOften';
-import { goodFor, ownFeature, type OwnIdea } from './ownIdea';
+import { builtIn } from '../../content';
+import { BEGINNINGS, effectFor, goodFor, NUMBERS, ownFeature, SKILL_WORDS, withBeginning, type OwnIdea } from './ownIdea';
 
 const OWN: OwnIdea = { does: 'hurt', name: 'Turnip Toss', text: 'As a Bonus Action, you throw a turnip.', often: 'few' };
 
@@ -28,4 +29,32 @@ test.each(['', 'n'.repeat(200), '🎃'.repeat(100), '<b>Boo</b>'])('whatever he 
   const saved = withItem(h, { ...h.item, features: [f] });
   expect(saved.schemaVersion).toBe(1);
   expect(parseHomebrew(saved)).toEqual({ ok: true, value: saved });
+});
+
+test('each number he can pick is an ordinary effect that saves as version 1', () => {
+  expect(effectFor('none')).toBeUndefined();
+  // A skill still to be picked is no effect yet.
+  expect(effectFor('skill')).toBeUndefined();
+  expect(effectFor('skill', 'stealth')).toEqual({ kind: 'training', training: { skills: ['stealth'] } });
+  for (const { id } of NUMBERS) {
+    const effect = effectFor(id, 'stealth');
+    const h = newHomebrew('species');
+    const saved = withItem(h, { ...h.item, features: [ownFeature({ ...OWN, effect })] });
+    expect(saved.schemaVersion, id).toBe(1);
+    expect(parseHomebrew(saved), id).toEqual({ ok: true, value: saved });
+  }
+});
+
+test('every skill has a few plain words', () => {
+  expect(Object.keys(SKILL_WORDS).sort()).toEqual(builtIn.skills.map((s) => s.id).sort());
+});
+
+test('a beginning goes in front of what he wrote, in place of another beginning, and nothing he wrote is lost', () => {
+  const [bonus, hit] = BEGINNINGS.hurt as [string, string];
+  expect(withBeginning('', bonus)).toBe(bonus);
+  expect(withBeginning(bonus, hit)).toBe(hit);
+  expect(withBeginning(`${bonus}throw a turnip.`, hit)).toBe(`${hit}throw a turnip.`);
+  expect(withBeginning('throw a turnip.', bonus)).toBe(`${bonus}throw a turnip.`);
+  expect(withBeginning(`${bonus}throw`, bonus)).toBe(`${bonus}throw`);
+  for (const list of Object.values(BEGINNINGS)) for (const b of list) expect(b).toMatch(/ $/);
 });

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { finishCharacter, signTheRegister } from './helpers';
+import { expectToFit, finishCharacter, signTheRegister } from './helpers';
 
 const stat = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
 const ticks = (page: Page) => page.getByRole('group', { name: 'Rooted' }).getByRole('checkbox');
@@ -11,20 +11,6 @@ async function clearEverything(page: Page, context: BrowserContext) {
   const browser = await context.newCDPSession(page);
   await browser.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
   await page.goto('');
-}
-
-/** Nothing is off the side of the screen, or too small to touch. */
-async function expectToFit(page: Page, where: string) {
-  const small = await page.evaluate(() => {
-    const controls = 'main button, main a.button, main a.make-own, main .note a, main select, main textarea, main input:not([type=checkbox], [type=radio]), main label:has(input)';
-    return [...document.querySelectorAll(controls)]
-      .filter((el) => el.checkVisibility())
-      .map((el) => ({ el, box: el.getBoundingClientRect() }))
-      .filter(({ box }) => box.height < 44 || box.width < 44 || box.right > innerWidth)
-      .map(({ el, box }) => `${el.outerHTML.slice(0, 100)} ${box.width}x${box.height}`);
-  });
-  expect(small, where).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
 }
 
 /** Nothing to tap lies over anything else to tap. The words of a hint may be crossed, as they do nothing. */
@@ -59,7 +45,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await page.goto('');
   await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Make a new species' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form' }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Creature type').fill('Plant');
@@ -119,7 +105,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
 test('a copy of everything brings a character and their species back after the data is cleared', async ({ page, context }) => {
   await page.goto('');
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Make a new species' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form' }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Speed in feet', { exact: true }).fill('25');
@@ -164,7 +150,7 @@ for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
     const check = (where: string) => expectToFit(page, where);
     await check('sheet');
     await page.goto('#/homebrew');
-    await page.getByRole('button', { name: 'Make a new species' }).click();
+    await page.getByRole('button', { name: 'Start with a blank form' }).click();
     await page.getByRole('button', { name: 'Add a trait' }).click();
     for (const block of ['A counter', 'A number bonus', 'Training', 'A pick from a list', 'Something that grows with level']) {
       await page.getByRole('button', { name: 'Add to this...' }).click();
@@ -371,7 +357,7 @@ for (const [width, height] of [[360, 740], [800, 1280]] as const) {
       const hints = page.getByRole('button', { name: /^Hints: / });
       for (const kind of ['species', 'background', 'class', 'subclass']) {
         await openHomebrew(page);
-        await page.getByRole('button', { name: `Make a new ${kind}`, exact: true }).tap();
+        await page.getByRole('button', { name: kind === 'species' ? 'Start with a blank form' : `Make a new ${kind}`, exact: true }).tap();
         await expect(hints).toHaveText('Hints: on');
         const name = page.getByRole('region', { name: `About the ${kind}` }).getByLabel('Name', { exact: true });
         await name.fill('Lamplighter');
@@ -401,7 +387,7 @@ for (const [width, height] of [[360, 740], [800, 1280]] as const) {
       }
 
       await openHomebrew(page);
-      await page.getByRole('button', { name: 'Make a new species' }).tap();
+      await page.getByRole('button', { name: 'Start with a blank form' }).tap();
       await page.getByRole('button', { name: 'Add a trait' }).tap();
       await page.keyboard.type('Rooted');
       const trait = page.getByRole('group', { name: 'Rooted', exact: true });

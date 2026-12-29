@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { AboutScreen } from './AboutScreen';
 import { NotSaved } from './Alerts';
 import { readHints } from './hintsSetting';
+import { GuideRoute } from './homebrew/guide/GuideRoute';
 import { HomebrewRoute } from './homebrew/HomebrewRoute';
 import { HomebrewScreen } from './homebrew/HomebrewScreen';
 import { HomebrewNotice, LibraryProvider } from './LibraryContext';
@@ -31,13 +32,14 @@ export function App() {
       {/* A sheet or a form puts it beside its backup button. */}
       {!('id' in route) && warning}
       {/* A form that can't be opened says so itself. */}
-      {route.screen !== 'about' && route.screen !== 'edit' && <HomebrewNotice />}
+      {route.screen !== 'about' && route.screen !== 'edit' && route.screen !== 'guide' && <HomebrewNotice />}
       <LibraryProvider>
         {route.screen === 'roll' && <RollScreen />}
         {route.screen === 'about' && <AboutScreen />}
         {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
         {route.screen === 'homebrew' && <HomebrewScreen />}
         {route.screen === 'edit' && <HomebrewRoute key={route.id} id={route.id} warning={warning} />}
+        {route.screen === 'guide' && <GuideRoute key={route.id} id={route.id} step={route.step} warning={warning} />}
       </LibraryProvider>
     </main>
   );
