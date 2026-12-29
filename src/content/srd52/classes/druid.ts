@@ -338,7 +338,15 @@ export const land: Subclass = {
       name: 'Natural Recovery (spell slots)',
       level: 6,
       text: 'In addition, when you finish a Short Rest, you can choose expended spell slots to recover. The spell slots can have a combined level that is equal to or less than half your Druid level (round up), and none of them can be level 6+. For example, if you’re a level 6 Druid, you can recover up to three levels’ worth of spell slots. You can recover a level 3 spell slot, a level 2 and a level 1 spell slot, or three level 1 spell slots. Once you recover spell slots with this feature, you can’t do so again until you finish a Long Rest.',
-      tracker: { id: 'natural-recovery-slots', name: 'Spell slots recovered', max: 1, shortRest: 0, longRest: 'all' },
+      // Half the level, rounded up.
+      column: {
+        name: 'Slot levels to recover',
+        values: { 6: '3', 7: '4', 9: '5', 11: '6', 13: '7', 15: '8', 17: '9', 19: '10' },
+      },
+      tracker: {
+        id: 'natural-recovery-slots', name: 'Spell slots recovered', max: 1, shortRest: 0, longRest: 'all',
+        note: 'Untick the slots yourself.',
+      },
     },
     {
       id: 'natures-ward',
