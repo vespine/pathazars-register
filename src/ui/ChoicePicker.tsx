@@ -9,7 +9,9 @@ import { copiesOf, runsShortText, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
 import { ReadSpells, spellsById } from './spells/ReadSpells';
+import { mostOfUse } from './spells/marks';
 import { SpellPicker } from './spells/SpellPicker';
+import { howMany } from './spells/words';
 
 interface PickProps {
   active: ActiveChoice;
@@ -18,6 +20,8 @@ interface PickProps {
   onChange(chosen: string[]): void;
   /** He says that he wants none, where he can only have one. */
   onNone(): void;
+  /** How many times an option can be of use, if that is less than it can be picked, and what to say then. */
+  mostOfUse?(option: Option): { most: number; why: string } | undefined;
 }
 
 export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
@@ -33,31 +37,41 @@ const withDescriptions = (active: ActiveChoice, subclasses: Subclass[]): ActiveC
   },
 });
 
-function OptionPicker(p: PickProps & { onClose(): void }) {
-  const { subclasses } = useLibrary();
-  const active = p.active.choice.kind === 'subclass' ? withDescriptions(p.active, subclasses) : p.active;
+function OptionPicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
+  const library = useLibrary();
+  const active = p.active.choice.kind === 'subclass' ? withDescriptions(p.active, library.subclasses) : p.active;
   const { choice, count, chosen } = active;
   const left = count - chosen.length;
   const isBoost = choice.kind === 'abilityBoost';
   const short = runsShortText(active);
-  const Options = isBoost ? BoostOptions : count === 1 ? SingleOptions : SeveralOptions;
+  const several = !isBoost && count !== 1;
+  const Options = isBoost ? BoostOptions : several ? SeveralOptions : SingleOptions;
   return (
     <Dialog
       title={choice.label}
       onClose={p.onClose}
       buttons={(close) => (
-        <button type="button" class="primary" onClick={close}>
-          Done
-        </button>
+        <>
+          {/* A long list scrolls the top out of view. */}
+          {several && count > 0 && (
+            <p class="picked-count" aria-live="polite">
+              <strong>{howMany(active)}</strong>
+              {left <= 0 && '. Take one back to swap it.'}
+            </p>
+          )}
+          <button type="button" class="primary" onClick={close}>
+            Done
+          </button>
+        </>
       )}
     >
-      <p aria-live="polite">
+      <p aria-live={several ? undefined : 'polite'}>
         {count === 0 ? (
           short
         ) : (
           <>
             {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
-            {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
+            {!several && (left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.')}
           </>
         )}
       </p>
@@ -68,7 +82,13 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
       )}
       {choice.kind === 'subclass' && choice.options.length === 0 && <p>This class has no subclasses yet.</p>}
-      <Options active={active} level={p.level} onChange={p.onChange} onNone={p.onNone} />
+      <Options
+        active={active}
+        level={p.level}
+        onChange={p.onChange}
+        onNone={p.onNone}
+        mostOfUse={(o) => mostOfUse(o, active, p.level, p.spells, p.choices, library)}
+      />
       {choice.kind === 'subclass' && <MakeYourOwn what="subclass" />}
     </Dialog>
   );
@@ -87,15 +107,24 @@ function ReadMore({ name, rest }: { name: string; rest: string | undefined }) {
   );
 }
 
-function OptionText({ option, off }: { option: Option; off: string | undefined }) {
-  return (
-    <span class="option-text">
-      <span>{option.name}</span>
-      {option.text && <small>{option.text}</small>}
-      {off && <small>{off}</small>}
-    </span>
-  );
+interface TextProps {
+  option: Option;
+  off: string | undefined;
 }
+
+const AboutOption = ({ option, off }: TextProps) => (
+  <>
+    {option.text && <small>{option.text}</small>}
+    {off && <small>{off}</small>}
+  </>
+);
+
+const OptionText = (p: TextProps) => (
+  <span class="option-text">
+    <span>{p.option.name}</span>
+    <AboutOption {...p} />
+  </span>
+);
 
 /** The ids of the spells that these give, each once, by the character level that he gets it at. */
 function givenSpells(parts: Pick<Feature, 'level' | 'effects'>[]): [level: number, ids: string[]][] {
@@ -192,7 +221,7 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   );
 }
 
-function SeveralOptions({ active, level, onChange }: PickProps) {
+function SeveralOptions({ active, level, onChange, mostOfUse }: PickProps) {
   const { chosen, count } = active;
   // Those he has, to swap one without a search. Only as it opens, so that no row moves under his finger.
   const [first] = useState(chosen);
@@ -203,17 +232,22 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
     const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
     if (maxEach(active, o.id) > 1) {
       const copies = copiesOf(o.id, chosen);
+      const use = off === undefined ? mostOfUse?.(o) : undefined;
+      const useless = use !== undefined && copies >= use.most && copies < maxEach(active, o.id);
       return (
         <Fragment key={o.id}>
           <CountedOption
             id={o.id}
             name={o.name}
             total={String(copies)}
-            full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
+            full={off !== undefined || useless || copies >= maxEach(active, o.id) || chosen.length >= count}
             chosen={chosen}
             onChange={onChange}
+            about={<AboutOption option={o} off={useless ? use.why : off} />}
           >
-            <OptionText option={o} off={off} />
+            <span class="option-text">
+              <span>{o.name}</span>
+            </span>
           </CountedOption>
           <ReadMore name={o.name} rest={rest} />
           <OptionSpells option={o} kind={active.choice.kind} />
@@ -252,6 +286,8 @@ function CountedOption(p: {
   describedBy?: string;
   chosen: string[];
   onChange(chosen: string[]): void;
+  /** Below the name and the buttons, so that it has the whole width. */
+  about?: ComponentChildren;
   children: ComponentChildren;
 }) {
   const last = p.chosen.lastIndexOf(p.id);
@@ -278,6 +314,7 @@ function CountedOption(p: {
       >
         +
       </button>
+      {p.about && <div class="option-about">{p.about}</div>}
     </div>
   );
 }

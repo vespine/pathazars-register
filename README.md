@@ -58,7 +58,7 @@ Each species, class and background has its own file in `src/content/srd52/`:
 - `species/`, such as `dwarf.ts`
 - `classes/`, such as `barbarian.ts`, which has its subclass too
 - `backgrounds/`, such as `soldier.ts`
-- `shared/`, for what several of them use: abilities, armour, Epic Boons, feats, Fighting Styles, invocations, languages, skills, spell slots, tools and weapons
+- `shared/`, for what several of them use: abilities, armour, Epic Boons, feats, Fighting Styles, invocations, languages, lineages, skills, spell slots, tools and weapons
 - `spells.json`, all the spells, as printed
 
 **Safe to change:** wording and numbers. A change reaches every character that uses the item. The exceptions are below.

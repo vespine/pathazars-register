@@ -1006,7 +1006,7 @@ summary {
   margin-top: 8px;
 }
 
-.spell-count {
+.picked-count {
   flex: 1;
   align-self: center;
   font-size: 0.95rem;
@@ -1140,6 +1140,26 @@ h2 + .dialog-buttons {
 }
 
 .option-text small {
+  display: block;
+  white-space: pre-line;
+}
+
+/* The buttons are beside the name, and what there is to read has the whole width below. */
+.option.boost {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* In line with that. */
+.option.boost + .option-more {
+  margin-left: 0;
+}
+
+.option-about {
+  flex-basis: 100%;
+}
+
+.option-about small {
   display: block;
   white-space: pre-line;
 }

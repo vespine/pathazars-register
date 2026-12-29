@@ -198,16 +198,17 @@ function Slots(p: SlotsProps) {
   );
 }
 
-function FreeCastings({ spell: { spell, free }, onUse }: { spell: SheetSpell; onUse(key: string, used: number): void }) {
+function FreeCastings({ spell: { spell, free, freeNote }, onUse }: { spell: SheetSpell; onUse(key: string, used: number): void }) {
   if (!free) return null;
-  if (free === 'atWill') return <p class="note">Cast it without a slot, as often as you like.</p>;
+  const limits = freeNote ? ` ${freeNote}` : '';
+  if (free === 'atWill') return <p class="note">Cast it without a slot, as often as you like.{limits}</p>;
   if (free.max === null) return <p class="note">Casting it without a slot needs an ability score first.</p>;
   return (
     <Slots
       name={`${spell.name} without a slot`}
       boxName={(n) => `${spell.name} without a slot, ${n} spent`}
       visibleName={false}
-      note="Without a slot."
+      note={`Without a slot.${limits}`}
       max={free.max}
       used={free.used}
       shortRest={free.shortRest}

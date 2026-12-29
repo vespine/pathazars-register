@@ -82,19 +82,27 @@ test('a level 20 Wizard, the longest there is, fits the narrowest screen and the
 
   // A tablet is much slower than this computer.
   const cdp = await page.context().newCDPSession(page);
-  await page.evaluate(() => {
-    const w = window as unknown as { taken: number[] };
-    w.taken = [];
-    new PerformanceObserver((list) => w.taken.push(...list.getEntries().map((e) => e.duration)))
-      .observe({ type: 'event', durationThreshold: 16 } as PerformanceObserverInit);
-  });
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  await pick(page, 'Spells in your spellbook').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox').first()).toBeVisible();
-  const opening = await slowest(page);
-  expect(opening, 'opening the list').toBeLessThan(200);
-  expect(opening, 'or else nothing is being measured').toBeGreaterThan(0);
+  const openings: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    // The first opening after a start is the slowest there is.
+    await page.reload();
+    await expect(pick(page, 'Spells in your spellbook')).toBeVisible();
+    await page.evaluate(() => {
+      const w = window as unknown as { taken: number[] };
+      w.taken = [];
+      new PerformanceObserver((list) => w.taken.push(...list.getEntries().map((e) => e.duration)))
+        .observe({ type: 'event', durationThreshold: 16 } as PerformanceObserverInit);
+    });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await pick(page, 'Spells in your spellbook').click();
+    await expect(dialog.getByRole('checkbox').first()).toBeVisible();
+    openings.push(await slowest(page));
+  }
+  // The fastest counts: a busy machine slows some openings, but slower code slows them all.
+  expect(Math.min(...openings), `opening the list: ${openings.join(', ')} ms`).toBeLessThan(200);
+  expect(Math.min(...openings), 'or else nothing is being measured').toBeGreaterThan(0);
   await dialog.getByRole('searchbox').click();
   await slowest(page);
   for (const letter of 'wall of') {

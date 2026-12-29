@@ -155,12 +155,13 @@ function SpellRow(p: { spell: Spell; above: Spell | undefined; always?: boolean;
   );
 }
 
-function Free({ spell: { free } }: { spell: SheetSpell }) {
+function Free({ spell: { free, freeNote } }: { spell: SheetSpell }) {
   if (!free) return null;
-  if (free === 'atWill') return <small>Cast it without a slot, as often as you like.</small>;
+  const limits = freeNote ? ` ${freeNote}` : '';
+  if (free === 'atWill') return <small>Cast it without a slot, as often as you like.{limits}</small>;
   return (
     <span class="print-free">
-      <small>Without a slot. </small>
+      <small>Without a slot.{limits} </small>
       <Boxes max={free.max} />
       <small>{backAfter(free.shortRest, free.longRest)}</small>
     </span>

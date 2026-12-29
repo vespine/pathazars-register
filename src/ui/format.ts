@@ -71,7 +71,8 @@ export const copiesOf = (id: string, picks: string[]): number => picks.filter((p
 export const stillToChoose = ({ choice, chosen, count }: ActiveChoice): boolean => !choice.optional && chosen.length < count;
 
 /** Why a list asks for fewer than it would, or for none. */
-export function runsShortText({ choice, count, runsShort }: ActiveChoice): string | undefined {
+export function runsShortText({ choice, count, runsShort, elsewhere }: ActiveChoice): string | undefined {
+  if (elsewhere) return 'You picked these elsewhere. Take one back there, and pick it here.';
   // A list with room for more than there are would only puzzle him.
   if (!runsShort || (choice.optional && count > 0)) return undefined;
   if (runsShort === 'had') return count === 0 ? 'You have all of these already.' : 'You have all the others already.';
@@ -120,12 +121,12 @@ export function backAfter(shortRest: Restored, longRest: Restored): string {
 }
 
 /** Why an option that is unavailable at this character level can't be picked. */
-export function whyOff(o: Option, { choice, chosen }: ActiveChoice, level: number): string {
+export function whyOff(o: Option, { choice, chosen, elsewhere }: ActiveChoice, level: number): string {
   if (o.level !== undefined && o.level > level) return `From level ${o.level}`;
   if (o.needs !== undefined && !chosen.includes(o.needs)) {
     return `Needs ${choice.options.find((other) => other.id === o.needs)?.name ?? 'another option'}`;
   }
-  return 'Already have this';
+  return elsewhere?.includes(o.id) ? 'Picked elsewhere' : 'Already have this';
 }
 
 /** The most uses drawn as boxes to tick. */

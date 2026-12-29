@@ -415,6 +415,18 @@ describe('the spell page', () => {
     expect(spells.querySelector('.print-key')!.textContent).toBe('C Concentration, R Ritual, A always prepared');
   });
 
+  test('says what limits a casting without a slot', () => {
+    const gift = feature('Turnip Magic', {
+      effects: [
+        { kind: 'spells', spells: { 1: ['jump'] }, free: 'atWill', note: 'Only on yourself.' },
+        { kind: 'spells', spells: { 1: ['bless'] }, free: { uses: 1, shortRest: 0, longRest: 'all' }, note: 'Only at dawn.' },
+      ],
+    });
+    const { spells } = page(lib([casting], [gift]));
+    expect(spells.textContent).toContain('Cast it without a slot, as often as you like. Only on yourself.');
+    expect(spells.textContent).toContain('Without a slot. Only at dawn. Back after a Long Rest');
+  });
+
   test('has blanks for numbers that need an ability score', () => {
     const { container } = print({ ...BRAM, baseScores: newCharacter().baseScores }, caster);
     const spells = container.querySelector('.print-spells')!;

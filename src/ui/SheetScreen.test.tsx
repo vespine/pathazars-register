@@ -705,6 +705,16 @@ describe('a list with fewer left than it asks for', () => {
     expect(row().textContent).toBe('Toll Keeper tool Lamp Change');
   });
 
+  test('says what to do when he picked them elsewhere, and which those are', async () => {
+    open({ speciesId: 'elf', classId: 'druid', backgroundId: 'acolyte', choices: { 'druid:skills': ['perception', 'survival'] } });
+    await fireEvent.click(holes().getByRole('button', { name: 'Keen Senses' }));
+    expect(picker().getByText('You picked these elsewhere. Take one back there, and pick it here.')).toBeDefined();
+    const words = (name: string) => picker().getByText(name).closest('label')!.textContent;
+    expect(['Insight', 'Perception', 'Survival'].map(words)).toEqual([
+      'InsightAlready have this', 'PerceptionPicked elsewhere', 'SurvivalPicked elsewhere',
+    ]);
+  });
+
   test('says nothing of it when there are enough', async () => {
     open({ classId: 'rogue', backgroundId: 'toll' }, toll(1, ['Thieves’ Tools', 'Lamp']));
     await fireEvent.click(holes().getByRole('button', { name: 'Toll Keeper tool' }));
@@ -730,15 +740,15 @@ describe('long options', () => {
     return opened;
   };
 
-  test('are folded when a picker has several, with the name and how each starts in view', async () => {
+  test('are folded when a picker has several, with the name and what each does in view', async () => {
     await versatile();
     expect(picker().getByText('Skilled is recommended.')).toBeDefined();
     const words = (name: RegExp) => picker().getByRole('radio', { name }).closest('label')!.textContent;
     expect(words(/^Alert/)).toBe(
-      'AlertYou gain the following benefits.\nInitiative Proficiency. When you roll Initiative, you can add your Proficiency Bonus to the roll.',
+      'AlertInitiative Proficiency. When you roll Initiative, you can add your Proficiency Bonus to the roll.\nInitiative Swap. Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat.',
     );
     expect(words(/^Magic Initiate \(Druid\)/)).toBe(
-      'Magic Initiate (Druid)You gain the following benefits.\nTwo Cantrips. You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list.',
+      'Magic Initiate (Druid)Two Cantrips. You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list.\nLevel 1 Spell. Choose a level 1 spell from the same list you selected for this feat’s cantrips.',
     );
     // The short ones are there in full.
     expect(words(/^Savage Attacker/)).toContain('use either roll against the target.');

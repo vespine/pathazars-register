@@ -221,6 +221,18 @@ describe('the panel', () => {
     expect(panel().getByText('Lamplighter prepared')).toBeDefined();
   });
 
+  it('says what limits a casting without a slot', () => {
+    const gift = feature('Gift', {
+      effects: [
+        { kind: 'spells', spells: { 1: ['invisibility'] }, free: 'atWill', note: 'Only on yourself.' },
+        { kind: 'spells', spells: { 1: ['bless'] }, free: { uses: 1, shortRest: 0, longRest: 'all' }, note: 'Only at dawn.' },
+      ],
+    });
+    open(lib([casting()], [gift]));
+    expect(level('Level 2').getByText('Cast it without a slot, as often as you like. Only on yourself.')).toBeDefined();
+    expect(level('Level 1').getByText('Without a slot. Only at dawn. Back after a Long Rest')).toBeDefined();
+  });
+
   it('says which slot to use for a level that has none', () => {
     const gift = feature('Gift', { effects: [{ kind: 'spells', spells: { 1: ['light', 'bless', 'fireball', 'wish'] } }] });
     open(lib([casting({ slots: { 1: { 3: 2, 4: 1 } } })], [gift]));
@@ -576,6 +588,19 @@ describe('other options with conditions', () => {
     expect(dialog().queryByText(/^From a higher level/)).toBeNull();
   });
 
+  it('keep their count in view beside Done, as spells do', async () => {
+    invocations(2);
+    await openPicker(/^Invocations/);
+    const count = () => dialog().getByRole('button', { name: 'Done' }).parentElement!.querySelector('.picked-count')!;
+    expect(count().textContent).toBe('0 of 2 chosen');
+    expect(count().getAttribute('aria-live')).toBe('polite');
+    await click(dialog().getByLabelText('Pact of the Blade'));
+    await click(dialog().getByLabelText('Thirsting Blade'));
+    expect(count().textContent).toBe('2 of 2 chosen. Take one back to swap it.');
+    // Once is enough.
+    expect(dialog().getAllByText(/Take one back/)).toHaveLength(1);
+  });
+
   it('are counted when they can be picked more than once', async () => {
     const saved = invocations(4);
     await openPicker(/^Invocations/);
@@ -587,6 +612,78 @@ describe('other options with conditions', () => {
     expect(screen.getByRole('button', { name: /Change/ }).textContent).toContain('Glowing Blast ×2');
     await click(dialog().getByRole('button', { name: 'Take 1 from Glowing Blast' }));
     expect(saved().choices['lamp:inv']).toEqual(['blast']);
+  });
+});
+
+describe('a Warlock’s blasts', () => {
+  const BLAST = 'warlock:eldritch-invocations';
+  /** At level 2, with 2 cantrips and 3 invocations. */
+  const warlock = (cantrips: string[], invocations: string[]) =>
+    open(builtIn, { classId: 'warlock', speciesId: null, level: 2, choices: { 'warlock:cantrips': cantrips, [BLAST]: invocations } });
+  const notes = () => dialog().getByText(/^Only cantrips from Pact Magic/).parentElement!.textContent;
+  const add = () => dialog().getByRole<HTMLButtonElement>('button', { name: 'Add 1 to Agonizing Blast' });
+  const text = () => add().closest('.option')!.textContent;
+  const invocationPicker = async () => {
+    await click(within(screen.getByRole('region', { name: 'Choices made' })).queryByRole('button', { name: /^Eldritch Invocations/ })
+      ?? within(screen.getByRole('region', { name: /Holes in the record/ })).getByRole('button', { name: /^Eldritch Invocations/ }));
+  };
+
+  it('wait for his cantrips while he has some to choose', async () => {
+    warlock(['mage-hand'], ['agonizing-blast']);
+    await openPicker(/^Agonizing Blast cantrip/);
+    expect(screen.getByRole('dialog').textContent).toContain('Choose the other spells first.');
+  });
+
+  it('say what to do when none of his cantrips fits', async () => {
+    warlock(['mage-hand', 'prestidigitation'], ['agonizing-blast']);
+    await openPicker(/^Agonizing Blast cantrip/);
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'None of your cantrips fits. Swap one under Warlock cantrips, or take Agonizing Blast back.',
+    );
+  });
+
+  it('say what to do when fewer fit than are asked for', async () => {
+    warlock(['eldritch-blast', 'mage-hand'], ['agonizing-blast', 'agonizing-blast']);
+    await openPicker(/^Agonizing Blast cantrip/);
+    expect(boxes()).toHaveLength(1);
+    expect(notes()).toContain('None of your other cantrips fits. Swap one under Warlock cantrips, or take Agonizing Blast back.');
+  });
+
+  it('say nothing of it when enough fit', async () => {
+    warlock(['eldritch-blast', 'chill-touch'], ['agonizing-blast', 'agonizing-blast']);
+    await openPicker(/^Agonizing Blast cantrip/);
+    expect(notes()).not.toMatch(/None of|Choose the other/);
+  });
+
+  it('can be taken no more often than there are cantrips that fit, once all are chosen', async () => {
+    const saved = warlock(['eldritch-blast', 'mage-hand'], []);
+    await invocationPicker();
+    expect(add().disabled).toBe(false);
+    await click(add());
+    expect(saved().choices[BLAST]).toEqual(['agonizing-blast']);
+    expect(add().disabled).toBe(true);
+    expect(text()).toContain('None of your other cantrips fits. Swap one under Warlock cantrips first.');
+    // Those of the Tome may fit, so it waits for them.
+    await click(dialog().getByLabelText(/^Pact of the Tome/));
+    expect(add().disabled).toBe(false);
+    expect(text()).not.toContain('None of');
+  });
+
+  it('can’t be taken when no cantrip fits, but can be taken back', async () => {
+    warlock(['mage-hand', 'prestidigitation'], []);
+    await invocationPicker();
+    expect(add().disabled).toBe(true);
+    expect(text()).toContain('None of your cantrips fits. Swap one under Warlock cantrips first.');
+    cleanup();
+    warlock(['mage-hand', 'prestidigitation'], ['agonizing-blast']);
+    await invocationPicker();
+    expect(dialog().getByRole<HTMLButtonElement>('button', { name: 'Take 1 from Agonizing Blast' }).disabled).toBe(false);
+  });
+
+  it('are not held back while a cantrip is still to choose', async () => {
+    warlock(['eldritch-blast'], ['agonizing-blast']);
+    await invocationPicker();
+    expect(add().disabled).toBe(false);
   });
 });
 
