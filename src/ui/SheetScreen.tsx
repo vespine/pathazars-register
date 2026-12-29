@@ -133,6 +133,7 @@ export function SheetScreen(p: {
             active={open}
             level={character.level}
             spells={sheet.spells}
+            choices={sheet.choices}
             onChange={(chosen) =>
               change({ choices: { ...character.choices, [open.key]: editPicks(character, open, chosen) } })
             }

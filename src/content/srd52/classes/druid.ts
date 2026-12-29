@@ -158,7 +158,14 @@ export const druid: ClassDef = {
       column: { name: 'Max CR', values: { 1: '1/4', 4: '1/2', 8: '1' } },
       tracker: { id: 'wild-shape', name: 'Wild Shape', max: { 1: 2, 6: 3, 17: 4 }, shortRest: 1, longRest: 'all' },
       choices: [
-        { id: 'known-forms', label: 'Known Forms', count: { 1: 4, 4: 6, 8: 8 }, kind: 'plain', options: beasts },
+        {
+          id: 'known-forms',
+          label: 'Known Forms',
+          count: { 1: 4, 4: 6, 8: 8 },
+          kind: 'plain',
+          options: beasts,
+          note: 'CR is Challenge Rating: how tough the beast is.',
+        },
       ],
     },
     {
@@ -169,6 +176,7 @@ export const druid: ClassDef = {
         'You can summon a nature spirit that assumes an animal form to aid you. As a Magic action, you can expend a spell slot or a use of Wild Shape to cast the Find Familiar spell without Material components.',
         'When you cast the spell in this way, the familiar is Fey and disappears when you finish a Long Rest.',
       ].join('\n'),
+      spellsToRead: ['find-familiar'],
     },
     {
       id: 'druid-subclass',

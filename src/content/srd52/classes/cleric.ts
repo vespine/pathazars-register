@@ -199,9 +199,11 @@ export const cleric: ClassDef = {
       name: 'Greater Divine Intervention',
       level: 20,
       text: 'You can call on even more powerful divine intervention. When you use your Divine Intervention feature, you can choose Wish when you select a spell. If you do so, you can’t use Divine Intervention again until you finish 2d4 Long Rests.',
+      spellsToRead: ['wish'],
       // He sets it to the 2d4 he rolls after Wish, and each Long Rest takes one off.
       tracker: {
         id: 'greater-divine-intervention', name: 'Long Rests left after Wish', mode: 'counter', max: 8, shortRest: 0, longRest: 1,
+        note: "Divine Intervention isn't back until this is 0.",
       },
     },
   ],

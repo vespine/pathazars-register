@@ -55,6 +55,12 @@ describe('library', () => {
   });
 });
 
+test('every spell to read from a feature exists, and is named in its text', () => {
+  const named = items.flatMap((i) => i.features.flatMap((f) => (f.spellsToRead ?? []).map((id) => ({ id, text: f.text }))));
+  expect(named.length).toBeGreaterThan(0);
+  for (const { id, text } of named) expect(text, id).toContain(byId(library.spells, id).name);
+});
+
 describe('buildLibrary', () => {
   const named = <H extends Homebrew>(h: H, name: string): H => ({ ...h, item: { ...h.item, name } });
 

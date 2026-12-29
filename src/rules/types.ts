@@ -65,6 +65,8 @@ export type Effect =
   | { kind: 'spellAbility'; ability: Ability }
   /** Half the Proficiency Bonus, rounded down, on the skills he isn't proficient in. */
   | { kind: 'halfProficiency' }
+  /** He can cast a Ritual straight from his spellbook, without having it prepared. */
+  | { kind: 'ritualsFromBook' }
   | { kind: 'skillBonus'; skills: string[]; value: Amount }
   /** Instead of the species' own. */
   | { kind: 'size'; size: string };
@@ -110,6 +112,8 @@ export interface Tracker {
   /** Uses restored by the rest, or taken off a counter. 'all' sets either to 0. */
   shortRest: Restored | { byLevel: Record<number, Restored> };
   longRest: Restored | { byLevel: Record<number, Restored> };
+  /** Something to know about it, shown after what the rests do. */
+  note?: string;
 }
 
 export interface Option {
@@ -132,9 +136,9 @@ export interface Choice {
   label: string;
   count: ByLevel;
   /**
-   * Empty for a subclass choice, whose options are the class's subclasses in the library, for an
-   * expertise choice, whose options are the skills the character is proficient in, and for a spell
-   * choice, whose options are the library's spells that `spells` allows.
+   * Empty for a subclass choice, whose options are the class's subclasses in the library, and for a
+   * spell choice, whose options are the library's spells that `spells` allows. An expertise choice offers
+   * the skills the character is proficient in: only those named here, or any of them when it is empty.
    */
   options: Option[];
   kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'spell' | 'plain';
@@ -161,6 +165,8 @@ export interface Choice {
   free?: FreeCasting;
   /** Never shown as still to choose. */
   optional?: true;
+  /** What he needs to know to choose, shown once in the picker. */
+  note?: string;
 }
 
 export interface Feature {
@@ -168,6 +174,8 @@ export interface Feature {
   name: string;
   level: number;
   text: string;
+  /** Ids of spells that the text names, to read from here. He doesn't have them through this. */
+  spellsToRead?: string[];
   /** A value by level from the class's table, such as Rage Damage. */
   column?: { name: string; values: Record<number, string> };
   effects?: Effect[];

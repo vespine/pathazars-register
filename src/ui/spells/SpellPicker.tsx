@@ -6,6 +6,7 @@ import { whyOff } from '../format';
 import { useLibrary } from '../LibraryContext';
 import { SpellLine } from './SpellLine';
 import { SpellDialog } from './SpellText';
+import { aboutList, emptyList } from './listWords';
 import { howMany, levelName, nameHas } from './words';
 
 /** The rows drawn at first, and added each time. More would make it slow to open. */
@@ -18,6 +19,8 @@ export function SpellPicker(p: {
   level: number;
   /** Those he has. */
   spells: SheetSpell[];
+  /** All that he has to make, as a list may be about another. */
+  choices: ActiveChoice[];
   onChange(chosen: string[]): void;
   onClose(): void;
 }) {
@@ -66,6 +69,7 @@ export function SpellPicker(p: {
   }, [rows]);
 
   const full = chosen.length >= count;
+  const about = offered.length > 0 ? aboutList(p.active, p.choices) : choice.note;
   // An always prepared pick takes over from an ordinary one, which can then be of another spell.
   const freed = choice.always ? p.spells.filter((s) => !s.always).map((s) => s.spell.id) : [];
   return (
@@ -119,9 +123,13 @@ export function SpellPicker(p: {
         )}
       >
         <div class="spell-options" ref={listRef}>
-          {offered.length === 0 && <p>{nothingOffered(p.active)}</p>}
+          {about && <p class="note">{about}</p>}
+          {offered.length === 0 && <p>{emptyList(p.active, p.choices)}</p>}
           {offered.length > 0 && found.length === 0 && (
-            <p>No spell {spellLevel === null ? 'here' : 'of this level'} has that in its name.</p>
+            <p>
+              No spell {spellLevel === null ? 'here' : 'of this level'} has that in its name.
+              {choice.spells?.among === 'book' && ' Only spells in your spellbook show here.'}
+            </p>
           )}
           {found.slice(0, rows).map(({ option, spell }) => {
             const ticked = chosen.includes(spell.id);
@@ -158,10 +166,4 @@ export function SpellPicker(p: {
       {reading && <SpellDialog spell={reading} onClose={() => setReading(null)} />}
     </>
   );
-}
-
-function nothingOffered({ choice }: ActiveChoice): string {
-  if (choice.spells?.among === 'book') return 'Put some spells in the spellbook first.';
-  if (choice.spells?.among === 'known') return 'Choose the other spells first.';
-  return 'There are no spells to choose from yet.';
 }

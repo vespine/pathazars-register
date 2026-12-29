@@ -86,12 +86,14 @@ const lamplighter: ClassDef = {
     {
       ...FEATURE, id: 'casting', name: 'Lamplight',
       spellcasting: { ability: 'int', slots: FULL_SLOTS, restore: 'long' },
-      tracker: { ...TRACKER, shortRest: { byLevel: { 1: 0, 5: 'all' } }, longRest: { byLevel: { 1: 1 } } },
+      spellsToRead: ['wish'],
+      tracker: { ...TRACKER, shortRest: { byLevel: { 1: 0, 5: 'all' } }, longRest: { byLevel: { 1: 1 } }, note: 'Mind the wick.' },
       effects: [
         { kind: 'bonus', target: 'saves', value: { ability: 'cha', min: 1 } },
         { kind: 'spells', spells: { 1: ['light'], 5: ['fireball', 'sleep'] }, free: 'atWill' },
         { kind: 'spellAbility', ability: 'cha' },
         { kind: 'halfProficiency' },
+        { kind: 'ritualsFromBook' },
         { kind: 'skillBonus', skills: ['arcana'], value: { ability: 'wis', min: 1 } },
         { kind: 'size', size: 'Small' },
       ],
@@ -108,7 +110,7 @@ const lamplighter: ClassDef = {
     {
       ...FEATURE, id: 'tricks', name: 'Tricks',
       choices: [{
-        ...CHOICE, id: 'tricks', count: { 1: 3 },
+        ...CHOICE, id: 'tricks', count: { 1: 3 }, note: 'A wick is a string.',
         options: [
           { id: 'wick', name: 'Wick' },
           { id: 'blast', name: 'Blast', level: 5, needs: 'wick', repeat: 3, choices: [{ ...SPELL_CHOICE, spells: { ...FILTER, among: 'known' } }] },
@@ -253,6 +255,10 @@ describe('versionFor', () => {
     expect(of(feature({ effects: [BONUS], tracker: TRACKER, choices: [CHOICE] }) as Homebrew)).toBe(1);
   });
 
+  test('is 1 with expertise in any skill, as a Rogue has it', () => {
+    expect(of(choice({ kind: 'expertise', options: [] }) as Homebrew)).toBe(1);
+  });
+
   test('is 2 for a copied class with spellcasting', () => {
     expect(of(copyOf('class', byId(builtIn.classes, 'bard')))).toBe(2);
   });
@@ -260,6 +266,8 @@ describe('versionFor', () => {
   const only = (change: object) => feature(change) as Homebrew;
   test.each<[string, Homebrew]>([
     ['spellcasting', only({ spellcasting: casting.spellcasting })],
+    ['spells to read', only({ spellsToRead: ['wish'] })],
+    ['a note on a tracker', only({ tracker: { ...TRACKER, note: 'Mind the wick.' } })],
     ['a rest that gives more by level', only({ tracker: { ...TRACKER, shortRest: { byLevel: { 1: 1 } } } })],
     ['a long rest that gives more by level', only({ tracker: { ...TRACKER, longRest: { byLevel: { 1: 1 } } } })],
     ...casting.effects!.flatMap((e): [string, Homebrew][] => {
@@ -267,10 +275,11 @@ describe('versionFor', () => {
       return [[what, only({ effects: [e] })], [`${what} on an option`, option({ effects: [e] }) as Homebrew]];
     }),
     ...[{ level: 2 }, { needs: 'clay' }, { repeat: 2 }].map((o: Partial<Option>): [string, Homebrew] => [`an option’s ${Object.keys(o)}`, option(o) as Homebrew]),
-    ...[{ kind: 'spell' }, { spells: FILTER }, { book: true }, { always: true }, { free: 'atWill' }, { optional: true }].map(
+    ...[{ kind: 'spell' }, { spells: FILTER }, { book: true }, { always: true }, { free: 'atWill' }, { optional: true }, { note: 'Soil is earth.' }].map(
       (c): [string, Homebrew] => [`a choice’s ${Object.keys(c)}`, choice(c) as Homebrew],
     ),
     ['a choice of spells in an option', nested({ kind: 'spell' }) as Homebrew],
+    ['expertise in only some skills', choice({ kind: 'expertise', options: [{ id: 'arcana', name: 'Arcana' }] }) as Homebrew],
   ])('is 2 with %s', (_, h) => {
     expect(of(h)).toBe(2);
     const read = parseHomebrew(h);
@@ -547,6 +556,14 @@ describe('parseHomebrew refuses', () => {
     ['an option for level 21', option({ level: 21 })], ['an option for level 0', option({ level: 0 })],
     ['an option that needs an odd id', option({ needs: 'a:b' })],
     ['an option picked 0 times', option({ repeat: 0 })], ['an option picked 1000 times', option({ repeat: 1000 })],
+    ['spells to read that are not a list', feature({ spellsToRead: 'wish' })],
+    ['a spell to read that is not an id', feature({ spellsToRead: ['a b'] })],
+    ['201 spells to read', feature({ spellsToRead: many(201, (i) => `s${i}`) })],
+    ['501 spells to read in all', item({ features: many(3, (i) => ({ ...FEATURE, id: `f${i}`, spellsToRead: many(167, (n) => `s${n}`) })) })],
+    ['a tracker note that is not text', tracker({ note: 1 })],
+    ['a 201-character tracker note', tracker({ note: 'x'.repeat(201) })],
+    ['a choice note that is not text', choice({ note: ['x'] })],
+    ['a 201-character choice note', choice({ note: 'x'.repeat(201) })],
     ['201 spells in a list', effect({ kind: 'spells', spells: { 1: many(201, (i) => `s${i}`) } })],
     ['spells given at __proto__', effect({ kind: 'spells', spells: proto('["light"]') })],
     ['a skill bonus on an odd id', effect({ kind: 'skillBonus', skills: ['a b'], value: 1 })],

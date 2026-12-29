@@ -5,6 +5,7 @@ import {
   abilityFor,
   allowedSpells,
   highestSlot,
+  inOrder,
   type AbilitySetting,
   type Caster,
   type FreeSource,
@@ -364,7 +365,7 @@ function pickSpells(p: Picking) {
     known: [...known.values()],
     /** Always his, so that no pick of them is needed. */
     always,
-    book: library.spells.filter((s) => inBook.has(s.id) && !has.has(s.id)),
+    book: library.spells.filter((s) => inBook.has(s.id) && !has.has(s.id)).sort(inOrder),
     freeSources,
   };
 }
@@ -460,7 +461,9 @@ export function resolve(c: Character, lib: Library) {
   const skills = take('skill');
   const proficient = lib.skills.filter((s) => skills.has(s.id)).map(({ id, name }) => ({ id, name }));
   for (const s of slots) {
-    if (s.choice.kind === 'expertise') s.choice = { ...s.choice, options: proficient };
+    if (s.choice.kind !== 'expertise') continue;
+    const named = s.choice.options.map((o) => o.id);
+    s.choice = { ...s.choice, options: proficient.filter((o) => named.length === 0 || named.includes(o.id)) };
   }
   pickFrom(({ kind }) => kind !== 'spell');
 

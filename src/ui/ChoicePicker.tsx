@@ -1,12 +1,13 @@
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
-import type { Option, Subclass } from '../rules/types';
+import type { Choice, Feature, Option, Subclass } from '../rules/types';
 import { Dialog } from './Dialog';
 import { copiesOf, whyOff } from './format';
 import { useLibrary } from './LibraryContext';
 import { MakeYourOwn } from './MakeYourOwn';
+import { ReadSpells, spellsById } from './spells/ReadSpells';
 import { SpellPicker } from './spells/SpellPicker';
 
 interface PickProps {
@@ -18,7 +19,7 @@ interface PickProps {
   onNone(): void;
 }
 
-export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; onClose(): void }) {
+export function ChoicePicker(p: PickProps & { spells: SheetSpell[]; choices: ActiveChoice[]; onClose(): void }) {
   return p.active.choice.kind === 'spell' ? <SpellPicker {...p} /> : <OptionPicker {...p} />;
 }
 
@@ -52,6 +53,7 @@ function OptionPicker(p: PickProps & { onClose(): void }) {
         {isBoost ? `${count} ${count === 1 ? 'point' : 'points'} to share out.` : `Choose ${count}.`}{' '}
         {left > 0 ? `${left} left.` : count === 1 ? 'Done, but you can change it.' : 'All done. Take one back to swap it.'}
       </p>
+      {choice.note && <p class="note">{choice.note}</p>}
       {/* Its options are the character's own skills, which may be too few as yet. */}
       {choice.kind === 'expertise' && choice.options.length < count && (
         <p>Choose your skills first. Expertise goes on skills you already have.</p>
@@ -73,6 +75,48 @@ function OptionText({ option, off }: { option: Option; off: string | undefined }
   );
 }
 
+/** The ids of the spells that these give, each once, by the character level that he gets it at. */
+function givenSpells(parts: Pick<Feature, 'level' | 'effects'>[]): [level: number, ids: string[]][] {
+  const given = parts
+    .flatMap((part) => (part.effects ?? []).flatMap((e) => (e.kind === 'spells' ? Object.entries(e.spells) : []))
+      .map(([from, ids]) => ({ level: Math.max(Number(from), part.level), ids })))
+    .sort((a, b) => a.level - b.level);
+  const byLevel = new Map<number, string[]>();
+  const had = new Set<string>();
+  for (const { level, ids } of given) {
+    const fresh = ids.filter((id) => !had.has(id));
+    fresh.forEach((id) => had.add(id));
+    byLevel.set(level, [...(byLevel.get(level) ?? []), ...fresh]);
+  }
+  return [...byLevel];
+}
+
+/** The spells that an option gives, to read before he chooses it. A subclass gives those of its features. */
+function OptionSpells({ option, kind }: { option: Option; kind: Choice['kind'] }) {
+  const { spells, subclasses } = useLibrary();
+  const subclass = kind === 'subclass' ? subclasses.find((s) => s.id === option.id) : undefined;
+  const groups = givenSpells(subclass?.features ?? [{ level: 1, effects: option.effects }])
+    .filter(([, ids]) => spellsById(ids, spells).length > 0);
+  if (groups.length === 0) return null;
+  return (
+    <details class="option-spells">
+      <summary>
+        Read its spells<span class="visually-hidden">: {option.name}</span>
+      </summary>
+      {groups.map(([level, ids]) =>
+        groups.length === 1 ? (
+          <ReadSpells key={level} ids={ids} />
+        ) : (
+          <div key={level} role="group" aria-label={`Level ${level}`}>
+            <p class="note">Level {level}</p>
+            <ReadSpells ids={ids} />
+          </div>
+        ),
+      )}
+    </details>
+  );
+}
+
 function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
   return (
@@ -85,16 +129,19 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
       {active.choice.options.map((o) => {
         const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
         return (
-          <label class="option" key={o.id}>
-            <input
-              type="radio"
-              name={name}
-              checked={active.chosen.includes(o.id)}
-              disabled={off !== undefined}
-              onChange={() => onChange([o.id])}
-            />
-            <OptionText option={o} off={off} />
-          </label>
+          <Fragment key={o.id}>
+            <label class="option">
+              <input
+                type="radio"
+                name={name}
+                checked={active.chosen.includes(o.id)}
+                disabled={off !== undefined}
+                onChange={() => onChange([o.id])}
+              />
+              <OptionText option={o} off={off} />
+            </label>
+            <OptionSpells option={o} kind={active.choice.kind} />
+          </Fragment>
         );
       })}
     </div>
@@ -111,29 +158,34 @@ function SeveralOptions({ active, level, onChange }: PickProps) {
         if (maxEach(active, o.id) > 1) {
           const copies = copiesOf(o.id, chosen);
           return (
-            <CountedOption
-              key={o.id}
-              id={o.id}
-              name={o.name}
-              total={String(copies)}
-              full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
-              chosen={chosen}
-              onChange={onChange}
-            >
-              <OptionText option={o} off={off} />
-            </CountedOption>
+            <Fragment key={o.id}>
+              <CountedOption
+                id={o.id}
+                name={o.name}
+                total={String(copies)}
+                full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
+                chosen={chosen}
+                onChange={onChange}
+              >
+                <OptionText option={o} off={off} />
+              </CountedOption>
+              <OptionSpells option={o} kind={active.choice.kind} />
+            </Fragment>
           );
         }
         return (
-          <label class="option" key={o.id}>
-            <input
-              type="checkbox"
-              checked={ticked}
-              disabled={off !== undefined || (!ticked && chosen.length >= count)}
-              onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
-            />
-            <OptionText option={o} off={off} />
-          </label>
+          <Fragment key={o.id}>
+            <label class="option">
+              <input
+                type="checkbox"
+                checked={ticked}
+                disabled={off !== undefined || (!ticked && chosen.length >= count)}
+                onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
+              />
+              <OptionText option={o} off={off} />
+            </label>
+            <OptionSpells option={o} kind={active.choice.kind} />
+          </Fragment>
         );
       })}
     </div>

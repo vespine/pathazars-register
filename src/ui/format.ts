@@ -88,14 +88,14 @@ export function pickedText(active: ActiveChoice): string {
   return pickedOptions(active).map(inWords).join(', ');
 }
 
-/** What each rest does to a tracker, such as "Long rest restores all." */
-export function restNotes({ mode, shortRest, longRest }: TrackerNow): string {
+/** What each rest does to a tracker, such as "Long rest restores all.", and its own note. */
+export function restNotes({ mode, shortRest, longRest, note: ownNote }: TrackerNow): string {
   const note = (rest: string, amount: number | 'all') => {
     if (amount === 0) return [];
     if (mode !== 'counter') return [`${rest} restores ${amount}.`];
     return [amount === 'all' ? `${rest} sets it to 0.` : `${rest} takes off ${amount}.`];
   };
-  return [...note('Short rest', shortRest), ...note('Long rest', longRest)].join(' ');
+  return [...note('Short rest', shortRest), ...note('Long rest', longRest), ...(ownNote ? [ownNote] : [])].join(' ');
 }
 
 /** What gives back a spell slot, or a casting without one. */

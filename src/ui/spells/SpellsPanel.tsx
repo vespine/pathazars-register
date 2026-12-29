@@ -31,7 +31,7 @@ export function SpellsPanel(p: {
   onUse(key: string, used: number): void;
   onOpenChoice(key: string): void;
 }) {
-  const { castings, spells, book, choices } = p.sheet;
+  const { castings, spells, book, ritualsFromBook, choices } = p.sheet;
   const [reading, setReading] = useState<{ spell: Spell; from?: SheetSpell } | null>(null);
   if (!hasSpells(p.sheet)) return null;
 
@@ -129,6 +129,9 @@ export function SpellsPanel(p: {
           <summary>
             In the spellbook, not prepared <small>{book.length}</small>
           </summary>
+          {ritualsFromBook && book.some((s) => s.ritual) && (
+            <p class="note">You can cast the ones marked Ritual from the book, as a ritual.</p>
+          )}
           <ul class="spell-rows">
             {book.map((spell) => (
               <li key={spell.id}>

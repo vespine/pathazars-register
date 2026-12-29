@@ -3,7 +3,7 @@ import { newCharacter, type Character } from '../../../character/model';
 import { derive, rest } from '../../../rules/derive';
 import { valueAt } from '../../../rules/types';
 import { builtIn as library } from '../../index';
-import { byId, choice, feature, steps, testCasterTable, type CasterRow } from '../../testHelpers';
+import { byId, choice, feature, steps, testCasterTable, testGivenSpells, type CasterRow } from '../../testHelpers';
 import { cleric, life } from './cleric';
 
 const SUGGESTED = { str: 14, dex: 8, con: 13, int: 10, wis: 15, cha: 12 };
@@ -146,6 +146,13 @@ describe('Blessed Strikes and Divine Intervention', () => {
     expect(feature(cleric, 'divine-intervention').tracker).toMatchObject({ max: 1, shortRest: 0, longRest: 'all' });
   });
 
+  test('Wish can be read from it, and the counter says what it means', () => {
+    const { spellsToRead, tracker } = feature(cleric, 'greater-divine-intervention');
+    expect(spellsToRead).toEqual(['wish']);
+    expect(tracker!.note).toBe("Divine Intervention isn't back until this is 0.");
+    expect(sheet({ level: 20 }).spells).toEqual([]);
+  });
+
   test('after Wish, the Long Rests he rolled are counted down one at a time', () => {
     const key = 'cleric:greater-divine-intervention';
     const waiting = character({ level: 20, trackersUsed: { [key]: 5 } });
@@ -181,18 +188,15 @@ describe('Life Domain', () => {
     expect(more).toEqual([]);
   });
 
-  test('always has the spells of its table, from levels 3, 5, 7 and 9', () => {
-    const table = {
-      3: ['aid', 'bless', 'cure-wounds', 'lesser-restoration'],
-      5: ['mass-healing-word', 'revivify'],
-      7: ['aura-of-life', 'death-ward'],
-      9: ['greater-restoration', 'mass-cure-wounds'],
-    };
-    expect(given(2)).toEqual([]);
-    for (let level = 3; level <= 20; level++) {
-      const expected = Object.entries(table).flatMap(([from, ids]) => (Number(from) <= level ? ids : []));
-      expect(given(level).map((s) => s.spell.id).sort(), `level ${level}`).toEqual(expected.sort());
-    }
+  testGivenSpells(life, {
+    3: ['aid', 'bless', 'cure-wounds', 'lesser-restoration'],
+    5: ['mass-healing-word', 'revivify'],
+    7: ['aura-of-life', 'death-ward'],
+    9: ['greater-restoration', 'mass-cure-wounds'],
+  });
+
+  test('its spells are cast with Wisdom', () => {
+    expect(given(9)).toHaveLength(10);
     for (const s of given(9)) expect(s).toMatchObject({ from: 'Life Domain Spells', always: true, ability: 'wis' });
   });
 

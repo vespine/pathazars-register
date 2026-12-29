@@ -11,6 +11,7 @@ import { EquipmentPanel } from './EquipmentPanel';
 import { LibraryContext } from './LibraryContext';
 import { PrintButton } from './PrintButton';
 import { PrintSheet } from './PrintSheet';
+import { hasSpellTexts } from './spells/PrintSpells';
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -183,6 +184,11 @@ test('counters and long trackers print a line to write on, with the maximum', ()
   expect(row({ max: { ability: 'cha', min: 1 } })).toEqual([2, ' of ']);
 });
 
+test('a tracker’s own note is printed with it', () => {
+  const { part } = print({ name: 'Cora', level: 20, classId: 'cleric' });
+  expect(part('Long Rests left after Wish').textContent).toContain("Long rest takes off 1. Divine Intervention isn't back until this is 0.");
+});
+
 test('the class’s and subclass’s trackers get page 1 before the species’ and background’s', () => {
   const { part } = print({
     level: 20, speciesId: 'dwarf', classId: 'monk', backgroundId: 'soldier',
@@ -333,6 +339,36 @@ describe('the spell page', () => {
     expect(spells.textContent!.split('8d6 Fire damage')).toHaveLength(2);
     const names = [...spells.querySelectorAll('.print-spell-texts h4')].map((h) => h.textContent);
     expect(names).toEqual(['Light', 'Fireball']);
+  });
+
+  describe('the spells that a feature names', () => {
+    const lore = feature('Lamp Lore', { spellsToRead: ['wish', 'fireball'] });
+    const more = feature('More Lore', { spellsToRead: ['wish'] });
+    const texts = (l: Library, described: boolean) => {
+      const { spells, rows } = page(l, { 'lamp:prepared': ['fireball', 'light'] }, described);
+      return { rows: rows.map((r) => r[1]), names: [...(spells?.querySelectorAll('.print-spell-texts h4') ?? [])].map((h) => h.textContent) };
+    };
+
+    test('are described once, after his own, and never listed as his', () => {
+      const l = lib([{ ...casting, choices: [spellChoice('prepared', 3)] }, lore, more]);
+      expect(texts(l, false)).toEqual({ rows: ['Light', 'Fireball'], names: [] });
+      cleanup();
+      expect(texts(l, true)).toEqual({ rows: ['Light', 'Fireball'], names: ['Light', 'Fireball', 'Wish for Lamp Lore'] });
+    });
+
+    test('count only if they exist', () => {
+      const has = (...ids: string[]) => {
+        const l = lib([feature('Lore', { spellsToRead: ids })]);
+        return hasSpellTexts(derive({ ...newCharacter(), ...BRAM }, l), l.spells);
+      };
+      expect([has(), has('gone-spell'), has('gone-spell', 'wish')]).toEqual([false, false, true]);
+    });
+
+    test('are described for someone with no spells of his own, only when asked', () => {
+      expect(page(lib([lore]), {}).spells).toBeNull();
+      cleanup();
+      expect(texts(lib([lore]), true).names).toEqual(['Wish for Lamp Lore', 'Fireball for Lamp Lore']);
+    });
   });
 
   test('has the picks, which are not on page 1 too', () => {

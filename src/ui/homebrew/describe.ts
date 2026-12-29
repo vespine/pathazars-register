@@ -53,6 +53,8 @@ export function effectText(e: Effect, skills: Skills): string {
       return `Also sets the spellcasting ability: ${abilityName(e.ability)}.`;
     case 'halfProficiency':
       return 'Also adds half your Proficiency Bonus to other skills.';
+    case 'ritualsFromBook':
+      return 'Also lets you cast Rituals from the spellbook.';
     case 'skillBonus': {
       const names = e.skills.map((id) => skills.find((s) => s.id === id)?.name ?? id);
       return `Also changes: ${names.join(', ')} ${amountText(e.value)}.`;
@@ -61,6 +63,8 @@ export function effectText(e: Effect, skills: Skills): string {
       return `Also changes: Size ${e.size}.`;
   }
 }
+
+export const spellsToReadText = (ids: string[]): string => `Spells to read here: ${ids.map(spellName).join(', ') || 'none yet'}.`;
 
 /** What a rest gives back where that grows with level: "none from level 1, all from level 5". */
 export const restSteps = (steps: Record<number, Restored>): string =>
@@ -137,5 +141,6 @@ export function choiceRules(c: Choice): string[] {
     rules.push(`This can't raise a score above ${c.max ?? 20}.`);
   }
   if (c.distinct !== undefined) rules.push("Something picked here can't be picked again in another list of the same kind.");
+  if (c.note !== undefined) rules.push(`On the sheet, the list says: ${c.note}`);
   return rules;
 }

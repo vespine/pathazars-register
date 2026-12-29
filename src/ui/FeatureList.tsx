@@ -1,6 +1,7 @@
 import type { SheetFeature } from '../rules/derive';
 import { FeatureText, PickTexts } from './FeatureText';
 import { columnText } from './format';
+import { ReadSpells } from './spells/ReadSpells';
 import { goToSpells } from './spells/SpellsPanel';
 import { FeatureUses } from './Uses';
 
@@ -30,6 +31,7 @@ export function FeatureList(p: {
                   </summary>
                   <FeatureText text={f.feature.text} />
                   <PickTexts picks={f.picks} />
+                  <ReadSpells ids={f.feature.spellsToRead ?? []} />
                 </details>
                 {p.withSpells.includes(f) ? (
                   <button type="button" class="row to-spells" onClick={goToSpells}>

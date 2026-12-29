@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { newCharacter } from '../../character/model';
 import { buildLibrary, builtIn } from '../../content';
 import { byId } from '../../content/testHelpers';
-import { newHomebrew, parseHomebrew, type Homebrew } from '../../homebrew/model';
+import { newHomebrew, parseHomebrew, withItem, type Homebrew } from '../../homebrew/model';
 import { forSheet } from '../../homebrew/onSheet';
 import { derive } from '../../rules/derive';
 import type { Feature, Species } from '../../rules/types';
@@ -16,7 +16,7 @@ const RANDOM = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 const asHomebrew = (feature: Feature): Homebrew => {
   const h = newHomebrew('species');
-  return { ...h, kind: 'species', item: { ...(h.item as Species), features: [feature] } };
+  return withItem(h, { ...h.item, features: [feature] });
 };
 
 /** Everything the form has handed on. */
@@ -414,4 +414,19 @@ test.each(byId(builtIn.classes, 'barbarian').features.map((f) => [f.name, f] as 
   const { saved } = edit(f, true);
   expect(saved()).toEqual(f);
   expect(handedOn).toEqual([]);
+});
+
+test('says the notes and the spells to read that it can’t change, and keeps them', async () => {
+  const parts: Partial<Feature> = {
+    spellsToRead: ['wish'],
+    tracker: { id: 't', name: 'Oil', mode: 'counter', max: 8, shortRest: 0, longRest: 1, note: 'No glow until 0.' },
+    choices: [{ id: 'c', label: 'Lamp', count: { 1: 1 }, kind: 'plain', note: 'A lamp gives light.', options: [{ id: 'o', name: 'Old', text: '' }] }],
+  };
+  const { last, saved } = edit(parts);
+  expect(screen.getByText('Spells to read here: Wish.')).toBeDefined();
+  expect(screen.getByText('Its note on the sheet: No glow until 0.')).toBeDefined();
+  expect(screen.getByText('On the sheet, the list says: A lamp gives light.')).toBeDefined();
+  await type(screen.getAllByLabelText('Name')[0]!, 'Lantern');
+  expect(saved().name).toBe('Lantern');
+  expect(last()).toEqual(parts);
 });

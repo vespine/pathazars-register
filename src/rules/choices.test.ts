@@ -147,6 +147,23 @@ describe('expertise', () => {
     expect(bonus('acrobatics')).toMatchObject({ proficient: true, expert: false, bonus: 5 });
   });
 
+  it('offers only the skills it names, of those he is proficient in', () => {
+    const named = (...ids: string[]) => ({
+      ...lib,
+      species: [{
+        ...lib.species[0]!,
+        choices: lib.species[0]!.choices.map((o) => (o.id === 'expertise' ? { ...o, options: skills(...ids) } : o)),
+      }],
+    });
+    const offered = (l: Library, key: string) => choice(c, l, `turnipfolk:${key}`)?.choice.options.map((o) => o.name);
+    expect(offered(named('arcana', 'stealth'), 'expertise')).toEqual(['Stealth']);
+    expect(offered(named('arcana', 'stealth'), 'more')).toEqual(['Acrobatics', 'Stealth']);
+    // A stored pick that it doesn't name doesn't count.
+    expect(offered(named('arcana'), 'expertise')).toEqual([]);
+    expect(choice(c, named('arcana'), 'turnipfolk:expertise')?.chosen).toEqual([]);
+    expect(holeIds(c, named('arcana'))).toContain('turnipfolk:expertise');
+  });
+
   it('is a hole when its skill is lost', () => {
     const lost = { ...c, choices: { ...c.choices, 'turnipfolk:skills': ['acrobatics', 'arcana'] } };
     expect(holeIds(lost, lib)).toContain('turnipfolk:expertise');

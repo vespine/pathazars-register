@@ -59,7 +59,7 @@ export const canAddOptionBack = (o: Option): boolean =>
 
 /** The same for a choice. With `levels`, the usual parts are there to add too. */
 export function canAddBack(c: Choice, levels: boolean): boolean {
-  if (c.distinct !== undefined || c.optional) return false;
+  if (c.distinct !== undefined || c.optional || c.note !== undefined) return false;
   if (c.kind === 'plain') return c.options.every(canAddOptionBack);
   if (!levels) return false;
   if (c.kind === 'subclass') return true;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { describe, expect, it } from 'vitest';
 import { newCharacter, type Character } from '../../character/model';
@@ -147,9 +147,20 @@ describe('the panel', () => {
         spellChoice('book', 6, { book: true }),
         spellChoice('prepared', 1, { spells: { lists: { 1: ['wizard'] }, min: 1, max: 'slots', among: 'book' } }),
       ],
-    }]), { choices: { 'lamp:book': ['sleep', 'shield'], [PREPARED]: ['shield'] } });
+    }]), { choices: { 'lamp:book': ['web', 'sleep', 'shield', 'blur', 'alarm'], [PREPARED]: ['shield'] } });
     const book = within(panel().getByText(/In the spellbook, not prepared/).closest('details')!);
-    expect(book.getAllByRole('button', { hidden: true }).map((b) => b.querySelector('.spell-name')!.textContent)).toEqual(['Sleep']);
+    expect(book.getAllByRole('button', { hidden: true }).map((b) => b.querySelector('.spell-name')!.textContent)).toEqual(['Alarm', 'Sleep', 'Blur', 'Web']);
+    expect(panel().queryByText(/as a ritual/)).toBeNull();
+  });
+
+  it('says that Rituals can be cast from the book, to someone who can and has one there', () => {
+    const wizard = (...book: string[]) => {
+      open(builtIn, { classId: 'wizard', speciesId: null, choices: { 'wizard:spellbook': book } });
+      return panel().queryByText('You can cast the ones marked Ritual from the book, as a ritual.');
+    };
+    expect(wizard('alarm', 'sleep')).not.toBeNull();
+    cleanup();
+    expect(wizard('shield', 'sleep')).toBeNull();
   });
 
   it('opens each choice of spells again', async () => {
@@ -531,5 +542,147 @@ describe('other options with conditions', () => {
     expect(screen.getByRole('button', { name: /Change/ }).textContent).toContain('Glowing Blast ×2');
     await click(dialog().getByRole('button', { name: 'Take 1 from Glowing Blast' }));
     expect(saved().choices['lamp:inv']).toEqual(['blast']);
+  });
+});
+
+const features = () => within(screen.getByRole('region', { name: 'Features' }));
+
+describe('spells to read before he has them', () => {
+  const names = () => dialog().getAllByRole('button', { name: /^Read / }).map((b) => b.textContent);
+
+  it('open from the feature that names them, and are not among his spells', async () => {
+    open(lib([feature('Lamp Lore', { text: 'It names Wish.', spellsToRead: ['wish', 'gone-spell'] })]));
+    expect(panelNow()).toBeNull();
+    const lore = features().getByText('It names Wish.').closest('details')!;
+    const buttons = within(lore).getAllByRole('button', { hidden: true });
+    expect(buttons.map((b) => b.textContent)).toEqual(['Read Wish']);
+    await click(buttons[0]!);
+    expect(dialog().getByRole('heading').textContent).toBe('Wish');
+    expect(dialog().getByText(/^Level 9 Conjuration/)).toBeDefined();
+    await click(dialog().getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  const lands = (count: number): Choice => ({
+    id: 'land', label: 'Land', count: { 1: count }, kind: 'plain', note: 'A land is a place.',
+    options: [
+      { id: 'dry', name: 'Dry', effects: [{ kind: 'spells', spells: { 1: ['blur'], 5: ['fireball', 'blur'] } }] },
+      { id: 'wet', name: 'Wet', level: 9, repeat: 2, effects: [{ kind: 'spells', spells: { 1: ['web'] } }] },
+      { id: 'bare', name: 'Bare', effects: [{ kind: 'halfProficiency' }] },
+    ],
+  });
+
+  it.each([1, 3])('open from an option that gives them, which stays as it was, when he picks %i', async (count) => {
+    const saved = open(lib([feature('Lands', { choices: [lands(count)] })]));
+    await openPicker(/^Land/);
+    expect(dialog().getAllByText('A land is a place.')).toHaveLength(1);
+    const summaries = [...screen.getByRole('dialog').querySelectorAll('summary')];
+    // Wet is out of reach for now, and can be read all the same.
+    expect(summaries.map((s) => s.textContent)).toEqual(['Read its spells: Dry', 'Read its spells: Wet']);
+    for (const s of summaries) s.parentElement!.setAttribute('open', '');
+    expect(names()).toEqual(['Read Blur', 'Read Fireball', 'Read Web']);
+    // By the level he gets them at, where there is more than one.
+    const groups = dialog().getAllByRole('group').filter((g) => /^Level/.test(g.getAttribute('aria-label') ?? ''));
+    expect(groups.map((g) => g.textContent)).toEqual(['Level 1Read Blur', 'Level 5Read Fireball']);
+    await click(dialog().getByRole('button', { name: 'Read Fireball' }));
+    expect(dialog().getByRole('heading').textContent).toBe('Fireball');
+    await click(dialog().getByRole('button', { name: 'Close' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(saved().choices['lamp:land'] ?? []).toEqual([]);
+  });
+
+  it('open from a subclass, by what its features give', async () => {
+    open(builtIn, { classId: 'cleric', speciesId: null });
+    await openPicker(/^Cleric subclass/);
+    const [summary, ...more] = screen.getByRole('dialog').querySelectorAll('summary');
+    expect(more).toEqual([]);
+    summary!.parentElement!.setAttribute('open', '');
+    expect(names()).toHaveLength(10);
+    expect(within(dialog().getByRole('group', { name: 'Level 7' })).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['Read Aura of Life', 'Read Death Ward']);
+  });
+
+  it('a note on a choice of spells is in its picker too', async () => {
+    open(caster(3, { note: 'Pick what glows.' }));
+    await openPicker();
+    expect(dialog().getAllByText('Pick what glows.')).toHaveLength(1);
+  });
+});
+
+it('a tracker’s own note is under it, after what the rests do', () => {
+  open(lib([feature('Oil', { tracker: { id: 'oil', name: 'Oil', mode: 'counter', max: 8, shortRest: 0, longRest: 1, note: 'No glow until 0.' } })]));
+  expect(features().getByText('Long rest takes off 1. No glow until 0.')).toBeDefined();
+});
+
+describe('what a list of spells says it is', () => {
+  const FROM_BOOK = 'These come from your spellbook. To see more here, put them in the book first.';
+  const BOOK = 'Your spellbook holds the spells you know. You prepare some of them to cast.';
+  const COPIED = "Spells you find on your adventures and copy in. They don't count towards the ones you get by level.";
+  const AT_WILL = 'You can cast it without a slot, as often as you like.';
+  const inBook = (more: object = {}) => ({ lists: { 1: ['wizard'] }, min: 1, max: 'slots' as const, among: 'book' as const, ...more });
+  /** Opens one list of a Lamplighter with these in the book, and gives the paragraphs that are in it. */
+  const paragraphs = async (id: string, more: Partial<Choice>, book: string[] = ['sleep', 'shield'], copies = true) => {
+    const others = [
+      spellChoice('book', 2, { book: true }),
+      ...(copies ? [spellChoice('copied', 99, { book: true, optional: true })] : []),
+    ];
+    const choices = [...others.filter((c) => c.id !== id), spellChoice(id, 2, more)];
+    open(lib([{ ...casting(), choices }]), { choices: { 'lamp:book': book } });
+    await click(panel().getByRole('button', { name: new RegExp(`Lamplighter ${id}`) }));
+    return [...screen.getByRole('dialog').querySelectorAll('.spell-options > p')].map((p) => p.textContent);
+  };
+
+  it.each<[string, Partial<Choice>, string[]]>([
+    ['prepared', { spells: inBook() }, [FROM_BOOK]],
+    ['signature', { spells: inBook(), always: true, free: { uses: 1, shortRest: 'all', longRest: 'all' } }, [FROM_BOOK]],
+    ['mastery', { count: { 1: 1 }, spells: inBook(), always: true, free: 'atWill' }, [AT_WILL]],
+    ['copied', { book: true, optional: true }, [COPIED]],
+    ['ordinary', {}, []],
+    ['noted', { spells: inBook(), note: 'Pick what glows.' }, ['Pick what glows.']],
+  ])('%s', async (id, more, expected) => {
+    expect(await paragraphs(id, more)).toEqual(expected);
+  });
+
+  it('several to cast at will are "them"', async () => {
+    expect(await paragraphs('mastery', { free: 'atWill' })).toEqual(['You can cast them without a slot, as often as you like.']);
+  });
+
+  it('the book, which names the list for copied spells once it is full', async () => {
+    expect(await paragraphs('book', { book: true }, ['sleep'])).toEqual([BOOK]);
+    cleanup();
+    expect(await paragraphs('book', { book: true })).toEqual([`${BOOK} Found another spell? Put it in “Lamplighter copied”.`]);
+    cleanup();
+    expect(await paragraphs('book', { book: true }, undefined, false)).toEqual([BOOK]);
+  });
+
+  it('a search with no result says that only the book is searched', async () => {
+    await paragraphs('prepared', { spells: inBook() });
+    await search('fireball');
+    expect(dialog().getByText('No spell here has that in its name. Only spells in your spellbook show here.')).toBeDefined();
+    cleanup();
+    await paragraphs('ordinary', {});
+    await search('no such spell');
+    expect(dialog().getByText('No spell here has that in its name.')).toBeDefined();
+  });
+
+  it.each<[string, object, string]>([
+    ['one level and a time', { min: 1, max: 1, time: 'Action' }, 'no level 1 spell that takes an action.'],
+    ['one level', { min: 3, max: 3 }, 'no level 3 spell.'],
+    ['a school', { min: 2, max: 4, schools: ['evocation'] }, 'no evocation spell of levels 2 to 4.'],
+    ['a level or two', { min: 2, max: 2, schools: ['evocation', 'illusion'], ritual: true }, 'no level 2 evocation or illusion spell with the Ritual tag.'],
+    ['any slot', { min: 2, time: 'Bonus Action' }, 'no spell of level 2 or higher that you have a slot for and that takes a Bonus Action.'],
+  ])('a book with nothing that fits: %s', async (_, filter, words) => {
+    // Both are level 1. One takes a Reaction, and the other 1 minute.
+    expect(await paragraphs('mastery', { spells: inBook(filter), free: 'atWill' }, ['shield', 'alarm']))
+      .toEqual([`Your spellbook has ${words} Swap one in, or copy one.`]);
+  });
+
+  it('says nothing of copying where the class has no list for it', async () => {
+    expect(await paragraphs('mastery', { spells: inBook({ min: 3, max: 3 }) }, undefined, false))
+      .toEqual(['Your spellbook has no level 3 spell. Swap one in.']);
+  });
+
+  it('an empty book has to be filled first', async () => {
+    expect(await paragraphs('prepared', { spells: inBook() }, [])).toEqual(['Put some spells in the spellbook first.']);
   });
 });
