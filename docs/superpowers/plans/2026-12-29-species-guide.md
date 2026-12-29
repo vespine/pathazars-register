@@ -154,7 +154,7 @@ export function lookOver(species: Species): Remark[];
 
 - `count`: 3 to 5 traits: "You have 4 traits. The included species have 3 to 5." (fine). Fewer: "You have 1 trait so far. The included species have 3 to 5." More: "You have 7 traits. The included species have 3 to 5, so this one may be stronger than your friends’."
 - `nameless`, per trait: "One trait has no name yet."
-- `limit`, per trait without a tracker or `like`-less idea origin, whose text matches `\b\d*d\d+\b`: "*Name* rolls dice and can be used all the time. Strong things usually have a limit." Not for Claws as we wrote it.
+- `limit`, per trait whose text matches `\b\d*d\d+\b`, that has no tracker, and whose text isn't that of one of our ideas word for word: "*Name* rolls dice and can be used all the time. Strong things usually have a limit."
 - `speed`: over 35 or under 25: "The included species have a Speed of 30 or 35."
 
 - [ ] **Step 1: Failing tests:** every idea's `like` names a real included species and trait; ids and names are unique; every tag has at least 5 ideas; each `featureOf` survives `parseHomebrew` unchanged at `schemaVersion` 1; `tagsIn('A GHOSTLY turnip')`, plurals, emoji and '' ; no word matches inside another ("catalogue" isn't a cat); 3 to 5 is really the range of the included species, read from the content; each remark, and none about limits for any included species.
