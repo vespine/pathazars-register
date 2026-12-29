@@ -19,6 +19,9 @@ export interface Place {
   choice?: string;
 }
 
+/** The place of what an item offers itself, and not through one of its features. */
+export const wholeItem = (itemId: string): string => `${itemId}:`;
+
 /** Where a spell or an ability comes from. */
 export interface Origin {
   itemId: string;
@@ -114,13 +117,14 @@ export function allowedSpells(filter: SpellFilter, reach: Reach, spells: Spell[]
 }
 
 /**
- * The ability set nearest to where the spell comes from, then that of the item's own spellcasting, then
- * the class's. An option's ability doesn't count for the other options of its choice.
+ * The ability set nearest to where the spell comes from, up to one set for the whole item, then that of the
+ * item's own spellcasting, then the class's. An option's ability doesn't count for the other options of its choice.
  */
 export function abilityFor(
   origin: Origin, settings: AbilitySetting[], casters: Caster[], classId: string | undefined,
 ): Ability | null {
-  for (const { id, choice } of origin.places) {
+  const places: Place[] = [...origin.places, { id: wholeItem(origin.itemId) }];
+  for (const { id, choice } of places) {
     const here = settings.filter((s) => s.id === id && (choice === undefined || s.choice !== choice));
     const setting = here.find((s) => s.ability !== null) ?? here[0];
     if (setting) return setting.ability;

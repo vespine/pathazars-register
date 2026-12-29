@@ -114,7 +114,7 @@ export function SpellPicker(p: {
           <>
             <p class="spell-count" aria-live="polite">
               <strong>{howMany(p.active)}</strong>
-              {full && '. Take one back to swap it.'}
+              {full && chosen.length > 0 && '. Take one back to swap it.'}
             </p>
             <button type="button" class="primary" onClick={close}>
               Done

@@ -43,7 +43,8 @@ export const armorCosts = ({ stealthDisadvantage, tooHeavy }: Sheet): string[] =
 export function trainingText(kind: 'weapons' | 'armor' | 'tools', sheet: Sheet): string {
   const items = sheet.proficiencies[kind];
   if (items.length > 0) return items.join(', ');
-  const trains = (o: Option) =>
+  const trains = (o: Option): boolean =>
+    (o.choices ?? []).some((c) => c.options.some(trains)) ||
     (o.effects ?? []).some(
       (e) => e.kind === 'training' && (e.training[kind]?.length || (kind === 'armor' && e.training.shields)),
     );

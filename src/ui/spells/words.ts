@@ -22,6 +22,8 @@ export function originText({ from, ability, dc, attack }: SheetSpell): string {
 
 /** How far a choice is. One he need not make has no total to reach. */
 export function howMany({ choice, chosen, count }: ActiveChoice): string {
+  // Its spells have run out: he has every one from elsewhere.
+  if (count === 0) return 'You have all of these already';
   if (!choice.optional) return `${chosen.length} of ${count} chosen`;
   return chosen.length === 0 ? 'None yet' : `${chosen.length} chosen`;
 }

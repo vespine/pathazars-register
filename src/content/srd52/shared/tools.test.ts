@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { artisansTools, gamingSets, musicalInstruments } from './tools';
+import { allTools, artisansTools, gamingSets, musicalInstruments } from './tools';
 
 const names = (options: { name: string }[]) => options.map((o) => o.name);
 
@@ -23,7 +23,11 @@ test('lists the 4 Gaming Sets', () => {
   expect(gamingSets.map((o) => o.id)).toEqual(['dice', 'dragonchess', 'playing-cards', 'three-dragon-ante']);
 });
 
-test('gives every tool its own id', () => {
-  const ids = [...artisansTools, ...musicalInstruments, ...gamingSets].map((o) => o.id);
-  expect(new Set(ids).size).toBe(ids.length);
+test('lists every tool, each with an id of its own', () => {
+  expect(names(allTools.slice(17, 23))).toEqual([
+    'Disguise Kit', 'Forgery Kit', 'Herbalism Kit', 'Navigator’s Tools', 'Poisoner’s Kit', 'Thieves’ Tools',
+  ]);
+  expect(allTools).toEqual(expect.arrayContaining([...artisansTools, ...musicalInstruments, ...gamingSets]));
+  expect(allTools).toHaveLength(37);
+  expect(new Set(allTools.map((o) => o.id)).size).toBe(37);
 });

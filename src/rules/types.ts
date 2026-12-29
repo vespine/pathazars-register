@@ -59,8 +59,8 @@ export type Effect =
   /** Spell ids he always has prepared, or knows, from each level. With `free`, he can cast them without a slot. */
   | { kind: 'spells'; spells: Record<number, string[]>; free?: FreeCasting }
   /**
-   * The spellcasting ability for the spells of the same feature. From an option, it doesn't count for
-   * the other options of its choice.
+   * The spellcasting ability for the spells of the same feature, or of the whole item if it is from one of the
+   * item's own choices. From an option, it doesn't count for the other options of its choice.
    */
   | { kind: 'spellAbility'; ability: Ability }
   /** Half the Proficiency Bonus, rounded down, on the skills he isn't proficient in. */
@@ -138,7 +138,8 @@ export interface Choice {
   /**
    * Empty for a subclass choice, whose options are the class's subclasses in the library, and for a
    * spell choice, whose options are the library's spells that `spells` allows. An expertise choice offers
-   * the skills the character is proficient in: only those named here, or any of them when it is empty.
+   * the skills the character is proficient in: only those named here, or any of them when it is empty. A
+   * skill choice may offer tools too, each with an effect that gives the training.
    */
   options: Option[];
   kind: 'skill' | 'expertise' | 'abilityBoost' | 'subclass' | 'equipment' | 'language' | 'tool' | 'spell' | 'plain';
@@ -147,9 +148,9 @@ export interface Choice {
   /** abilityBoost only: the highest a score can be raised to. 20 when missing. */
   max?: number;
   /**
-   * An option taken in one choice is unavailable in the others with the same name here. Skill,
-   * language and expertise choices do this among their own kind without it, and so do the spells he
-   * has and those in his book.
+   * An option taken in one choice is unavailable in the others with the same name here, and so is one with
+   * the id of a feature he has. Skill, language and expertise choices do this among their own kind without
+   * it, tools do it with skills, and so do the spells he has and those in his book.
    */
   distinct?: string;
   /** Spell only: what it offers. */

@@ -74,7 +74,9 @@ describe.each(items.map((item) => [item.id, item] as const))('%s', (id, item) =>
   test('names only real skills', () => {
     const effects = [...item.features.flatMap((f) => f.effects ?? []), ...options.flatMap((o) => o.effects ?? [])];
     const named = [
-      ...choices.filter((c) => c.kind === 'skill' || c.kind === 'expertise').flatMap((c) => c.options.map((o) => o.id)),
+      // Skilled offers tools too, which are effects.
+      ...choices.filter((c) => c.kind === 'skill' || c.kind === 'expertise')
+        .flatMap((c) => c.options.filter((o) => !o.effects).map((o) => o.id)),
       ...effects.flatMap((e) => (e.kind === 'training' ? (e.training.skills ?? []) : [])),
       ...(backgrounds.find((b) => b === item)?.skills ?? []),
     ];
@@ -398,10 +400,12 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
   const top = [...item.choices, ...item.features.flatMap((f) => f.choices ?? [])];
   for (const { key, first } of reachable(id, top)) {
     const withFirst = (c: Character): Character => ({ ...c, choices: { ...c.choices, ...first } });
-    // An expertise or subclass choice gets its options from the character.
-    const offered = derive(pickEverything(withFirst(characters[0]!), builtIn), builtIn).choices.find(
-      (a) => a.key === key,
-    );
+    const offeredTo = (c: Character) =>
+      derive(pickEverything(withFirst(c), builtIn), builtIn).choices.find((a) => a.key === key);
+    // An expertise or subclass choice gets its options from the character. One of a feat isn't there when
+    // his background gives the same feat.
+    let offered: ActiveChoice | undefined;
+    for (const c of characters) offered ??= offeredTo(c);
     expect(offered?.choice.options.length, `${key}: offered`).toBeGreaterThan(0);
     const { choice: { kind, options, book, optional }, count } = offered!;
     // There are hundreds of spells, so as many as he can have are picked together. But an optional choice

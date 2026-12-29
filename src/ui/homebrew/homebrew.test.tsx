@@ -179,6 +179,17 @@ test('a copy of an included or homebrew one is opened, and the original is left 
   expect(await stored(TURNIPFOLK.id)).toEqual(TURNIPFOLK);
 });
 
+test('a copied species that can be of two sizes still shows that pick', async () => {
+  await start('#/homebrew', 'Homebrew');
+  await tap('Copy one to change (species)');
+  await fireEvent.click(dialog().getByRole('button', { name: 'Tiefling' }));
+  await screen.findByRole('heading', { name: 'Species: Tiefling (copy)' });
+  const about = within(screen.getByRole('region', { name: 'About the species' }));
+  expect(about.getAllByLabelText<HTMLInputElement>('What is being picked').map((field) => field.value)).toEqual([
+    'Size', 'Fiendish Legacy spellcasting ability',
+  ]);
+});
+
 test('traits can be put in order, and the focus stays with the one that moves', async () => {
   await withTurnipfolk();
   await start(`#/h/${TURNIPFOLK.id}`, 'Species: Turnipfolk');

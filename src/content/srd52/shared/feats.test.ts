@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { alert, improvement, laterImprovement, savageAttacker } from './feats';
+import { alert, improvement, laterImprovement, magicInitiate, originFeats, savageAttacker, skilled } from './feats';
 
 test('the level 4 improvement names its class and later levels', () => {
   const f = improvement('Rogue', '8, 10, 12, and 16');
@@ -44,4 +44,34 @@ test('Alert adds the Proficiency Bonus to Initiative', () => {
     'Initiative Proficiency. When you roll Initiative, you can add your Proficiency Bonus to the roll.',
     'Initiative Swap. Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat. You can’t make this swap if you or the ally has the Incapacitated condition.',
   ]);
+});
+
+test('Magic Initiate is one feat for each list', () => {
+  const f = magicInitiate('druid');
+  expect(f).toMatchObject({ id: 'magic-initiate-druid', name: 'Magic Initiate (Druid)', level: 1 });
+  expect(f.choices!.map(({ id, label, count, kind }) => [id, label, count, kind])).toEqual([
+    ['cantrips', 'Magic Initiate (Druid) cantrips', { 1: 2 }, 'spell'],
+    ['level-1-spell', 'Magic Initiate (Druid) level 1 spell', { 1: 1 }, 'spell'],
+    ['spellcasting-ability', 'Magic Initiate (Druid) spellcasting ability', { 1: 1 }, 'plain'],
+  ]);
+  const [cantrips, spell, ability] = f.choices!;
+  expect(cantrips!.spells).toEqual({ lists: { 1: ['druid'] }, min: 0, max: 0 });
+  expect(spell).toMatchObject({
+    spells: { lists: { 1: ['druid'] }, min: 1, max: 1 }, always: true, free: { uses: 1, shortRest: 0, longRest: 'all' },
+  });
+  expect(ability!.options.map((o) => o.id)).toEqual(['int', 'wis', 'cha']);
+});
+
+test('Skilled offers all 18 skills and 37 tools', () => {
+  const [{ kind, count, options }] = skilled.choices as [NonNullable<typeof skilled.choices>[0]];
+  expect([kind, count, options.length]).toEqual(['skill', { 1: 3 }, 55]);
+  expect(options[0]).toEqual({ id: 'acrobatics', name: 'Acrobatics' });
+  expect(options.at(-1)).toEqual({
+    id: 'viol', name: 'Musical Instrument (Viol)', effects: [{ kind: 'training', training: { tools: ['Musical Instrument (Viol)'] } }],
+  });
+});
+
+test('the Origin feats as options do what the feats do', () => {
+  const feats = [alert, magicInitiate('cleric'), magicInitiate('druid'), magicInitiate('wizard'), savageAttacker, skilled];
+  expect(originFeats).toEqual(feats.map(({ level: _, ...feat }) => feat));
 });

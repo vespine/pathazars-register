@@ -179,6 +179,15 @@ describe('the panel', () => {
     expect(panel().getByRole('button', { name: /^Lamplighter prepared 1 chosen/ })).toBeDefined();
   });
 
+  it('says so when he has every spell of a list from elsewhere', async () => {
+    const mending = { lists: {}, also: ['mending'], min: 0, max: 0 };
+    const given = feature('Tinkering', { effects: [{ kind: 'spells', spells: { 1: ['mending'] } }] });
+    open(lib([casting(), { ...feature('More'), choices: [spellChoice('trick', 1, { spells: mending })] }], [given]));
+    await click(panel().getByRole('button', { name: /^Lamplighter trick You have all of these already/ }));
+    expect(dialog().getByText('You have all of these already').parentElement!.textContent).toBe('You have all of these already');
+    expect(dialog().getByText('Already have this')).toBeDefined();
+  });
+
   it('has the choices at its top, which the choices made lead to', async () => {
     open(caster(2), { choices: { [PREPARED]: ['sleep'] } });
     const region = screen.getByRole('region', { name: 'Spells' });

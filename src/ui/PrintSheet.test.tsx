@@ -260,7 +260,7 @@ test('armour too heavy for his Strength says so on paper', () => {
 });
 
 test('content this version does not know says so', () => {
-  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'sage', armorId: 'mirror-mail' });
+  const { part } = print({ speciesId: 'gnoll', classId: 'lamplighter', backgroundId: 'hermit', armorId: 'mirror-mail' });
   for (const label of ['Species', 'Class', 'Background', 'Armour worn']) {
     expect(part(label).textContent, label).toContain('Not in this version');
   }
@@ -625,6 +625,15 @@ test('nor while an option still to pick could train him', () => {
   expect(blanks(part('Armour'))).toBe(1);
   cleanup();
   expect(print({ ...start, choices: { ...start.choices, 'picky:way': ['b'] } }, lib).part('Armour').textContent).toBe('Armour None');
+});
+
+test('nor while a feat still to pick could teach him a tool', () => {
+  const human = { ...THORA, speciesId: 'human', backgroundId: 'soldier', choices: THORA.choices };
+  const idle = { ...byId(library.backgrounds, 'soldier'), choices: [] };
+  const lib = { ...library, backgrounds: [idle] };
+  expect(onScreen('Tools', human, lib)).toBe('—');
+  cleanup();
+  expect(onScreen('Tools', { ...human, choices: { ...THORA.choices, 'human:versatile': ['alert'] } }, lib)).toBe('None');
 });
 
 test('armour and a shield worn without training say so on paper', () => {

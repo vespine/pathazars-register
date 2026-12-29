@@ -6,6 +6,7 @@ import {
   allowedSpells,
   highestSlot,
   inOrder,
+  wholeItem,
   type AbilitySetting,
   type Caster,
   type FreeSource,
@@ -26,6 +27,7 @@ export interface Topped {
 export interface ActiveChoice {
   key: string;
   choice: Choice;
+  /** How many to pick. Fewer than the choice asks for if its spells run out. */
   count: number;
   /** The stored picks that count. */
   chosen: string[];
@@ -79,7 +81,7 @@ const featureOrigin = (item: ContentItem, f: Feature): Origin => ({
 
 const slotsOf = (item: ContentItem, level: number): Slot[] => [
   ...slotsFrom(`${item.id}:`, item.choices, level, {
-    origin: { itemId: item.id, from: item.name, places: [{ id: `${item.id}:` }] },
+    origin: { itemId: item.id, from: item.name, places: [{ id: wholeItem(item.id) }] },
   }),
   ...activeFeatures(item, level).flatMap((f) =>
     slotsFrom(`${item.id}:`, f.choices ?? [], level, {
@@ -112,18 +114,31 @@ const nestedSlots = (s: Slot, picked: Option[], level: number): Slot[] =>
         }).map((slot) => ({ ...slot, count: slot.count * times }));
       });
 
+/** Before the name of a group, so that none can join those that have no name. */
+const DISTINCT = 'distinct:';
+
 /** The group of choices that never share an option, if it is in one. */
 function groupOf({ kind, distinct, spells, book }: Choice): string | undefined {
-  if (kind === 'skill' || kind === 'language' || kind === 'expertise') return kind;
+  // Skills and tools share a group, as one choice may offer both.
+  if (kind === 'skill' || kind === 'tool') return 'skill';
+  if (kind === 'language' || kind === 'expertise') return kind;
   if (kind === 'spell' && book) return 'book';
   // Marking a spell he knows takes nothing.
   if (kind === 'spell' && spells?.among !== 'known') return 'spell';
-  // Prefixed, so that no name can join the groups above.
-  return distinct === undefined ? undefined : `distinct:${distinct}`;
+  return distinct === undefined ? undefined : DISTINCT + distinct;
 }
 
-/** How a group remembers an option. Languages go by name, as those granted have no id. */
-const tagOf = (choice: Choice, option: Option): string => (choice.kind === 'language' ? option.name : option.id);
+/** Tools go by name, as those granted have no id. No skill's id can be the same. */
+const toolTag = (name: string): string => `tool:${name}`;
+
+/** How a group remembers an option. Languages go by name too. */
+function tagOf({ kind }: Choice, option: Option): string {
+  if (kind === 'language') return option.name;
+  if (kind === 'tool') return toolTag(option.name);
+  // Of the skill choices, only one that offers tools has options with training of their own.
+  const tool = kind === 'skill' && option.effects?.find((e) => e.kind === 'training')?.training.tools?.[0];
+  return tool ? toolTag(tool) : option.id;
+}
 
 /** How many times one option may be picked. */
 export const maxEach = ({ choice, count }: Pick<Slot, 'choice' | 'count'>, optionId?: string): number =>
@@ -370,6 +385,13 @@ function pickSpells(p: Picking) {
   };
 }
 
+/**
+ * Whether a list of spells may be too short, as the 7 cantrips of a Cleric are for one who is an Acolyte too.
+ * Once he has all of them there is nothing left to choose. A list that is empty only because he has no slots
+ * yet, or that draws on other choices, still asks for what it does.
+ */
+const runsOut = ({ kind, spells, options }: Choice): boolean => kind === 'spell' && !spells?.among && options.length > 0;
+
 /** The character's content, in the order it grants things, and the choices that go with it. */
 export function resolve(c: Character, lib: Library) {
   const species = lib.species.find((s) => s.id === c.speciesId);
@@ -397,7 +419,7 @@ export function resolve(c: Character, lib: Library) {
     ...(background ? slotsOf(background, c.level) : []),
     ...lib.common.flatMap((choice) =>
       slotsFrom('common:', [choice], c.level, {
-        origin: { itemId: 'common', from: choice.label, places: [{ id: 'common:' }] },
+        origin: { itemId: 'common', from: choice.label, places: [{ id: wholeItem('common') }] },
       }),
     ),
   ];
@@ -415,8 +437,10 @@ export function resolve(c: Character, lib: Library) {
 
   // What each group of choices has taken so far. Anything granted comes before any pick.
   const taken = new Map<string, Set<string>>();
+  // A feat of his background, say, is a feature with the same id as the option.
+  const has = sources.flatMap((item) => activeFeatures(item, c.level).map((f) => f.id));
   const take = (group: string, tags: string[] = []) => {
-    const all = taken.get(group) ?? new Set();
+    const all = taken.get(group) ?? new Set(group.startsWith(DISTINCT) ? has : []);
     tags.forEach((tag) => all.add(tag));
     taken.set(group, all);
     return all;
@@ -425,10 +449,12 @@ export function resolve(c: Character, lib: Library) {
     for (const e of granted) {
       if (e.kind !== 'training') continue;
       take('skill', e.training.skills);
+      take('skill', e.training.tools?.map(toolTag));
       take('language', e.training.languages);
     }
   };
   take('skill', background?.skills);
+  take('skill', [...(cls?.tools ?? []), ...(background?.tools ?? [])].map(toolTag));
   take('language', lib.grantedLanguages);
   grant(effects);
 
@@ -455,8 +481,10 @@ export function resolve(c: Character, lib: Library) {
     }
   };
 
-  // An option may grant a skill or a language, and expertise needs every skill.
-  pickFrom(({ kind }) => kind !== 'skill' && kind !== 'language' && kind !== 'expertise' && kind !== 'spell');
+  // An option may grant a skill, a tool or a language, and expertise needs every skill. Tools come before
+  // skills, as a choice of only tools has fewer others to turn to.
+  pickFrom(({ kind }) => kind !== 'tool' && kind !== 'skill' && kind !== 'language' && kind !== 'expertise' && kind !== 'spell');
+  pickFrom(({ kind }) => kind === 'tool');
   pickFrom(({ kind }) => kind !== 'expertise' && kind !== 'spell');
   const skills = take('skill');
   const proficient = lib.skills.filter((s) => skills.has(s.id)).map(({ id, name }) => ({ id, name }));
@@ -482,7 +510,7 @@ export function resolve(c: Character, lib: Library) {
     return {
       key,
       choice,
-      count,
+      count: runsOut(choice) ? Math.min(count, choice.options.length - unavailable.length) : count,
       chosen,
       unavailable,
       held,

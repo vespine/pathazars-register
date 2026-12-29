@@ -1,7 +1,9 @@
 import type { Homebrew, HomebrewKind } from '../homebrew/model';
 import { forSheet } from '../homebrew/onSheet';
 import type { Library } from '../rules/types';
+import { acolyte } from './srd52/backgrounds/acolyte';
 import { criminal } from './srd52/backgrounds/criminal';
+import { sage } from './srd52/backgrounds/sage';
 import { soldier } from './srd52/backgrounds/soldier';
 import { barbarian, berserker } from './srd52/classes/barbarian';
 import { bard, lore } from './srd52/classes/bard';
@@ -20,16 +22,22 @@ import { skills } from './srd52/shared/skills';
 import { dragonborn } from './srd52/species/dragonborn';
 import { dwarf } from './srd52/species/dwarf';
 import { elf } from './srd52/species/elf';
+import { gnome } from './srd52/species/gnome';
+import { goliath } from './srd52/species/goliath';
+import { halfling } from './srd52/species/halfling';
+import { human } from './srd52/species/human';
+import { orc } from './srd52/species/orc';
+import { tiefling } from './srd52/species/tiefling';
 import { spells } from './srd52/spells';
 
 export const MAX_LEVEL = 20;
 
 /** The SRD content alone. Screens use `useLibrary`, which has his homebrew too. */
 export const builtIn: Library = {
-  species: [dragonborn, dwarf, elf],
+  species: [dragonborn, dwarf, elf, gnome, goliath, halfling, human, orc, tiefling],
   classes: [barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, wizard],
   subclasses: [berserker, champion, devotion, draconic, evoker, hunter, land, life, lore, openHand, thief],
-  backgrounds: [criminal, soldier],
+  backgrounds: [acolyte, criminal, sage, soldier],
   armor,
   spells,
   skills,

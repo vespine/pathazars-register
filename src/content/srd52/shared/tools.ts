@@ -43,3 +43,14 @@ export const gamingSets: Option[] = [
   gamingSet('playing-cards', 'Playing Cards'),
   gamingSet('three-dragon-ante', 'Three-Dragon Ante'),
 ];
+
+export const otherTools: Option[] = [
+  { id: 'disguise-kit', name: 'Disguise Kit' },
+  { id: 'forgery-kit', name: 'Forgery Kit' },
+  { id: 'herbalism-kit', name: 'Herbalism Kit' },
+  { id: 'navigators-tools', name: 'Navigator’s Tools' },
+  { id: 'poisoners-kit', name: 'Poisoner’s Kit' },
+  { id: 'thieves-tools', name: 'Thieves’ Tools' },
+];
+
+export const allTools: Option[] = [...artisansTools, ...otherTools, ...gamingSets, ...musicalInstruments];
