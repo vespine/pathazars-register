@@ -77,3 +77,10 @@ test('a Speed far from the included ones', () => {
     { id: 'speed', text: 'The included species have a Speed of 30 or 35.', fine: false },
   ]);
 });
+
+test('a d20 alone needs no limit', () => {
+  const trait = { id: 'a', name: 'Keen', level: 1, text: 'Reroll the d20 when you roll a 1.' };
+  const turnipfolk = { ...builtIn.species[0]!, speed: 30, features: [trait] };
+  expect(lookOver(turnipfolk).map((r) => r.id)).toEqual(['count']);
+  expect(lookOver({ ...turnipfolk, features: [{ ...trait, text: 'It deals 1d6 damage.' }] }).map((r) => r.id)).toEqual(['count', 'limit']);
+});

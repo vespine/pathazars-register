@@ -12,8 +12,8 @@ export interface Remark {
   fine: boolean;
 }
 
-/** Such as 1d6 or d8. */
-const DICE = /\b\d*d\d+\b/;
+/** Such as 1d6 or d8, but not d20, which any ordinary roll uses. */
+const DICE = /\b\d*d(?!20\b)\d+\b/;
 /** Those of ours that roll dice all the time, such as Claws, are meant to. */
 const OUR_TEXTS = new Set(IDEAS.map((i) => i.text));
 
