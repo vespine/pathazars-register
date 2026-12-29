@@ -1,13 +1,14 @@
-import { useId, useState } from 'preact/hooks';
-import { HOW_OFTEN, howOftenOf, type HowOften } from '../../../homebrew/guide/howOften';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { HOW_OFTEN, type HowOften } from '../../../homebrew/guide/howOften';
 import { featureOf, ideaOf, IDEAS, ideasFor, isAsMade, textOf, type Idea } from '../../../homebrew/guide/ideas';
+import { isCopied, oftenNameOf } from '../../../homebrew/guide/labels';
 import type { Tag } from '../../../homebrew/guide/tags';
 import { LONGEST_LIST } from '../../../homebrew/model';
 import type { Feature, Species } from '../../../rules/types';
 import { Dialog } from '../../Dialog';
 import { useFocusNext } from '../fields';
 import type { Draft } from './memory';
-import { goToTrait, onTap } from './moving';
+import { goToTrait } from './moving';
 import { NEW_DRAFT, OwnIdeaDialog } from './OwnIdeaDialog';
 import { WhatItMeans } from './WhatItMeans';
 
@@ -39,6 +40,20 @@ export function TraitsStep(p: {
   const focusNext = useFocusNext();
   const full = features.length >= LONGEST_LIST;
 
+  // The list above the cards grows and shrinks, but the card he taps stays under his finger.
+  const held = useRef<{ card: string; top: number } | null>(null);
+  const topOf = (card: string) => document.getElementById(card)!.getBoundingClientRect().top;
+  const hold = (idea: Idea) => {
+    const card = ideaId(idea);
+    held.current = { card, top: topOf(card) };
+  };
+  useLayoutEffect(() => {
+    if (!held.current) return;
+    const { card, top } = held.current;
+    held.current = null;
+    document.documentElement.scrollTop += topOf(card) - top;
+  }, [features]);
+
   const add = (f: Feature) => p.onChange([...features, f]);
   const takeOff = (f: Feature) => {
     // The focus can't stay on a button that has gone.
@@ -55,8 +70,9 @@ export function TraitsStep(p: {
   };
   const toggle = (idea: Idea) => {
     const had = features.find((f) => ideaOf(f) === idea);
+    if (!had && idea.pick) return setPicking(idea);
+    hold(idea);
     if (had) askToTakeOff(had);
-    else if (idea.pick) setPicking(idea);
     else add(featureOf(idea));
   };
 
@@ -86,7 +102,7 @@ export function TraitsStep(p: {
           </ul>
         </section>
       )}
-      <button id={OWN_ID} type="button" class="row own-idea-button" aria-label="My own idea" aria-describedby={`${OWN_ID}-about`} disabled={full} onClick={onTap(() => setOwn(true))}>
+      <button id={OWN_ID} type="button" class="row own-idea-button" aria-label="My own idea" aria-describedby={`${OWN_ID}-about`} disabled={full} onClick={() => setOwn(true)}>
         <span>
           My own idea
           <small id={`${OWN_ID}-about`}>
@@ -123,6 +139,7 @@ export function TraitsStep(p: {
           idea={picking}
           onClose={() => setPicking(null)}
           onPick={(kind) => {
+            hold(picking);
             add(featureOf(picking, kind));
             focusNext(ideaId(picking));
           }}
@@ -145,16 +162,14 @@ export function TraitsStep(p: {
 
 function Had({ speciesId, feature: f, onTakeOff }: { speciesId: string; feature: Feature; onTakeOff(): void }) {
   const name = nameOf(f);
-  const often = howOftenOf(f.tracker);
+  const often = oftenNameOf(f);
   const isOwn = !ideaOf(f);
   return (
     <li aria-label={name}>
       <span class="had-name">
         <strong>{name}</strong>
         <small>
-          {isOwn && <span>Your own</span>}
-          {isOwn && often && ' · '}
-          {often && oftenName(often)}
+          {[isOwn && (isCopied(f) ? 'Copied' : 'Your own'), often].filter(Boolean).join(' · ')}
         </small>
       </span>
       <span class="had-buttons">
@@ -163,7 +178,7 @@ function Had({ speciesId, feature: f, onTakeOff }: { speciesId: string; feature:
             Change
           </button>
         )}
-        <button id={takeOffId(f)} type="button" aria-label={`Take off: ${name}`} onClick={onTap(onTakeOff)}>
+        <button id={takeOffId(f)} type="button" aria-label={`Take off: ${name}`} onClick={onTakeOff}>
           Take off
         </button>
       </span>
@@ -183,7 +198,7 @@ function IdeaCard({ idea, added, disabled, onToggle }: { idea: Idea; added: bool
         aria-describedby={id}
         aria-pressed={added}
         disabled={disabled}
-        onClick={onTap(onToggle)}
+        onClick={onToggle}
       >
         <span class="card-text">
           <strong>{idea.name}</strong>
@@ -251,10 +266,10 @@ function PickDialog({ idea, onClose, onPick }: { idea: Idea; onClose(): void; on
             key={name}
             aria-label={name}
             aria-describedby={`pick-${name}`}
-            onClick={onTap(() => {
+            onClick={() => {
               onPick(name);
               onClose();
-            })}
+            }}
           >
             <span class="card-text">
               <strong>{name}</strong>

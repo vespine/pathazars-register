@@ -1,7 +1,7 @@
 // A trait from his own answers to the guide's four questions.
 
 import type { Effect, Feature } from '../../rules/types';
-import { newInnerId } from '../model';
+import { LONGEST_TEXT, newInnerId } from '../model';
 import { trackerFor, type HowOften } from './howOften';
 
 /** Hurts or stops an enemy; keeps you safe or heals; moves or hides; notices, knows or talks. */
@@ -34,10 +34,10 @@ export const BEGINNINGS: Record<Does, string[]> = {
 // The longest first, as one may be how another begins.
 const ALL_BEGINNINGS = [...new Set(Object.values(BEGINNINGS).flat())].sort((a, b) => b.length - a.length);
 
-/** What he wrote, with this beginning in front, or in place of the one it has. */
+/** What he wrote, with this beginning in front, or in place of the one it has. No longer than its box holds. */
 export function withBeginning(text: string, beginning: string): string {
   const had = ALL_BEGINNINGS.find((b) => text.startsWith(b)) ?? '';
-  return beginning + text.slice(had.length);
+  return (beginning + text.slice(had.length)).slice(0, LONGEST_TEXT);
 }
 
 export type NumberPick = 'none' | 'hitPoints' | 'speed' | 'armor' | 'skill';

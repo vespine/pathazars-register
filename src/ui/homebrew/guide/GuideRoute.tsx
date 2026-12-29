@@ -11,10 +11,11 @@ import { ScreenHeading } from '../../ScreenHeading';
 import { editHref, HOMEBREW_HREF, type GuideStep } from '../../useRoute';
 import { HOMEBREW } from '../HomebrewRoute';
 import { BodyStep } from './BodyStep';
+import { useOneTap } from './doubleTap';
 import { IdeaStep, tagsOf } from './IdeaStep';
 import { LookOverStep } from './LookOverStep';
 import { useGuideMemory, type GuideMemory } from './memory';
-import { goBack, goNext, onTap } from './moving';
+import { goBack, goNext } from './moving';
 import { TraitsStep } from './TraitsStep';
 
 const STEPS: Record<GuideStep, string> = {
@@ -26,6 +27,7 @@ const STEPS: Record<GuideStep, string> = {
 
 export function GuideRoute({ id, step, warning }: { id: string; step: GuideStep; warning: ComponentChildren }) {
   const [memory, remember] = useGuideMemory(id);
+  useOneTap();
   return (
     <RecordRoute id={id} kind={HOMEBREW} warning={warning}>
       {(h, onChange) =>
@@ -49,14 +51,13 @@ export function GuideRoute({ id, step, warning }: { id: string; step: GuideStep;
                   </a>
                 </div>
               </div>
-              {/* Not made afresh for each step, so that a double tap on Next is known for one. */}
               <nav class="guide-nav" aria-label="Steps">
-                <button type="button" onClick={onTap(() => goBack(id, step))}>
+                <button type="button" onClick={() => goBack(id, step)}>
                   Back
                 </button>
                 {step === 3 && <Count n={h.item.features.length} />}
                 {step < 4 && (
-                  <button type="button" class="primary" onClick={onTap(() => goNext(id, step))}>
+                  <button type="button" class="primary" onClick={() => goNext(id, step)}>
                     Next
                   </button>
                 )}
@@ -102,7 +103,7 @@ function Step(p: {
         />
       );
     case 4:
-      return <LookOverStep homebrew={homebrew} />;
+      return <LookOverStep homebrew={homebrew} onChange={(features) => change({ features })} />;
   }
 }
 

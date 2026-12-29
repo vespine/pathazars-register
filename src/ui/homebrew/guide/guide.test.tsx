@@ -117,9 +117,6 @@ test('an idea is added once and taken off again, without asking while it is as i
   await atStep(3);
   await tap('Sun Eater');
   expect(have()).toEqual(['Rooted', 'Sun Eater']);
-  // The second half of a double tap.
-  await fireEvent.click(button('Sun Eater'), { detail: 2 });
-  expect(have()).toEqual(['Rooted', 'Sun Eater']);
   await goTo(h, 2);
   await goTo(h, 3);
   expect(pressed('Sun Eater')).toBe(true);
@@ -151,7 +148,7 @@ test('a renamed idea is his own, and adding the idea again leaves it alone', asy
   const h = turnipfolk({ description: 'a plant', features: [mine] });
   await open(h, 3);
   await atStep(3);
-  expect(within(screen.getByRole('listitem', { name: 'Lamp Eater' })).getByText('Your own')).toBeDefined();
+  expect(within(screen.getByRole('listitem', { name: 'Lamp Eater' })).getByText(/^Your own/)).toBeDefined();
   expect(pressed('Sun Eater')).toBe(false);
   await tap('Sun Eater');
   await saved(h.id, (s) => expect(s.features).toEqual([mine, { ...featureOf(idea('Sun Eater')), id: expect.any(String) }]));
@@ -313,9 +310,76 @@ test('the last step shows what each remark is about, and none of them stops him'
   expect(link('Go to the traits')).toBe(`#/g/${h.id}/3`);
   expect(link('Change the Speed')).toBe(`#/g/${h.id}/2`);
   expect(link('Open the whole form')).toBe(`#/h/${h.id}`);
-  await tap('Change Fire Punch');
+});
+
+test('a trait without a name is given one in the form, which opens at it', async () => {
+  await open(turnipfolk({ features: [ROOTED, { ...ROOTED, id: 'nameless', name: '' }] }), 4);
+  await atStep(4);
+  await tap('Give it a name');
   await heading('Species: Turnipfolk');
-  expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Fire Punch' }));
+  expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Not named yet' }));
+});
+
+test('a limit can be picked where the remark is, changed again, and taken back', async () => {
+  const punch: Feature = { id: 'punch', name: 'Fire Punch', level: 1, text: 'You deal 2d6 Fire damage.' };
+  const h = turnipfolk({ features: [punch, ROOTED] });
+  await open(h, 4);
+  await atStep(4);
+  const remark = () => within(screen.getByRole('listitem', { name: 'Fire Punch' }));
+  const radio = (name: string) => remark().getByRole<HTMLInputElement>('radio', { name });
+  expect(radio('Always').checked).toBe(true);
+  expect(remark().getByText('Good for this').closest('label')!.textContent).toContain('A few times a day');
+  await fireEvent.click(radio('A few times a day'));
+  expect(remark().getByText('Fire Punch can be used a few times a day. Good choice.')).toBeDefined();
+  await saved(h.id, (s) => expect(s.features[0]!.tracker).toMatchObject({ max: 'proficiencyBonus', longRest: 'all' }));
+  const { id } = (await stored(h.id)).features[0]!.tracker!;
+  await fireEvent.click(radio('Once a day'));
+  expect(remark().getByText('Fire Punch can be used once a day. Good choice.')).toBeDefined();
+  // The same boxes, so that a character's ticks stay.
+  await saved(h.id, (s) => expect(s.features[0]!.tracker).toMatchObject({ id, max: 1 }));
+  await fireEvent.click(radio('Always'));
+  expect(remark().getByText(/Strong things usually have a limit/)).toBeDefined();
+  await saved(h.id, (s) => expect(s).toEqual(h.item));
+  await fireEvent.click(radio('A few times a day'));
+  await goTo(h, 3);
+  await goTo(h, 4);
+  expect(screen.queryByRole('listitem', { name: 'Fire Punch' })).toBeNull();
+});
+
+test('a trait that comes later says from which level', async () => {
+  await open(turnipfolk({ features: [featureOf(idea('Take Wing')), ROOTED] }), 4);
+  await atStep(4);
+  expect([...document.querySelectorAll('.looked-over summary')].map((s) => s.textContent)).toEqual([
+    'Take Wing Once a day · From level 5', 'Rooted Always',
+  ]);
+});
+
+test('a copied species: what is picked on the sheet, and whose each trait is', async () => {
+  const h = copyOf('species', builtIn.species.find((s) => s.id === 'goliath')!);
+  const [first] = h.item.features;
+  await open(h, 4);
+  await atStep(4);
+  expect(screen.getByText(`You pick on the sheet: ${first!.name}.`)).toBeDefined();
+  await goTo(h, 3);
+  const row = screen.getByRole('listitem', { name: first!.name });
+  expect(row.querySelector('small')!.textContent).toBe('Copied · A few times a day');
+});
+
+test('a skill still to be picked is pointed out, and he can go on without', async () => {
+  await open(turnipfolk(), 3);
+  await atStep(3);
+  await tap('My own idea');
+  await answer('Move or hide');
+  await answer('Next');
+  await answer('Next');
+  await fireEvent.click(dialog().getByRole('radio', { name: 'Good at a skill' }));
+  const line = 'Pick one, or nothing will change on the sheet.';
+  expect(dialog().getByText(line)).toBeDefined();
+  await fireEvent.change(dialog().getByLabelText('Which skill?'), { target: { value: 'stealth' } });
+  expect(dialog().queryByText(line)).toBeNull();
+  await fireEvent.change(dialog().getByLabelText('Which skill?'), { target: { value: '' } });
+  await answer('Add it');
+  expect(have()).toEqual(['Not named yet']);
 });
 
 test('a character can be made with it, once', async () => {

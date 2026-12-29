@@ -11,7 +11,6 @@ import { SelectField, TextField, useFocusNext } from '../fields';
 import { HowOftenField } from '../HowOftenField';
 import { Cards } from './Cards';
 import type { Draft } from './memory';
-import { onTap } from './moving';
 import { WordList } from './WhatItMeans';
 
 export const NEW_DRAFT: Draft = { question: 1, name: '', text: '', number: 'none', skill: '' };
@@ -67,22 +66,22 @@ export function OwnIdeaDialog(p: { draft: Draft; onChange(draft: Draft): void; o
               Cancel
             </button>
           ) : (
-            <button type="button" onClick={onTap(() => go(-1))}>
+            <button type="button" onClick={() => go(-1)}>
               Back
             </button>
           )}
           {question < LAST ? (
-            <button type="button" class="primary" onClick={onTap(() => go(1))}>
+            <button type="button" class="primary" onClick={() => go(1)}>
               Next
             </button>
           ) : (
             <button
               type="button"
               class="primary"
-              onClick={onTap(() => {
+              onClick={() => {
                 close();
                 add();
-              })}
+              }}
             >
               Add it
             </button>
@@ -104,7 +103,7 @@ export function OwnIdeaDialog(p: { draft: Draft; onChange(draft: Draft): void; o
                 aria-label={d.name}
                 aria-describedby={`does-${d.id}`}
                 aria-pressed={draft.does === d.id}
-                onClick={onTap(() => change({ does: d.id, question: 2 }))}
+                onClick={() => change({ does: d.id, question: 2 })}
               >
                 <span class="card-text">
                   <strong>{d.name}</strong>
@@ -183,6 +182,7 @@ function NumberQuestion({ draft, limited, onChange }: { draft: Draft; limited: b
         <div ref={which}>
           <SelectField
             label="Which skill?"
+            note={draft.skill ? undefined : 'Pick one, or nothing will change on the sheet.'}
             value={draft.skill}
             options={skills.map((s) => [s.id, `${s.name}: ${SKILL_WORDS[s.id]}`] as const)}
             onChange={(skill) => onChange({ skill })}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { newHomebrew, parseHomebrew, withItem } from '../model';
+import { LONGEST_TEXT, newHomebrew, parseHomebrew, withItem } from '../model';
 import { howOftenOf } from './howOften';
 import { builtIn } from '../../content';
 import { BEGINNINGS, effectFor, goodFor, NUMBERS, ownFeature, SKILL_WORDS, withBeginning, type OwnIdea } from './ownIdea';
@@ -56,5 +56,7 @@ test('a beginning goes in front of what he wrote, in place of another beginning,
   expect(withBeginning(`${bonus}throw a turnip.`, hit)).toBe(`${hit}throw a turnip.`);
   expect(withBeginning('throw a turnip.', bonus)).toBe(`${bonus}throw a turnip.`);
   expect(withBeginning(`${bonus}throw`, bonus)).toBe(`${bonus}throw`);
+  // No longer than the box holds, or it couldn't be saved.
+  expect(withBeginning('n'.repeat(LONGEST_TEXT), bonus)).toHaveLength(LONGEST_TEXT);
   for (const list of Object.values(BEGINNINGS)) for (const b of list) expect(b).toMatch(/ $/);
 });

@@ -1,6 +1,6 @@
 // How often a trait can be used, in the three answers that suit nearly all of them.
 
-import type { Tracker } from '../../rules/types';
+import type { Feature, Tracker } from '../../rules/types';
 import { newInnerId } from '../model';
 
 export type HowOften = 'always' | 'few' | 'once';
@@ -17,6 +17,12 @@ export function trackerFor(often: HowOften): Tracker | undefined {
   return {
     id: newInnerId(), name: '', mode: 'uses', max: often === 'few' ? 'proficiencyBonus' : 1, shortRest: 0, longRest: 'all',
   };
+}
+
+/** The trait with this limit in place of its own. Its id stays, so that characters keep their ticks. */
+export function withLimit({ tracker, ...rest }: Feature, often: HowOften): Feature {
+  const next = trackerFor(often);
+  return next ? { ...rest, tracker: { ...next, id: tracker?.id ?? next.id } } : rest;
 }
 
 /** null when it is anything else, such as 3 uses. */

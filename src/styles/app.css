@@ -1750,6 +1750,11 @@ fieldset.field {
   margin-top: 12px;
 }
 
+/* The step itself keeps the card he taps in its place. */
+.guide-ideas {
+  overflow-anchor: none;
+}
+
 .guide-ideas > .cards + h3 {
   margin: 20px 0 10px;
 }
@@ -1782,6 +1787,10 @@ fieldset.field {
   border-radius: var(--radius);
   background: var(--holes);
   overflow-wrap: anywhere;
+}
+
+.remark > .field {
+  justify-self: stretch;
 }
 
 .remark.fine {
