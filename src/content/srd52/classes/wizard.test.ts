@@ -56,6 +56,22 @@ describe('Wizard', () => {
     });
   });
 
+  test('still asks for all his prepared spells while the book has fewer', () => {
+    const asks = (level: number, inBook: number, prepared: number) => {
+      const book = optionIds({ level }, 'wizard:spellbook').slice(0, inBook);
+      const choices = { 'wizard:spellbook': book, 'wizard:prepared': book.slice(0, prepared) };
+      const { count, runsShort } = offers({ level, choices }, 'wizard:prepared');
+      const missing = holes({ level, choices }).find(([label]) => label === 'Prepared Wizard spells')?.[1] ?? 0;
+      return { count, runsShort, missing };
+    };
+    expect(asks(1, 0, 0)).toEqual({ count: 4, runsShort: undefined, missing: 4 });
+    expect(asks(1, 3, 3)).toEqual({ count: 4, runsShort: undefined, missing: 1 });
+    expect(asks(5, 6, 6)).toEqual({ count: 9, runsShort: undefined, missing: 3 });
+    // With the book full, there is enough for all of them.
+    expect(asks(1, 6, 0)).toEqual({ count: 4, runsShort: undefined, missing: 4 });
+    expect(asks(5, 14, 9)).toEqual({ count: 9, runsShort: undefined, missing: 0 });
+  });
+
   test('chooses 2 of its skills and an equipment package', () => {
     expect(choice(wizard, 'skills')).toMatchObject({ kind: 'skill', count: { 1: 2 } });
     expect(choice(wizard, 'skills').options.map((o) => o.id)).toEqual([

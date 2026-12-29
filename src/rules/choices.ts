@@ -537,7 +537,10 @@ export function resolve(c: Character, lib: Library) {
     const barred = others.filter((o) => had.has(o) || !allows(o, c.level, chosen));
 
     // These get longer with other choices, or with his first slot, so they still ask for all of it.
-    const mayGrow = choice.kind === 'spell' ? choice.options.length === 0 : choice.kind === 'expertise' && skillsToCome;
+    const mayGrow =
+      choice.kind === 'spell'
+        ? choice.spells?.among !== undefined || choice.options.length === 0
+        : choice.kind === 'expertise' && skillsToCome;
     const free = choice.options.filter((o) => !had.has(o));
     const canPick = withinReach(free, c.level);
     const most = canPick.reduce((sum, o) => sum + maxEach(slot, o.id), 0);

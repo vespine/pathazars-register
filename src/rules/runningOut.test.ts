@@ -132,6 +132,7 @@ function randomFrom(seed: number) {
 const SKILLS = ['arcana', 'history', 'nature', 'stealth'];
 const TOOLS = ['Lamp', 'Bell', 'Rope'];
 const TONGUES = ['Elvish', 'Giant', 'Orc'];
+const SPELLS = ['light', 'mending', 'fire-bolt', 'magic-missile', 'sleep'];
 
 /** A species, class and background of his own, which give and offer the same few things over and over. */
 function overlapping({ upTo, some }: ReturnType<typeof randomFrom>): Homebrew[] {
@@ -141,7 +142,7 @@ function overlapping({ upTo, some }: ReturnType<typeof randomFrom>): Homebrew[] 
     const count: Choice['count'] = { 1: 1 + upTo(3) };
     if (upTo(3) === 0) count[5] = 1 + upTo(4);
     const base = { id, label: id, count, options: [] };
-    switch (upTo(nested ? 5 : 6)) {
+    switch (upTo(nested ? 6 : 7)) {
       case 0: return { ...base, kind: 'skill', options: plainOptions(some(SKILLS)) };
       case 1: return { ...base, kind: 'tool', options: plainOptions(some(TOOLS)) };
       case 2: return { ...base, kind: 'language', options: plainOptions(some(TONGUES)) };
@@ -151,6 +152,14 @@ function overlapping({ upTo, some }: ReturnType<typeof randomFrom>): Homebrew[] 
           ...base, kind: 'skill',
           options: [...plainOptions(some(SKILLS)), ...plainOptions(some(TOOLS)).map((o): Option => ({ ...o, effects: [{ kind: 'training', training: { tools: [o.name] } }] }))],
         };
+      case 5: {
+        const from = upTo(4);
+        return {
+          ...base, kind: 'spell',
+          spells: { lists: {}, also: some(SPELLS), min: 0, max: 9, ...(from === 0 && { among: 'book' }), ...(from === 1 && { among: 'known' }) },
+          ...(from === 2 && { book: true }), ...(upTo(3) === 0 && from !== 2 && { always: true }),
+        };
+      }
       default:
         return {
           ...base, kind: 'plain', ...(upTo(2) === 0 && { distinct: 'feat' }),
@@ -177,14 +186,19 @@ function overlapping({ upTo, some }: ReturnType<typeof randomFrom>): Homebrew[] 
 
 it('leaves no hole once everything he can pick is picked, whatever overlaps', () => {
   const free = (a: ActiveChoice) => a.choice.options.map((o) => o.id).filter((id) => !a.chosen.includes(id) && !a.unavailable.includes(id));
+  /** One drawn from another choice, or with no spells at all, still asks for all of them. */
+  const waits = ({ choice }: ActiveChoice) => choice.kind === 'spell' && (choice.spells?.among !== undefined || choice.options.length === 0);
   let short = 0;
+  let waiting = 0;
   for (let seed = 1; seed <= 400; seed++) {
     const random = randomFrom(seed);
     const homebrew = overlapping(random);
     const lib = buildLibrary(homebrew);
     const [species, cls, background] = homebrew.map((h) => h.id);
     let c: Character = {
-      ...newCharacter(), name: 'Bram', level: 1 + random.upTo(2) * 4, speciesId: species!, classId: cls!, backgroundId: background!,
+      ...newCharacter(), name: 'Bram', level: 1 + random.upTo(2) * 4, speciesId: species!,
+      // Every fourth is a Wizard, whose prepared spells come from his book.
+      classId: seed % 4 === 0 ? 'wizard' : cls!, backgroundId: background!,
       baseScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     };
     for (let i = 0; i < 200; i++) {
@@ -193,7 +207,10 @@ it('leaves no hole once everything he can pick is picked, whatever overlaps', ()
         const asked = Object.entries(a.choice.count).filter(([level]) => Number(level) <= c.level).at(-1)![1];
         expect(a.count, `seed ${seed}, ${a.key}: more than asked`).toBeLessThanOrEqual(asked);
         // One he hasn't finished asks for all that he can pick.
-        if (a.choice.kind !== 'expertise') {
+        if (waits(a)) {
+          expect(a.count, `seed ${seed}, ${a.key}`).toBe(asked);
+          waiting++;
+        } else if (a.choice.kind !== 'expertise') {
           expect(a.count, `seed ${seed}, ${a.key}`).toBe(Math.min(asked, a.chosen.length + free(a).length));
         }
       }
@@ -204,9 +221,11 @@ it('leaves no hole once everything he can pick is picked, whatever overlaps', ()
       c = { ...c, choices: { ...c.choices, [a.key]: [...a.chosen, ids[random.upTo(ids.length)]!] } };
     }
     const sheet = derive(c, lib);
-    expect(sheet.holes.map((h) => h.id), `seed ${seed}`).toEqual([]);
+    const done = sheet.holes.filter((h) => !sheet.choices.some((a) => a.key === h.choiceKey && waits(a)));
+    expect(done.map((h) => h.id), `seed ${seed}`).toEqual([]);
     short += sheet.choices.filter((a) => a.runsShort).length;
   }
   // The run is worth something only if lists did run out.
   expect(short).toBeGreaterThan(100);
+  expect(waiting).toBeGreaterThan(100);
 }, 30_000);
