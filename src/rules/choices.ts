@@ -34,6 +34,11 @@ export interface ActiveChoice {
    * or there are no others.
    */
   runsShort?: 'had' | 'locked' | 'none';
+  /**
+   * Options he picked in other choices that have something else to take in their place. Only when it takes
+   * some of these to fill this one, and they are in its count.
+   */
+  elsewhere?: string[];
   /** The stored picks that count. */
   chosen: string[];
   /** Options already granted or taken elsewhere, or whose own conditions aren't met. */
@@ -173,6 +178,21 @@ function withinReach(options: Option[], level: number): Option[] {
   const ids = options.map((o) => o.id);
   const left = options.filter((o) => allows(o, level, ids));
   return left.length < options.length ? withinReach(left, level) : left;
+}
+
+/** How many of these can each have one of their own from what they could be swapped for. */
+function mostPairs(swaps: string[][]): number {
+  const takenBy = new Map<string, number>();
+  const place = (i: number, tried: Set<string>): boolean =>
+    swaps[i]!.some((r) => {
+      if (tried.has(r)) return false;
+      tried.add(r);
+      const had = takenBy.get(r);
+      if (had !== undefined && !place(had, tried)) return false;
+      takenBy.set(r, i);
+      return true;
+    });
+  return swaps.filter((_, i) => place(i, new Set())).length;
 }
 
 const copiesIn = (ids: string[], id: string): number => ids.filter((p) => p === id).length;
@@ -342,10 +362,10 @@ function pickSpells(p: Picking) {
   const known = new Map<string, KnownSpell>();
   const freeSources: FreeSource[] = [];
 
-  const learn = (key: string, spell: Spell, origin: Origin, always: boolean, freeKey: string, casting?: FreeCasting) =>
+  const learn = (key: string, spell: Spell, origin: Origin, always: boolean, freeKey: string, casting?: FreeCasting, note?: string) =>
     known.set(key, {
       key, spell, from: origin.from, ability: abilityFor(origin, settings, p.casters, p.classId), always,
-      ...(casting && { free: { key: freeKey, casting } }),
+      ...(casting && { free: { key: freeKey, casting, ...(note && { note }) } }),
     });
 
   /** The slots that this allows, with their picks. */
@@ -384,9 +404,9 @@ function pickSpells(p: Picking) {
           // Given twice by the same thing, it is one spell, and the first free casting is kept.
           const had = known.get(key);
           if (had && (had.free || !e.free)) continue;
-          // One he can cast at will, and no more than that, isn't prepared. He may want it for other castings.
-          const always = e.free !== 'atWill' || spell.level === 0 || had?.always === true;
-          learn(key, spell, origin, always, freeKey, e.free);
+          // One he can only cast without a slot isn't prepared. He may want it for other castings.
+          const always = (e.free !== 'atWill' && !e.onlyFree) || spell.level === 0 || had?.always === true;
+          learn(key, spell, origin, always, freeKey, e.free, e.note);
           if (always) take('spell', [id]);
         }
       }
@@ -463,6 +483,8 @@ export function resolve(c: Character, lib: Library) {
 
   // What each group of choices has taken so far. Anything granted comes before any pick.
   const taken = new Map<string, Set<string>>();
+  // Of that, what isn't from a pick in the same group, so that he can't move it.
+  const given = new Map<string, Set<string>>();
   // A feat of his background, say, is a feature with the same id as the option.
   const has = sources.flatMap((item) => activeFeatures(item, c.level).map((f) => f.id));
   const take = (group: string, tags: string[] = []) => {
@@ -471,17 +493,22 @@ export function resolve(c: Character, lib: Library) {
     taken.set(group, all);
     return all;
   };
-  const grant = (granted: Effect[]) => {
+  /** `own` is what the pick that gives it goes by, if it is in a group. */
+  const give = (group: string, tags: string[] = [], own?: string) => {
+    take(group, tags);
+    given.set(group, new Set([...(given.get(group) ?? []), ...tags.filter((tag) => tag !== own)]));
+  };
+  const grant = (granted: Effect[], own?: string) => {
     for (const e of granted) {
       if (e.kind !== 'training') continue;
-      take('skill', e.training.skills);
-      take('skill', e.training.tools?.map(toolTag));
-      take('language', e.training.languages);
+      give('skill', e.training.skills, own);
+      give('skill', e.training.tools?.map(toolTag), own);
+      give('language', e.training.languages, own);
     }
   };
-  take('skill', background?.skills);
-  take('skill', [...(cls?.tools ?? []), ...(background?.tools ?? [])].map(toolTag));
-  take('language', lib.grantedLanguages);
+  give('skill', background?.skills);
+  give('skill', [...(cls?.tools ?? []), ...(background?.tools ?? [])].map(toolTag));
+  give('language', lib.grantedLanguages);
   grant(effects);
 
   /** Works out the picks of the slots still open, in order, with the choices those picks open up. */
@@ -501,7 +528,7 @@ export function resolve(c: Character, lib: Library) {
         if (!o.effects) continue;
         givers.push({ origin: optionOrigin(s, o), prefix: s.key, effects: o.effects });
         effects.push(...o.effects);
-        grant(o.effects);
+        grant(o.effects, group === undefined || group.startsWith(DISTINCT) ? undefined : tagOf(s.choice, o));
       }
       slots.splice(i + 1, 0, ...nestedSlots(s, picked, c.level));
     }
@@ -526,14 +553,51 @@ export function resolve(c: Character, lib: Library) {
     character: c, library: lib, classId: cls?.id, casters, givers, slots, take, pickFrom,
   });
 
+  /** What he has already of the options of a choice, but for its own picks. */
+  const hadOf = ({ choice, chosen = [] }: Slot): Set<Option> => {
+    const group = groupOf(choice);
+    // One he only has prepared can still be made an always prepared one.
+    const all = group === undefined ? undefined : choice.always && group === 'spell' ? always : take(group);
+    return new Set(choice.options.filter((o) => !chosen.includes(o.id) && all?.has(tagOf(choice, o))));
+  };
+
+  /**
+   * The options of a choice that he picked in another, each with what he could take there in its place. What he
+   * could pick in this one as well is left out, as this one would lose as much as it got.
+   */
+  const movable = (slot: Slot, had: Set<Option>, canPick: Option[]): { id: string; swaps: string[] }[] => {
+    const { key, choice } = slot;
+    const group = groupOf(choice)!;
+    const here = new Set(canPick.map((o) => tagOf(choice, o)));
+    return withinReach([...canPick, ...had], c.level).filter((o) => had.has(o)).flatMap((o) => {
+      const tag = tagOf(choice, o);
+      if (given.get(group)?.has(tag)) return [];
+      for (const other of slots) {
+        if (other === slot || groupOf(other.choice) !== group) continue;
+        const { chosen = [] } = other;
+        const pick = pickedOptions({ choice: other.choice, chosen }).find((p) => tagOf(other.choice, p) === tag);
+        if (!pick) continue;
+        const rest = chosen.filter((id) => id !== pick.id);
+        // This one may be part of that very pick, or the others of it may need that one.
+        if (key.startsWith(`${other.key}/${pick.id}/`) || chosen.length - rest.length > 1) return [];
+        if (pickedOptions({ choice: other.choice, chosen: rest }).some((p) => !allows(p, c.level, rest))) return [];
+        const hadThere = hadOf(other);
+        const swaps = other.choice.options
+          .filter((r) => !chosen.includes(r.id) && !hadThere.has(r) && allows(r, c.level, rest))
+          .map((r) => tagOf(other.choice, r))
+          .filter((r) => !here.has(r));
+        return swaps.length > 0 ? [{ id: o.id, swaps }] : [];
+      }
+      return [];
+    });
+  };
+
   /** With no more to pick than there are: what he has already may be all that a list offers. */
   const activate = (slot: Slot, skillsToCome: boolean): ActiveChoice => {
     const { key, choice, count: asked, featureKey, chosen = [], held = [] } = slot;
     const group = groupOf(choice);
-    // One he only has prepared can still be made an always prepared one.
-    const all = group === undefined ? undefined : choice.always && group === 'spell' ? always : take(group);
     const others = choice.options.filter((o) => !chosen.includes(o.id));
-    const had = new Set(others.filter((o) => all?.has(tagOf(choice, o))));
+    const had = hadOf(slot);
     const barred = others.filter((o) => had.has(o) || !allows(o, c.level, chosen));
 
     // These get longer with other choices, or with his first slot, so they still ask for all of it.
@@ -544,7 +608,10 @@ export function resolve(c: Character, lib: Library) {
     const free = choice.options.filter((o) => !had.has(o));
     const canPick = withinReach(free, c.level);
     const most = canPick.reduce((sum, o) => sum + maxEach(slot, o.id), 0);
-    const count = group === undefined || mayGrow ? asked : Math.min(asked, most);
+    const capped = group !== undefined && !mayGrow && most < asked;
+    // One he need not make leaves no hole to fill.
+    const elsewhere = capped && !choice.optional ? movable(slot, had, canPick) : [];
+    const count = capped ? Math.min(asked, most + mostPairs(elsewhere.map((o) => o.swaps))) : asked;
     return {
       key,
       choice,
@@ -553,6 +620,7 @@ export function resolve(c: Character, lib: Library) {
       unavailable: barred.map((o) => o.id),
       held,
       ...(count < asked && { runsShort: canPick.length < free.length ? 'locked' : had.size > 0 ? 'had' : 'none' }),
+      ...(elsewhere.length > 0 && { elsewhere: elsewhere.map((o) => o.id) }),
       ...(featureKey === undefined ? {} : { featureKey }),
     };
   };

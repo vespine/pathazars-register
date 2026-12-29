@@ -1,4 +1,4 @@
-import type { Choice, Effect, FreeCasting, Option, SpellFilter } from '../../../rules/types';
+import type { Choice, Effect, Option, SpellFilter } from '../../../rules/types';
 import { originFeats } from './feats';
 
 /** The invocations that others ask for. */
@@ -31,7 +31,10 @@ function invocation(id: string, name: string, { cantrip, ...rest }: Parts, ...te
   return { id, name, text: [...(asks.length > 0 ? [`Prerequisite: ${asks.join(', ')}`] : []), ...text].join('\n'), ...rest };
 }
 
-const casts = (spell: string, free: FreeCasting = 'atWill'): Effect[] => [{ kind: 'spells', spells: { 1: [spell] }, free }];
+/** He can cast it without a slot, at will unless told otherwise, but doesn't have it prepared. */
+const casts = (spell: string, note?: string): Effect[] => [{ kind: 'spells', spells: { 1: [spell] }, free: 'atWill', ...(note && { note }) }];
+
+const ON_HIMSELF = 'Only on yourself.';
 
 const DAMAGE = 'a Warlock Cantrip That Deals Damage';
 
@@ -106,11 +109,11 @@ export const invocations: Option[] = [
     'Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell’s damage rolls.',
   ),
   invocation(
-    'armor-of-shadows', 'Armor of Shadows', { effects: casts('mage-armor') },
+    'armor-of-shadows', 'Armor of Shadows', { effects: casts('mage-armor', ON_HIMSELF) },
     'You can cast Mage Armor on yourself without expending a spell slot.',
   ),
   invocation(
-    'ascendant-step', 'Ascendant Step', { level: 5, effects: casts('levitate') },
+    'ascendant-step', 'Ascendant Step', { level: 5, effects: casts('levitate', ON_HIMSELF) },
     'You can cast Levitate on yourself without expending a spell slot.',
   ),
   invocation(
@@ -134,7 +137,7 @@ export const invocations: Option[] = [
     'Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level.',
   ),
   invocation(
-    'fiendish-vigor', 'Fiendish Vigor', { level: 2, effects: casts('false-life') },
+    'fiendish-vigor', 'Fiendish Vigor', { level: 2, effects: casts('false-life', ON_HIMSELF) },
     'You can cast False Life on yourself without expending a spell slot. When you cast the spell with this feature, you don’t roll the die for the Temporary Hit Points; you automatically get the highest number on the die.',
   ),
   invocation(
@@ -144,7 +147,10 @@ export const invocations: Option[] = [
   ),
   invocation(
     'gift-of-the-depths', 'Gift of the Depths',
-    { level: 5, effects: casts('water-breathing', { uses: 1, shortRest: 0, longRest: 'all' }) },
+    {
+      level: 5,
+      effects: [{ kind: 'spells', spells: { 1: ['water-breathing'] }, free: { uses: 1, shortRest: 0, longRest: 'all' }, onlyFree: true }],
+    },
     'You can breathe underwater, and you gain a Swim Speed equal to your Speed.',
     'You can also cast Water Breathing once without expending a spell slot. You regain the ability to cast it in this way again when you finish a Long Rest.',
   ),
@@ -181,11 +187,11 @@ export const invocations: Option[] = [
     'You can cast Silent Image without expending a spell slot.',
   ),
   invocation(
-    'one-with-shadows', 'One with Shadows', { level: 5, effects: casts('invisibility') },
+    'one-with-shadows', 'One with Shadows', { level: 5, effects: casts('invisibility', 'Only on yourself, in Dim Light or Darkness.') },
     'While you’re in an area of Dim Light or Darkness, you can cast Invisibility on yourself without expending a spell slot.',
   ),
   invocation(
-    'otherworldly-leap', 'Otherworldly Leap', { level: 2, effects: casts('jump') },
+    'otherworldly-leap', 'Otherworldly Leap', { level: 2, effects: casts('jump', ON_HIMSELF) },
     'You can cast Jump on yourself without expending a spell slot.',
   ),
   invocation(

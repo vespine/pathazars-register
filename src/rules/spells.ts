@@ -43,7 +43,7 @@ export interface KnownSpell {
   from: string;
   ability: Ability | null;
   always: boolean;
-  free?: { key: string; casting: FreeCasting };
+  free?: { key: string; casting: FreeCasting; note?: string };
 }
 
 /** Something on the sheet that gives free castings, though perhaps none of them yet. */
@@ -67,6 +67,8 @@ export interface SheetSpell {
   always: boolean;
   /** `max` is null while the ability score that it follows is missing. With no uses yet, there is no `free`. */
   free?: 'atWill' | { key: string; max: number | null; used: number; shortRest: Restored; longRest: Restored };
+  /** What limits that, such as "Only on yourself." */
+  freeNote?: string;
 }
 
 export interface SheetCasting {
@@ -175,7 +177,7 @@ export const spellsOf = (known: KnownSpell[], standing: Standing, used: Spent): 
     .map((k) => {
       const { key, spell, from, ability, always } = k;
       const free = freeCasting(k, standing, used);
-      return { key, spell, from, ability, ...castingNumbers(ability, standing), always, ...(free && { free }) };
+      return { key, spell, from, ability, ...castingNumbers(ability, standing), always, ...(free && { free, ...(k.free?.note && { freeNote: k.free.note }) }) };
     });
 
 /** The keys of slots and free castings end in these. Neither a tracker's id nor a choice's can hold a `/`. */

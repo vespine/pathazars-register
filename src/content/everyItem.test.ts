@@ -456,6 +456,16 @@ test.each(items.map((item) => [item.id, item] as const))('%s works with any one 
   }
 });
 
+test('only a text that never says “prepared” of a spell leaves it unprepared', () => {
+  const parts = items.flatMap((item) => [
+    ...item.features,
+    ...[...item.choices, ...item.features.flatMap((f) => f.choices ?? [])].flatMap((c) => c.options),
+  ]);
+  const unprepared = parts.filter((p) => p.effects?.some((e) => e.kind === 'spells' && e.onlyFree));
+  expect(unprepared.map((p) => p.id)).toEqual(['gift-of-the-depths']);
+  for (const p of unprepared) expect(p.text, p.id).not.toMatch(/prepared/);
+});
+
 test('a value that the text says grows with level grows on the sheet too', () => {
   // As in "at levels 5 (2d10), 11 (3d10), and 17 (4d10)".
   const steps = items.flatMap((item) =>

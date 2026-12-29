@@ -147,7 +147,20 @@ describe('those that cast a spell', () => {
   test('no other gives a spell but the pacts, the lessons and Gift of the Depths', () => {
     const giving = invocations.filter((o) => o.effects?.some((e) => e.kind === 'spells'));
     expect(giving).toHaveLength(12);
-    expect(spellsFrom(character(['gift-of-the-depths']), 'Gift of the Depths')).toEqual([['water-breathing', true, 1]]);
+    expect(spellsFrom(character(['gift-of-the-depths']), 'Gift of the Depths')).toEqual([['water-breathing', false, 1]]);
+    // "Once without expending a spell slot" doesn't prepare it, so he may still want to.
+    const c = character(['gift-of-the-depths', 'pact-of-the-tome'], { 'warlock:prepared': ['water-breathing'] });
+    expect(active(c, 'warlock:prepared')!.unavailable).not.toContain('water-breathing');
+  });
+
+  test('those that only work on himself say so beside the spell, and no others', () => {
+    const noted = Object.fromEntries(invocations.flatMap((o) => (o.effects ?? []).flatMap((e) => (e.kind === 'spells' && e.note ? [[o.id, e.note]] : []))));
+    expect(noted).toEqual({
+      'armor-of-shadows': 'Only on yourself.', 'ascendant-step': 'Only on yourself.', 'fiendish-vigor': 'Only on yourself.',
+      'one-with-shadows': 'Only on yourself, in Dim Light or Darkness.', 'otherworldly-leap': 'Only on yourself.',
+    });
+    const says = invocations.filter((o) => /cast [A-Z][A-Za-z ]+ on yourself/.test(o.text!)).map((o) => o.id);
+    expect(Object.keys(noted).sort()).toEqual(says.sort());
   });
 
   test('Pact of the Chain teaches Find Familiar, cast at will', () => {

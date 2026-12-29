@@ -288,6 +288,23 @@ describe('versionFor', () => {
     expect(read).toMatchObject({ ok: true, value: { schemaVersion: 2, item: h.item } });
   });
 
+  test.each<[string, Effect]>([
+    ['spells he can only cast without a slot', { kind: 'spells', spells: { 1: ['glow'] }, free: 'atWill', onlyFree: true }],
+    ['a note on casting them', { kind: 'spells', spells: { 1: ['glow'] }, free: 'atWill', note: 'Only on yourself.' }],
+  ])('is 3 with %s, wherever that is', (_, effect) => {
+    for (const h of [only({ effects: [effect] }), only({ effects: [effect], spellsToRead: ['wish'] }), option({ effects: [effect] }) as Homebrew]) {
+      expect(of(h)).toBe(3);
+      expect(parseHomebrew(h)).toMatchObject({ ok: true, value: { schemaVersion: 3, item: h.item } });
+    }
+  });
+
+  test('is 3 for no included class but the Warlock', () => {
+    expect(builtIn.classes.filter((i) => of(copyOf('class', i)) === 3).map((i) => i.id)).toEqual(['warlock']);
+    for (const i of builtIn.species) expect(of(copyOf('species', i)), i.id).toBeLessThan(3);
+    for (const i of builtIn.subclasses) expect(of(copyOf('subclass', i)), i.id).toBeLessThan(3);
+    for (const i of builtIn.backgrounds) expect(of(copyOf('background', i)), i.id).toBeLessThan(3);
+  });
+
   test('every way to make or change a record stamps it', () => {
     expect(copyOf('class', lamplighter).schemaVersion).toBe(2);
     expect(copyOf('species', byId(builtIn.species, 'elf')).schemaVersion).toBe(2);
@@ -576,7 +593,7 @@ describe('parseHomebrew refuses', () => {
   });
 
   test.each<[string, unknown]>([
-    ['a later version', { schemaVersion: 3 }],
+    ['a later version', { schemaVersion: 4 }],
     ['an unknown kind of homebrew', { ...base, kind: 'spell' }],
     ['an unknown kind of effect', effect({ kind: 'resistance', damage: 'cold' })],
     ['an unknown kind of effect on an option', option({ effects: [{ kind: 'resistance' }] })],

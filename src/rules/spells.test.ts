@@ -302,6 +302,25 @@ describe('spells he always has', () => {
     expect(active(c, l, 'lamp:cantrips').unavailable).toEqual(['glow']);
   });
 
+  it('that he can only cast a few times without a slot can be prepared too, if they say so', () => {
+    const free = { uses: 1, shortRest: 0, longRest: 'all' } as const;
+    const gives = (more: object) => lib({ features: [casting, feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['glow', 'bolt'] }, free, ...more }] })] });
+    const c = hero({ 'lamp:prepared': ['bolt'] });
+    expect(active(c, gives({ onlyFree: true }), 'lamp:prepared')).toMatchObject({ chosen: ['bolt'], unavailable: [] });
+    expect(found(c, gives({ onlyFree: true }), 'bolt')).toMatchObject([
+      { from: 'gift feature', always: false, free: { max: 1 } }, { from: 'casting feature', always: false },
+    ]);
+    expect(found(c, gives({ onlyFree: true }), 'glow')).toMatchObject([{ always: true }]);
+    // Without that it is always prepared, as most say.
+    expect(active(c, gives({}), 'lamp:prepared')).toMatchObject({ chosen: [], unavailable: ['bolt'] });
+    expect(found(c, gives({}), 'bolt')).toMatchObject([{ from: 'gift feature', always: true }]);
+  });
+
+  it('carry the note on their casting', () => {
+    const l = lib({ features: [feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill', note: 'Only on yourself.' }] })] });
+    expect(found(hero(), l, 'bolt')).toMatchObject([{ free: 'atWill', freeNote: 'Only on yourself.' }]);
+  });
+
   it('that he learns and can cast at will is his already', () => {
     const effects: Effect[] = [
       { kind: 'spells', spells: { 1: ['bolt'] } },

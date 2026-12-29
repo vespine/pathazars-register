@@ -125,7 +125,7 @@ describe('Warlock', () => {
   test('a copy opens again, and works like the original', () => {
     const copy = copyOf('class', warlock);
     expect(parseHomebrew(JSON.parse(JSON.stringify(copy)))).toEqual({ ok: true, value: copy });
-    expect(copy.schemaVersion).toBe(2);
+    expect(copy.schemaVersion).toBe(3);
     const picks = (id: string) => ({
       [`${id}:eldritch-invocations`]: ['pact-of-the-blade', 'thirsting-blade', 'agonizing-blast', 'alert'],
       [`${id}:cantrips`]: ['eldritch-blast'], [`${id}:eldritch-invocations/agonizing-blast/cantrip`]: ['eldritch-blast'],

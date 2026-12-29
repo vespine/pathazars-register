@@ -32,7 +32,7 @@ export type HomebrewKind = 'species' | 'background' | 'class' | 'subclass';
  * `item.id` is always the same as `id`. `schemaVersion` is what `versionFor` gives for the item: every way
  * to make, change or read a record sets it.
  */
-export type Homebrew = { schemaVersion: 1 | 2; id: string; createdAt: string; updatedAt: string } & (
+export type Homebrew = { schemaVersion: 1 | 2 | 3; id: string; createdAt: string; updatedAt: string } & (
   | { kind: 'species'; item: Species }
   | { kind: 'background'; item: Background }
   | { kind: 'class'; item: ClassDef }
@@ -177,10 +177,10 @@ export function copyOf(kind: HomebrewKind, item: ContentItem): Homebrew {
 type Parsed = { ok: true; value: Homebrew } | { ok: false; reason: 'invalid' | 'newer' };
 
 /**
- * 2 if the item uses anything that version 1 can't hold, else 1. An older copy of the app then says that
+ * The lowest version that can hold everything the item uses. An older copy of the app then says that
  * it needs updating, and doesn't drop what it can't read.
  */
-export function versionFor(kind: HomebrewKind, item: Homebrew['item'] | ContentItem): 1 | 2 {
+export function versionFor(kind: HomebrewKind, item: Homebrew['item'] | ContentItem): 1 | 2 | 3 {
   const reader = new Reader();
   reader.item(kind, item);
   return reader.version;
@@ -191,7 +191,7 @@ export function parseHomebrew(raw: unknown): Parsed {
   if (!isObject(raw)) return { ok: false, reason: 'invalid' };
   const { schemaVersion } = raw;
   // Checked first: a later version may have changed any other field.
-  if (typeof schemaVersion === 'number' && Number.isInteger(schemaVersion) && schemaVersion > 2) {
+  if (typeof schemaVersion === 'number' && Number.isInteger(schemaVersion) && schemaVersion > 3) {
     return { ok: false, reason: 'newer' };
   }
   const reader = new Reader();
@@ -216,7 +216,7 @@ class Reader {
   /** It has a kind of thing that only a later version of the app can know. */
   newer = false;
   /** The lowest that can hold what has been read so far. */
-  version: 1 | 2 = 1;
+  version: 1 | 2 | 3 = 1;
   private spellsGiven = 0;
   private castings = 0;
   private spellChoices = 0;
@@ -274,7 +274,7 @@ class Reader {
       this.newer = true;
       return known[0]!;
     }
-    if (SINCE_2.has(raw)) this.version = 2;
+    if (SINCE_2.has(raw)) this.takes(2);
     return this.oneOf(raw, known);
   }
 
@@ -285,8 +285,19 @@ class Reader {
   /** An optional field that came with version 2. */
   private since2<T>(raw: unknown, read: (raw: unknown) => T): T | undefined {
     if (raw === undefined) return undefined;
-    this.version = 2;
+    this.takes(2);
     return read(raw);
+  }
+
+  /** And one that came with version 3. */
+  private since3<T>(raw: unknown, read: (raw: unknown) => T): T | undefined {
+    if (raw === undefined) return undefined;
+    this.takes(3);
+    return read(raw);
+  }
+
+  private takes(version: 2 | 3): void {
+    if (version > this.version) this.version = version;
   }
 
   /** A field that is either there or not. */
@@ -380,6 +391,8 @@ class Reader {
           kind,
           spells: this.levels(e.spells, this.spellIds),
           free: this.optional(e.free, this.freeCasting),
+          onlyFree: this.since3(e.onlyFree, this.yes),
+          note: this.since3(e.note, this.name),
         });
       case 'spellAbility':
         return { kind, ability: this.oneOf(e.ability, ABILITIES) };
@@ -464,7 +477,7 @@ class Reader {
         if (c.kind === 'spell') this.spellChoices++;
         // Only version 2 can name the skills. The first release to read that version takes no notice of the
         // names and offers every skill, so this stops only the releases before it.
-        if (c.kind === 'expertise' && options.length > 0) this.version = 2;
+        if (c.kind === 'expertise' && options.length > 0) this.takes(2);
         return present({
           id: this.id(c.id),
           label: this.name(c.label),
@@ -592,7 +605,7 @@ class Reader {
 
   homebrew(raw: Record<string, unknown>): Homebrew {
     const { schemaVersion, createdAt, updatedAt } = raw;
-    if ((schemaVersion !== 1 && schemaVersion !== 2) || !isDate(createdAt) || !isDate(updatedAt)) this.invalid = true;
+    if ((schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3) || !isDate(createdAt) || !isDate(updatedAt)) this.invalid = true;
     const id = this.id(raw.id, HOMEBREW_ID);
     const kind = this.oneOfGrowing(raw.kind, KINDS);
     const item = this.item(kind, raw.item);

@@ -54,6 +54,75 @@ describe('a homebrew background whose tools he has already', () => {
   });
 });
 
+describe('what he picked in another choice, which has something else to offer', () => {
+  const at = (c: Character, key: string) => derive(c, builtIn).choices.find((a) => a.key === key)!;
+  const missing = (c: Character, key: string) => derive(c, builtIn).holes.find((h) => h.choiceKey === key)?.missing ?? 0;
+
+  it('still counts: an Elf Druid with both skills of Keen Senses that his background left', () => {
+    const c: Character = {
+      ...newCharacter(), speciesId: 'elf', classId: 'druid', backgroundId: 'acolyte',
+      choices: { 'druid:skills': ['perception', 'survival'] },
+    };
+    // Insight comes with the background, so that is never his to move.
+    expect(at(c, 'elf:keen-senses')).toMatchObject({ count: 1, chosen: [], elsewhere: ['perception', 'survival'] });
+    expect(at(c, 'elf:keen-senses')).not.toHaveProperty('runsShort');
+    expect(missing(c, 'elf:keen-senses')).toBe(1);
+    const moved = { ...c, choices: { 'druid:skills': ['perception', 'nature'], 'elf:keen-senses': ['survival'] } };
+    expect([missing(moved, 'elf:keen-senses'), missing(moved, 'druid:skills')]).toEqual([0, 0]);
+    expect(at(moved, 'elf:keen-senses')).not.toHaveProperty('elsewhere');
+  });
+
+  it('doesn’t when that one has no others: a level 10 Cleric with every cantrip there is', () => {
+    const cantrips = builtIn.spells.filter((s) => s.level === 0 && s.lists.includes('cleric')).map((s) => s.id);
+    expect(cantrips).toHaveLength(7);
+    const c: Character = {
+      ...newCharacter(), level: 10, speciesId: 'human', classId: 'cleric', backgroundId: 'acolyte',
+      choices: {
+        'cleric:divine-order': ['thaumaturge'],
+        'cleric:cantrips': cantrips.slice(0, 5), 'acolyte:cantrips': cantrips.slice(5),
+      },
+    };
+    const extra = derive(c, builtIn).choices.find((a) => a.key.startsWith('cleric:divine-order/'))!;
+    expect(extra).toMatchObject({ count: 0, runsShort: 'had' });
+    expect(extra).not.toHaveProperty('elsewhere');
+    for (const key of ['cleric:cantrips', 'acolyte:cantrips', extra.key]) expect(missing(c, key), key).toBe(0);
+  });
+
+  it('tells what his class gives from what he picked under it: a homebrew Pirate', () => {
+    const pirate = (names: string[]): Library => {
+      const item = { ...(newHomebrew('background').item as Background), id: 'pirate', choices: [named('tool', 'tool', 1, names)] };
+      return { ...builtIn, backgrounds: [item] };
+    };
+    const tool = (classId: string, names: string[], choices: Character['choices'] = {}) =>
+      derive({ ...newCharacter(), classId, backgroundId: 'pirate', choices }, pirate(names)).choices.find((a) => a.key === 'pirate:tool')!;
+    expect(tool('rogue', ['Thieves’ Tools'])).toMatchObject({ count: 0, runsShort: 'had' });
+    const band = { 'bard:tools': ['flute', 'lute', 'drum'] };
+    // Tool choices are filled in turn, so his class has these before his background.
+    const [flute, lute] = ['Musical Instrument (Flute)', 'Musical Instrument (Lute)'];
+    expect(tool('bard', [flute!, lute!], band)).toMatchObject({ count: 1, elsewhere: [flute!.toLowerCase(), lute!.toLowerCase()] });
+  });
+
+  /** Two lists, of which the first is picked from in full. */
+  const lists = (first: Choice, second: Choice, picks: string[]) => {
+    const species = { ...byId(builtIn.species, 'dwarf'), id: 'turnip', choices: [first, second], features: [] };
+    const lib = { ...builtIn, common: [], species: [species] };
+    return derive({ ...newCharacter(), speciesId: 'turnip', choices: { 'turnip:one': picks } }, lib).choices.find((a) => a.key === 'turnip:two')!;
+  };
+
+  it('counts no more of them than the other has to take in their place', () => {
+    const two = named('language', 'two', 3, ['Elvish', 'Giant', 'Orc']);
+    const offers = (...more: string[]) => lists(named('language', 'one', 3, ['Elvish', 'Giant', 'Orc', ...more]), two, ['elvish', 'giant', 'orc']);
+    expect(offers()).toMatchObject({ count: 0, runsShort: 'had' });
+    expect(offers('Gnomish')).toMatchObject({ count: 1, runsShort: 'had', elsewhere: ['elvish', 'giant', 'orc'] });
+    expect(offers('Gnomish', 'Goblin', 'Halfling', 'Draconic').count).toBe(3);
+  });
+
+  it('counts none that would only change places with one he can pick here anyway', () => {
+    const one = named('language', 'one', 1, ['Elvish', 'Giant']);
+    expect(lists(one, named('language', 'two', 2, ['Elvish', 'Giant']), ['elvish'])).toMatchObject({ count: 1, runsShort: 'had' });
+  });
+});
+
 describe('the other groups', () => {
   /** A species with these parts, and nothing else that has a choice. */
   const turnip = (choices: Choice[], features: Feature[] = []): Library => ({
@@ -186,10 +255,29 @@ function overlapping({ upTo, some }: ReturnType<typeof randomFrom>): Homebrew[] 
 
 it('leaves no hole once everything he can pick is picked, whatever overlaps', () => {
   const free = (a: ActiveChoice) => a.choice.options.map((o) => o.id).filter((id) => !a.chosen.includes(id) && !a.unavailable.includes(id));
+  const room = (a: ActiveChoice | undefined) => (a ? a.chosen.length + free(a).length : 0);
+  const alike = ({ choice: a }: ActiveChoice, { choice: b }: ActiveChoice) =>
+    a.kind === b.kind ? a.book === b.book && a.distinct === b.distinct : [a.kind, b.kind].every((k) => k === 'skill' || k === 'tool');
+  /** The character with one pick swapped in another choice, so that there is more to pick in this one, if any is. */
+  const swapFor = (c: Character, lib: Library, a: ActiveChoice): Character | undefined => {
+    for (const other of derive(c, lib).choices) {
+      if (other.key === a.key || !alike(a, other) || other.choice.spells?.among === 'known') continue;
+      const name = (a: ActiveChoice, id: string) => a.choice.options.find((o) => o.id === id)!.name.toLowerCase();
+      const wanted = a.unavailable.map((id) => name(a, id));
+      for (const gone of other.chosen.filter((id) => wanted.includes(name(other, id)))) {
+        for (const id of free(other)) {
+          const swapped = { ...c, choices: { ...c.choices, [other.key]: [...other.chosen.filter((o) => o !== gone), id] } };
+          if (room(derive(swapped, lib).choices.find((b) => b.key === a.key)) > room(a)) return swapped;
+        }
+      }
+    }
+    return undefined;
+  };
   /** One drawn from another choice, or with no spells at all, still asks for all of them. */
   const waits = ({ choice }: ActiveChoice) => choice.kind === 'spell' && (choice.spells?.among !== undefined || choice.options.length === 0);
   let short = 0;
   let waiting = 0;
+  let swaps = 0;
   for (let seed = 1; seed <= 400; seed++) {
     const random = randomFrom(seed);
     const homebrew = overlapping(random);
@@ -211,11 +299,26 @@ it('leaves no hole once everything he can pick is picked, whatever overlaps', ()
           expect(a.count, `seed ${seed}, ${a.key}`).toBe(asked);
           waiting++;
         } else if (a.choice.kind !== 'expertise') {
-          expect(a.count, `seed ${seed}, ${a.key}`).toBe(Math.min(asked, a.chosen.length + free(a).length));
+          if (a.elsewhere) expect(a.count, `seed ${seed}, ${a.key}`).toBeGreaterThan(room(a));
+          else expect(a.count, `seed ${seed}, ${a.key}`).toBe(Math.min(asked, room(a)));
         }
       }
       const open = choices.filter((a) => a.chosen.length < a.count && free(a).length > 0);
-      if (open.length === 0) break;
+      if (open.length === 0) {
+        // One is closed only if no swap of a single pick could fill it, and what stays open can be filled by one.
+        const asks = (a: ActiveChoice) => Object.entries(a.choice.count).filter(([level]) => Number(level) <= c.level).at(-1)![1];
+        const short = choices.filter((a) => !a.choice.optional && a.chosen.length < asks(a) && !waits(a) && (a.choice.kind !== 'expertise' || a.runsShort || a.elsewhere));
+        let next: Character | undefined;
+        for (const a of short) {
+          const swapped = swapFor(c, lib, a);
+          expect(swapped !== undefined, `seed ${seed}, ${a.key}: ${JSON.stringify(a.elsewhere)}`).toBe(a.chosen.length < a.count);
+          next ??= swapped;
+        }
+        if (!next) break;
+        swaps++;
+        c = next;
+        continue;
+      }
       const a = open[random.upTo(open.length)]!;
       const ids = free(a);
       c = { ...c, choices: { ...c.choices, [a.key]: [...a.chosen, ids[random.upTo(ids.length)]!] } };
@@ -228,4 +331,5 @@ it('leaves no hole once everything he can pick is picked, whatever overlaps', ()
   // The run is worth something only if lists did run out.
   expect(short).toBeGreaterThan(100);
   expect(waiting).toBeGreaterThan(100);
+  expect(swaps).toBeGreaterThan(30);
 }, 30_000);
