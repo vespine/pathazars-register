@@ -56,7 +56,11 @@ export type Effect =
   | { kind: 'training'; training: Training }
   /** Raises a score, though never past `max`. */
   | { kind: 'ability'; ability: Ability; value: number; max: number }
-  /** Spell ids he always has prepared, or knows, from each level. With `free`, he can cast them without a slot. */
+  /**
+   * Spell ids he always has prepared, or knows, from each level. With `free`, he can cast them without a slot.
+   * But a level 1+ spell that is only free 'atWill' isn't prepared, and can still be picked. If he learns it
+   * too, that takes another effect without `free`, before this one.
+   */
   | { kind: 'spells'; spells: Record<number, string[]>; free?: FreeCasting }
   /**
    * The spellcasting ability for the spells of the same feature, or of the whole item if it is from one of the

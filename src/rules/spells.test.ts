@@ -287,7 +287,28 @@ describe('spells he always has', () => {
       { kind: 'spells', spells: { 1: ['bolt'], 3: ['bolt'] } },
       { kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill' },
     ];
-    expect(found(hero(), lib({ features: [feature('gift', { effects })] }), 'bolt')).toMatchObject([{ free: 'atWill' }]);
+    expect(found(hero(), lib({ features: [feature('gift', { effects })] }), 'bolt')).toMatchObject([{ always: true, free: 'atWill' }]);
+  });
+
+  it('that he can only cast at will can still be prepared, to cast in other ways', () => {
+    const l = lib({ features: [casting, feature('gift', { effects: [{ kind: 'spells', spells: { 1: ['glow', 'bolt'] }, free: 'atWill' }] })] });
+    const c = hero({ 'lamp:prepared': ['bolt'] });
+    expect(active(c, l, 'lamp:prepared')).toMatchObject({ chosen: ['bolt'], unavailable: [] });
+    expect(found(c, l, 'bolt').map((s) => [s.from, s.always, s.free])).toEqual([
+      ['gift feature', false, 'atWill'], ['casting feature', false, undefined],
+    ]);
+    // A cantrip is always at will, so knowing it is all there is.
+    expect(found(c, l, 'glow')).toMatchObject([{ always: true }]);
+    expect(active(c, l, 'lamp:cantrips').unavailable).toEqual(['glow']);
+  });
+
+  it('that he learns and can cast at will is his already', () => {
+    const effects: Effect[] = [
+      { kind: 'spells', spells: { 1: ['bolt'] } },
+      { kind: 'spells', spells: { 1: ['bolt'] }, free: 'atWill' },
+    ];
+    const l = lib({ features: [casting, feature('gift', { effects })] });
+    expect(active(hero({ 'lamp:prepared': ['bolt'] }), l, 'lamp:prepared')).toMatchObject({ chosen: [], unavailable: ['bolt'] });
   });
 });
 

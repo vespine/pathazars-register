@@ -307,6 +307,12 @@ const CLASSES: Record<string, OnPaper> = {
     trackers: ['Innate Sorcery', 'Sorcery Points', 'Sorcerous Restoration'], subclassTrackers: ['Dragon Wings'],
     improvements: [8, 12, 16], ownChoice: 'Metamagic options', equipment: 'Dungeoneer’s Pack, 28 GP', ...UNARMOURED, most: 6,
   },
+  warlock: {
+    trackers: ['Magical Cunning'], subclassTrackers: ['Dark One’s Own Luck', 'Hurl Through Hell'],
+    improvements: [8, 12, 16], ownChoice: 'Eldritch Invocations', equipment: 'Scholar’s Pack, 15 GP', ...UNARMOURED,
+    // Eight with most fonts, as the helper takes the invocations with the most to say, and one to spare.
+    most: 9,
+  },
   wizard: {
     trackers: ['Arcane Recovery'], subclassTrackers: ['Overchannel: times used'],
     improvements: [8, 12, 16], ownChoice: 'Scholar', equipment: 'Scholar’s Pack, 5 GP', ...UNARMOURED,

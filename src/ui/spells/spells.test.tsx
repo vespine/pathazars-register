@@ -540,6 +540,34 @@ describe('other options with conditions', () => {
     expect(row('Thirsting Blade').textContent).toBe('Thirsting Blade');
   });
 
+  it('of a higher level are out of the way, below the rest', async () => {
+    invocations(4);
+    await openPicker(/^Invocations/);
+    const later = dialog().getByText(/^From a higher level/).closest('details')!;
+    expect(later.open).toBe(false);
+    expect(within(later).getAllByRole('checkbox', { hidden: true })).toHaveLength(1);
+    expect(later.contains(row('Late Lamp'))).toBe(true);
+    // What only needs another is not for later: he can pick that one now.
+    expect(later.contains(row('Thirsting Blade'))).toBe(false);
+    expect(row('Glowing Blast').compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('that he has are first when he comes back to swap one, and none moves while he picks', async () => {
+    invocations(2, ['blast']);
+    await openPicker(/^Invocations: 1 more/);
+    const names = () => [...screen.getByRole('dialog').querySelectorAll('.option-text > span')].map((n) => n.textContent);
+    const before = ['Glowing Blast', 'Pact of the Blade', 'Thirsting Blade', 'Late Lamp'];
+    expect(names()).toEqual(before);
+    await click(dialog().getByLabelText('Pact of the Blade'));
+    expect(names()).toEqual(before);
+  });
+
+  it('have no such part when he can pick them all', async () => {
+    open(lib([feature('Lamps', { choices: [{ id: 'lamps', label: 'Lamps', count: { 1: 1 }, kind: 'plain', options: [{ id: 'a', name: 'A', level: 2 }] }] })]));
+    await openPicker(/^Lamps/);
+    expect(dialog().queryByText(/^From a higher level/)).toBeNull();
+  });
+
   it('are counted when they can be picked more than once', async () => {
     const saved = invocations(4);
     await openPicker(/^Invocations/);
@@ -585,7 +613,7 @@ describe('spells to read before he has them', () => {
     const saved = open(lib([feature('Lands', { choices: [lands(count)] })]));
     await openPicker(/^Land/);
     expect(dialog().getAllByText('A land is a place.')).toHaveLength(1);
-    const summaries = [...screen.getByRole('dialog').querySelectorAll('summary')];
+    const summaries = [...screen.getByRole('dialog').querySelectorAll('.option-spells > summary')];
     // Wet is out of reach for now, and can be read all the same.
     expect(summaries.map((s) => s.textContent)).toEqual(['Read its spells: Dry', 'Read its spells: Wet']);
     for (const s of summaries) s.parentElement!.setAttribute('open', '');

@@ -1,5 +1,5 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import { maxEach } from '../rules/choices';
 import { MAX_SCORE, type ActiveChoice, type SheetSpell } from '../rules/derive';
 import type { Choice, Feature, Option, Subclass } from '../rules/types';
@@ -117,8 +117,45 @@ function OptionSpells({ option, kind }: { option: Option; kind: Choice['kind'] }
   );
 }
 
+/** Every option, with those of a higher level out of the way below the rest. */
+function OptionRows(p: { options: Option[]; level: number; row(option: Option): ComponentChildren }) {
+  const isLater = (o: Option) => (o.level ?? 0) > p.level;
+  const later = p.options.filter(isLater);
+  return (
+    <>
+      {p.options.filter((o) => !isLater(o)).map(p.row)}
+      {later.length > 0 && (
+        <details class="later-options">
+          <summary>
+            From a higher level <small>{later.length}</small>
+          </summary>
+          {later.map(p.row)}
+        </details>
+      )}
+    </>
+  );
+}
+
 function SingleOptions({ active, level, onChange, onNone }: PickProps) {
   const name = useId();
+  const row = (o: Option) => {
+    const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
+    return (
+      <Fragment key={o.id}>
+        <label class="option">
+          <input
+            type="radio"
+            name={name}
+            checked={active.chosen.includes(o.id)}
+            disabled={off !== undefined}
+            onChange={() => onChange([o.id])}
+          />
+          <OptionText option={o} off={off} />
+        </label>
+        <OptionSpells option={o} kind={active.choice.kind} />
+      </Fragment>
+    );
+  };
   return (
     <div class="options">
       <label class="option">
@@ -126,68 +163,56 @@ function SingleOptions({ active, level, onChange, onNone }: PickProps) {
         <input type="radio" name={name} checked={active.chosen.length === 0} onClick={onNone} />
         <span class="option-text">Not chosen</span>
       </label>
-      {active.choice.options.map((o) => {
-        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
-        return (
-          <Fragment key={o.id}>
-            <label class="option">
-              <input
-                type="radio"
-                name={name}
-                checked={active.chosen.includes(o.id)}
-                disabled={off !== undefined}
-                onChange={() => onChange([o.id])}
-              />
-              <OptionText option={o} off={off} />
-            </label>
-            <OptionSpells option={o} kind={active.choice.kind} />
-          </Fragment>
-        );
-      })}
+      <OptionRows options={active.choice.options} level={level} row={row} />
     </div>
   );
 }
 
 function SeveralOptions({ active, level, onChange }: PickProps) {
   const { chosen, count } = active;
+  // Those he has, to swap one without a search. Only as it opens, so that no row moves under his finger.
+  const [first] = useState(chosen);
+  const { options } = active.choice;
+  const inOrder = [...options.filter((o) => first.includes(o.id)), ...options.filter((o) => !first.includes(o.id))];
+  const row = (o: Option) => {
+    const ticked = chosen.includes(o.id);
+    const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
+    if (maxEach(active, o.id) > 1) {
+      const copies = copiesOf(o.id, chosen);
+      return (
+        <Fragment key={o.id}>
+          <CountedOption
+            id={o.id}
+            name={o.name}
+            total={String(copies)}
+            full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
+            chosen={chosen}
+            onChange={onChange}
+          >
+            <OptionText option={o} off={off} />
+          </CountedOption>
+          <OptionSpells option={o} kind={active.choice.kind} />
+        </Fragment>
+      );
+    }
+    return (
+      <Fragment key={o.id}>
+        <label class="option">
+          <input
+            type="checkbox"
+            checked={ticked}
+            disabled={off !== undefined || (!ticked && chosen.length >= count)}
+            onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
+          />
+          <OptionText option={o} off={off} />
+        </label>
+        <OptionSpells option={o} kind={active.choice.kind} />
+      </Fragment>
+    );
+  };
   return (
     <div class="options">
-      {active.choice.options.map((o) => {
-        const ticked = chosen.includes(o.id);
-        const off = active.unavailable.includes(o.id) ? whyOff(o, active, level) : undefined;
-        if (maxEach(active, o.id) > 1) {
-          const copies = copiesOf(o.id, chosen);
-          return (
-            <Fragment key={o.id}>
-              <CountedOption
-                id={o.id}
-                name={o.name}
-                total={String(copies)}
-                full={off !== undefined || copies >= maxEach(active, o.id) || chosen.length >= count}
-                chosen={chosen}
-                onChange={onChange}
-              >
-                <OptionText option={o} off={off} />
-              </CountedOption>
-              <OptionSpells option={o} kind={active.choice.kind} />
-            </Fragment>
-          );
-        }
-        return (
-          <Fragment key={o.id}>
-            <label class="option">
-              <input
-                type="checkbox"
-                checked={ticked}
-                disabled={off !== undefined || (!ticked && chosen.length >= count)}
-                onChange={() => onChange(ticked ? chosen.filter((id) => id !== o.id) : [...chosen, o.id])}
-              />
-              <OptionText option={o} off={off} />
-            </label>
-            <OptionSpells option={o} kind={active.choice.kind} />
-          </Fragment>
-        );
-      })}
+      <OptionRows options={inOrder} level={level} row={row} />
     </div>
   );
 }

@@ -1123,6 +1123,10 @@ h2 + .dialog-buttons {
   border-top: 1px solid var(--line);
 }
 
+.options > .later-options {
+  border-top: 1px solid var(--line);
+}
+
 .option-text {
   flex: 1;
 }

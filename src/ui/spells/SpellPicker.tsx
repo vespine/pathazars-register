@@ -71,7 +71,7 @@ export function SpellPicker(p: {
   const full = chosen.length >= count;
   const about = offered.length > 0 ? aboutList(p.active, p.choices) : choice.note;
   // An always prepared pick takes over from an ordinary one, which can then be of another spell.
-  const freed = choice.always ? p.spells.filter((s) => !s.always).map((s) => s.spell.id) : [];
+  const freed = choice.always ? p.spells.filter((s) => !s.always && s.free !== 'atWill').map((s) => s.spell.id) : [];
   return (
     <>
       <Dialog

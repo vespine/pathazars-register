@@ -37,7 +37,7 @@ export function testCasterTable<T>(cls: ClassDef, own: (sheet: Sheet) => T, tabl
       expect(cls.features.filter((f) => f.level === level).map((f) => f.name)).toEqual(features);
       expect(own(sheet)).toEqual(ownValue);
       expect([count('cantrips'), count('prepared')]).toEqual([cantrips, prepared]);
-      expect(sheet.castings.map((c) => c.slots.map((s) => [s.level, s.max]))).toEqual([slots.map((max, i) => [i + 1, max])]);
+      expect(sheet.castings.map((c) => c.slots.map((s) => [s.level, s.max]))).toEqual([slots.map((max, i) => [i + 1, max]).filter(([, max]) => max! > 0)]);
     },
   );
 }

@@ -225,9 +225,10 @@ describe.each(classes.map((c) => [c.id, c] as const))('%s', (id, cls) => {
     expect(subclasses.map((s) => s.classId), `${id} subclasses`).toContain(id);
   });
 
-  test('offers Boon of Spell Recall if it has spellcasting, and only then', () => {
+  // The boon asks for the feature of that name. A Warlock casts with another, Pact Magic.
+  test('offers Boon of Spell Recall if it has the Spellcasting feature, and only then', () => {
     const boons = allChoices(cls).find((c) => c.id === 'epic-boon')!.options.map((o) => o.id);
-    expect(boons.includes('spell-recall')).toBe(cls.features.some((f) => f.spellcasting));
+    expect(boons.includes('spell-recall')).toBe(cls.features.some((f) => f.spellcasting && f.name === 'Spellcasting'));
   });
 
   test('suggests the standard scores, once each', () => {
@@ -249,14 +250,18 @@ interface Leave {
   book: Choice['book'];
 }
 
-/** The first available options, as many as the choice has left to pick. */
+/** The first available options, as many as the choice has left to pick. One that can be repeated is picked once. */
 function nextOptions(a: ActiveChoice, leave?: Leave): string[] {
   const left = a.count - a.chosen.length;
   const next: string[] = [];
+  // A mark on a spell he knows doesn't take it.
+  const takes = a.choice.kind === 'spell' && a.choice.spells?.among !== 'known';
   for (const { id } of a.choice.options) {
     if (next.length >= left) break;
-    if (a.unavailable.includes(id) || (a.choice.kind === 'spell' && a.choice.book === leave?.book && leave?.ids.includes(id))) continue;
-    const more = maxEach(a, id) - a.chosen.filter((p) => p === id).length;
+    if (a.unavailable.includes(id) || (takes && a.choice.book === leave?.book && leave?.ids.includes(id))) continue;
+    // More would each ask for a cantrip of its own, say, which he may not have.
+    const most = a.choice.kind === 'abilityBoost' ? maxEach(a, id) : 1;
+    const more = most - a.chosen.filter((p) => p === id).length;
     next.push(...Array<string>(Math.max(0, Math.min(more, left - next.length))).fill(id));
   }
   return next;
@@ -380,12 +385,23 @@ function havers(item: ContentItem): Character[] {
   return highest.flatMap((c) => [c, { ...c, level: MAX_LEVEL - 1 }]);
 }
 
+/** An option after those of the same choice that it needs. */
+function withNeeded(choice: Choice, id: string): string[] {
+  const needs = choice.options.find((o) => o.id === id)?.needs;
+  return needs === undefined ? [id] : [...withNeeded(choice, needs), id];
+}
+
 /** The picks of a finished character with these first in their choice, and in no other of the kind, which could take them away. */
 function swappedIn(c: Character, { key, choice }: ActiveChoice, optionIds: string[]): Character['choices'] {
-  const alike = derive(c, builtIn).choices.filter((a) => a.choice.kind === choice.kind && a.choice.book === choice.book);
+  const marks = choice.spells?.among === 'known';
+  // A mark on a spell he knows takes it from no other choice, but needs it to stay there.
+  const alike = derive(c, builtIn).choices.filter((a) =>
+    marks ? a.key === key : a.choice.kind === choice.kind && a.choice.book === choice.book && a.choice.spells?.among !== 'known',
+  );
   const others = alike.map((a) => [a.key, a.chosen.filter((id) => !optionIds.includes(id))] as const);
   const rest = { ...c.choices, ...Object.fromEntries(others) };
-  return { ...rest, [key]: [...optionIds, ...(rest[key] ?? [])] };
+  const first = [...new Set(optionIds.flatMap((id) => withNeeded(choice, id)))];
+  return { ...rest, [key]: [...first, ...(rest[key] ?? []).filter((id) => !first.includes(id))] };
 }
 
 /** The spells that something gives a character outright, so that he can pick them nowhere. */

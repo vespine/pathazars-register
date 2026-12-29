@@ -362,8 +362,10 @@ function pickSpells(p: Picking) {
           // Given twice by the same thing, it is one spell, and the first free casting is kept.
           const had = known.get(key);
           if (had && (had.free || !e.free)) continue;
-          learn(key, spell, origin, true, freeKey, e.free);
-          take('spell', [id]);
+          // One he can cast at will, and no more than that, isn't prepared. He may want it for other castings.
+          const always = e.free !== 'atWill' || spell.level === 0 || had?.always === true;
+          learn(key, spell, origin, always, freeKey, e.free);
+          if (always) take('spell', [id]);
         }
       }
     }

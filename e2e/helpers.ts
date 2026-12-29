@@ -22,22 +22,32 @@ export async function finishCharacter(
 
   const holes = page.getByRole('region', { name: /Holes in the record/ }).getByRole('button');
   const dialog = page.getByRole('dialog');
-  // Every option that can still be taken: tick boxes, the last radio button not greyed out, or a plus button.
-  const takeable = dialog.locator(
+  // Every option that can still be taken: tick boxes, or the last radio button not greyed out.
+  const once = dialog.locator(
     [
       'input[type=checkbox]:enabled:not(:checked)',
       '.option:not(:has(~ .option input[type=radio]:enabled)) input[type=radio]:enabled:not(:checked)',
-      '[aria-label^="Add 1"]:enabled',
     ].join(', '),
   );
+  // Then the plus buttons, as each time that some options are taken asks for something more.
+  const again = dialog.locator('[aria-label^="Add 1"]:enabled');
   await expect(holes.first()).toBeVisible();
-  // One pick may open another choice, so the holes are counted afresh each time.
-  while (await holes.count()) {
-    const name = (await holes.first().textContent())!;
-    await holes.first().click();
-    while (await takeable.count()) await takeable.first().click();
+  // One pick may open another choice, so the holes are counted afresh each time. One that waits for another is
+  // left for later.
+  for (let i = 0; await holes.count(); ) {
+    const hole = holes.nth(i);
+    const name = (await hole.textContent())!;
+    await hole.click();
+    const waits = (await once.count()) + (await again.count()) === 0;
+    while (await once.count()) await once.first().click();
+    while (await again.count()) await again.first().click();
     await dialog.getByRole('button', { name: 'Done' }).click();
+    if (waits) {
+      i++;
+      continue;
+    }
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    i = 0;
   }
 }
 
