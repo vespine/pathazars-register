@@ -170,7 +170,8 @@ describe('the labels of a copy', () => {
         const { choices, features } = forSheet(typed(copyOf(kind as HomebrewKind, original), 'Turnip'));
         const own = [...choices, ...features.flatMap((f) => f.choices ?? [])];
         const all = [...own, ...own.flatMap((c) => c.options.flatMap((o) => o.choices ?? []))].map((c) => c.label);
-        expect(all.filter((l) => l.includes(original.name)), original.name).toEqual([]);
+        // As a word of its own: the Hunter's Hunter’s Prey is the name of a feature, which the copy keeps.
+        expect(all.filter((l) => ` ${l} `.includes(` ${original.name} `)), original.name).toEqual([]);
         // What had a label of its own still has one, or he couldn't tell two choices apart.
         const had = [...original.choices, ...original.features.flatMap((f) => f.choices ?? [])].map((c) => c.label);
         expect(new Set(own.map((c) => c.label)).size, original.name).toBe(new Set(had).size);
