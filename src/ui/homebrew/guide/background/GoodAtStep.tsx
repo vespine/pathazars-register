@@ -69,7 +69,7 @@ function Tool({ background: b, tags, onChange }: { background: Background; tags:
         moreName="More tools"
         picked={[...new Set(tools.map(pickedAs))]}
         most={1}
-        full="That is their tool. Take it off to swap it."
+        full={tools.length > 1 ? `They have ${tools.length} tools already. Take one off to swap it.` : "That is their tool. Take it off to swap it."}
         onChange={pick}
       />
       {(fromCards.length === 0 || own.length > 0) && (
