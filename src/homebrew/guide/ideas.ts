@@ -3,7 +3,7 @@
 import type { Effect, Feature } from '../../rules/types';
 import { newInnerId } from '../model';
 import { trackerFor, type HowOften } from './howOften';
-import type { Tag } from './tags';
+import { byTags, type Tag } from './tags';
 
 export interface Idea {
   id: string;
@@ -379,14 +379,7 @@ export const IDEAS: Idea[] = [
 ];
 
 /** Those that share the most tags first, otherwise in the order of IDEAS. */
-export function ideasFor(tags: Tag[]): { fitting: Idea[]; others: Idea[] } {
-  const shared = (idea: Idea) => idea.tags.filter((t) => tags.includes(t)).length;
-  return {
-    // Sorting keeps the order of those that share as many.
-    fitting: IDEAS.filter((i) => shared(i) > 0).sort((a, b) => shared(b) - shared(a)),
-    others: IDEAS.filter((i) => shared(i) === 0),
-  };
-}
+export const ideasFor = (tags: Tag[]): { fitting: Idea[]; others: Idea[] } => byTags(IDEAS, tags);
 
 /** With the kind of damage that he picked, if there is one to pick. */
 export function textOf({ text, pick: [first] = [] }: Idea, picked = first?.name): string {
@@ -413,7 +406,7 @@ export function featureOf(idea: Idea, picked?: string): Feature {
 export const ideaOf = (f: Feature): Idea | undefined => IDEAS.find((i) => i.name === f.name);
 
 /** The same, apart from ids, which are new each time. */
-function isSame(a: unknown, b: unknown): boolean {
+export function isSame(a: unknown, b: unknown): boolean {
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return a === b;
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => key !== 'id');
   return keys.every((key) => isSame(a[key as keyof typeof a], b[key as keyof typeof b]));

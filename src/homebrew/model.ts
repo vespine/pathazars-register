@@ -138,7 +138,7 @@ function withoutItemName(label: string, itemName: string): string {
 }
 
 /** A part named after its feature is left blank, to follow it. The original's own name goes from the rest. */
-function withoutRepeatedNames(f: Feature, itemName: string): Feature {
+export function withoutRepeatedNames(f: Feature, itemName: string): Feature {
   const own = (name: string) => (name === f.name ? '' : name);
   /** Whether a blank label gives the usual one, for whichever name the copy has. */
   const follows = (c: Choice) =>
