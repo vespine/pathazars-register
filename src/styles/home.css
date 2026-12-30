@@ -321,7 +321,7 @@
   font-family: inherit;
 }
 
-/* The boxes that open look the same on every screen. */
+/* The boxes that open look the same on every screen, but for the catalogue's. */
 .home dialog {
   font-family: system-ui, sans-serif;
 }

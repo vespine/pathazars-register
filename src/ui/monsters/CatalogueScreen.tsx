@@ -104,10 +104,10 @@ export function CatalogueScreen({ notices }: { notices: ComponentChildren }) {
 
 /** One monster, as anybody may see it. Of its danger there are only the words. */
 function Page({ monster, ...rest }: PinnedProps & { monster: Monster }) {
-  const { name, kind } = forEveryone(monster);
+  const { name, size } = forEveryone(monster);
   return (
     <Pinned {...rest} name={name} href={monsterHref(monster.id)} figure={shadowOf(monster)}>
-      <p class="facts">{kind}</p>
+      <p class="facts">{size}</p>
       <p class="danger-words">
         <span>{dangerWords(monster.danger)}</span>
       </p>

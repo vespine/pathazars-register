@@ -30,6 +30,25 @@ describe('the words to tap', () => {
     ['', []],
   ])('%j taps %j', (words, tags) => expect(monsterTagsIn(words)).toEqual(tags));
 
+  test('tap Feathered for any plain bird, one or many', () => {
+    const birds = 'duck goose geese hen swan owl crow robin sparrow turkey rooster cockerel peacock flamingo puffin seagull falcon emu stork heron pelican chick magpie dove';
+    for (const bird of birds.split(' ')) {
+      expect(monsterTagsIn(`a ${bird} in a hat`), bird).toContain('feathered');
+      expect(monsterTagsIn(`Two ${bird}s`), bird).toContain('feathered');
+    }
+  });
+
+  test.each<[MonsterTag, string]>([
+    ['furry', 'hamster hedgehog pony ponies deer gorilla werewolf mammoth'], ['scaly', 'cobra gecko wyvern hydra tyrannosaurus'],
+    ['slimy', 'jellyfish leech sludge gloop squelchy'], ['made', 'cupboard book bucket gargoyle cardboard sword'],
+    ['plant', 'nettle ivy branch tomato seaweed berries'], ['dead', 'wraith phantom lich coffin'],
+    ['elsewhere', 'ufo comet unicorn wizard frost'], ['sneaky', 'spider burglar assassin camouflage creeping'],
+    ['loud', 'banshee bark buzzing explosion snoring'], ['silly', 'clown trousers noodle pants'],
+    ['terrifying', 'spider werewolf creepy ghastly spooky'],
+  ])('tap %s for %s', (tag, words) => {
+    for (const word of words.split(' ')) expect(monsterTagsIn(word), word).toContain(tag);
+  });
+
   test('come from the name of each, but for the one that is a phrase', () => {
     for (const { id, name } of MONSTER_TAGS) if (id !== 'elsewhere') expect(monsterTagsIn(name)).toContain(id);
     expect(MONSTER_TAGS).toHaveLength(12);

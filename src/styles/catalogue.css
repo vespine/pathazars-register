@@ -22,6 +22,11 @@
     linear-gradient(var(--wood-lit), var(--wood) 700px);
 }
 
+/* The boxes that open have the letters of the page behind them. */
+.catalogue dialog {
+  font-family: inherit;
+}
+
 /* The sign on the home page, on its string. It is in his colours, not Pathazar's. */
 
 .psst {

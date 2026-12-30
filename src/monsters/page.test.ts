@@ -16,7 +16,7 @@ const facts = (m: Monster) => Object.fromEntries(forTheDungeonMaster(m).facts.ma
 describe('the side for everyone', () => {
   it('has what everyone sees, and nothing else', () => {
     expect(forEveryone(clatterjaw())).toEqual({
-      name: 'Clatterjaw', kind: 'Large Undead', look: 'All teeth and no lunch.', pitch: 'One careful owner.',
+      name: 'Clatterjaw', size: 'Large monster', look: 'All teeth and no lunch.', pitch: 'One careful owner.',
     });
   });
 
@@ -27,7 +27,7 @@ describe('the side for everyone', () => {
   });
 
   it('has a name for one without', () => {
-    expect(forEveryone(soggyBottom({ name: ' ' }))).toEqual({ name: 'Unnamed monster', kind: 'Small Ooze', look: '', pitch: '' });
+    expect(forEveryone(soggyBottom({ name: ' ' }))).toEqual({ name: 'Unnamed monster', size: 'Small monster', look: '', pitch: '' });
   });
 });
 

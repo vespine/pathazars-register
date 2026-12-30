@@ -18,6 +18,11 @@ export interface RecordKind<T extends Kept> {
   find(id: string, loaded: Loaded): T | 'missing' | 'failed';
   /** Whether another window has deleted it. */
   gone(id: string, loaded: Loaded): boolean;
+  /**
+   * What a screen's change makes of the record. Without it, the screens date their changes themselves. One that
+   * changes nothing gives back the record that was there, so nothing is saved.
+   */
+  changed?(before: T, after: T): T;
   /** In "Your characters couldn't be opened." */
   many: string;
   missing: string;
@@ -95,7 +100,7 @@ function OpenRecord<T extends Kept>(p: {
   children: Props<T>['children'];
 }) {
   const { id } = p.opened;
-  const { keeper, find, gone } = p.kind;
+  const { keeper, find, gone, changed } = p.kind;
   const [record, setRecord] = useState<T>(p.opened);
   const [start] = useState<SaveStatus>(() => (keeper.hasFailed(id) ? 'failed' : keeper.unsaved(id) ? 'saving' : 'saved'));
   const { flush, settled, isLatest } = useAutosave(record, keeper.keep, start);
@@ -129,7 +134,8 @@ function OpenRecord<T extends Kept>(p: {
   };
   useOnReturn(() => void lookAgain());
 
-  return <>{p.children(record, setRecord)}</>;
+  const change = (after: T) => setRecord((before) => (changed ? changed(before, after) : after));
+  return <>{p.children(record, change)}</>;
 }
 
 /** The bar above the record. It stays in reach while there is something to warn about. */

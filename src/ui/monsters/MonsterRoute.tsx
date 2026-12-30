@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { sameRecord } from '../../character/backup';
 import type { Monster } from '../../monsters/model';
 import { RecordRoute, type RecordKind } from '../RecordRoute';
 import { monsterKeeper } from '../unsaved';
@@ -11,6 +12,8 @@ export const MONSTER: RecordKind<Monster> = {
     monsters.find((m) => m.id === id) ??
     (monstersFailed || unreadableMonsters.some((u) => u.id === id) ? 'failed' : 'missing'),
   gone: (id, { goneMonsters }) => goneMonsters.includes(id),
+  // Every screen that changes one goes through this, so none can forget its date.
+  changed: (before, after) => (sameRecord(before, after) ? before : { ...after, updatedAt: new Date().toISOString() }),
   many: 'monsters',
   missing: "That monster isn't here.",
   back: { href: MONSTERS_HREF, words: 'Back to the catalogue' },

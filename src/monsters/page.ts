@@ -11,7 +11,8 @@ import type { Roll } from './roll';
 export interface ForEveryone {
   name: string;
   /** Its size and type. */
-  kind: string;
+  /** Such as "Large monster". What type it is might be its secret. */
+  size: string;
   look: string;
   pitch: string;
 }
@@ -49,10 +50,8 @@ export interface StatBlock {
   sections: { title: string; parts: StatPart[] }[];
 }
 
-const kindOf = (m: Monster): string => `${m.size} ${m.type}`;
-
 export const forEveryone = (m: Monster): ForEveryone => ({
-  name: monsterName(m), kind: kindOf(m), look: m.look.trim(), pitch: m.pitch.trim(),
+  name: monsterName(m), size: `${m.size} monster`, look: m.look.trim(), pitch: m.pitch.trim(),
 });
 
 const SCORES: [Ability, short: string, name: string][] = [
@@ -148,7 +147,7 @@ export function forTheDungeonMaster(m: Monster): StatBlock {
   const parts = (all: Part[], what: string): StatPart[] => all.map((part) => statPart(part, what, numbers));
   return {
     name: monsterName(m),
-    kind: kindOf(m),
+    kind: `${m.size} ${m.type}`,
     look: m.look.trim(),
     secret: filledIn([
       { label: 'What it really is', text: m.secret.truth.trim() },

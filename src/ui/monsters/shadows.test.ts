@@ -6,7 +6,7 @@ import { MONSTER_FIGURES, type MonsterShadowId } from './figures';
 import { shadowOf } from './shadows';
 
 const EXPECTED: Record<CreatureType, MonsterShadowId | 'traveller'> = {
-  Aberration: 'other', Beast: 'beast', Celestial: 'other', Construct: 'other', Dragon: 'dragon', Elemental: 'other', Fey: 'other',
+  Aberration: 'other', Beast: 'beast', Celestial: 'other', Construct: 'golem', Dragon: 'dragon', Elemental: 'other', Fey: 'other',
   Fiend: 'other', Giant: 'giant', Humanoid: 'traveller', Monstrosity: 'beast', Ooze: 'blob', Plant: 'plant', Undead: 'undead',
 };
 const figure = (id: MonsterShadowId | 'traveller') => (id === 'traveller' ? FIGURES.traveller : MONSTER_FIGURES[id]);

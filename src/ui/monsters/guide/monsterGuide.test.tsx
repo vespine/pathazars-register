@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { makeBackup } from '../../../character/backup';
 import { atDanger } from '../../../monsters/byDanger';
 import { ATTACK_IDEAS } from '../../../monsters/guide/attacks';
 import { PITCHES } from '../../../monsters/guide/pitches';
@@ -11,6 +12,7 @@ import * as db from '../../../storage/db';
 import { clatterjaw, misterLid, soggyBottom } from '../../../test/monsters';
 import { pictureOf } from '../../../test/pictures';
 import { App } from '../../App';
+import { lastChanged } from '../../format';
 import { resetHints } from '../../hintsSetting';
 import { forgetGuides } from '../../homebrew/guide/memory';
 import * as shrinking from '../../pictures/shrink';
@@ -184,7 +186,8 @@ test('where he has set a number himself, a nudge isn’t offered in its place', 
   expect(screen.getByRole('group', { name: 'How tough is it?' }).textContent).toMatch(/You set its Hit Points yourself: 90 \(12d10 \+ 24\)/);
   expect(button('Hits harder')).toBeTruthy();
   await pick('How dangerous is it?', 'Run');
-  await saved(m.id, (s) => expect(s).toEqual({ ...m, danger: '17', updatedAt: s.updatedAt }));
+  await saved(m.id, (s) => expect(s).toEqual({ ...m, danger: '17', updatedAt: expect.any(String) }));
+  expect((await stored(m.id)).updatedAt > m.updatedAt).toBe(true);
 });
 
 test('an idea that hurts asks what kind of hurt and how often, and is taken off without asking while it is as made', async () => {
@@ -539,6 +542,10 @@ test('hints are there until he turns them off, and none is in the way of a label
   await open(misterLid(), 'form');
   const hints = () => document.querySelectorAll('.form-hint').length;
   expect(hints()).toBeGreaterThan(8);
+  // His own Strength and Dexterity leave alone what it hits with, so the sum may not add up.
+  expect(screen.getByRole('region', { name: 'Its numbers' }).textContent).toContain(
+    'its bonus to hit and its damage stay as the danger gives them. Set those in each attack, under Actions.',
+  );
   await tap('Hints: on');
   expect(hints()).toBe(0);
 });
@@ -554,4 +561,64 @@ test('his words are shown as text in the guide and the form', async () => {
   location.hash = hrefOf(m, 'form');
   await heading(/^The whole form/);
   expect(document.querySelector('[onerror]')).toBeNull();
+});
+
+const CHANGES: [string, number | 'form', () => unknown][] = [
+  ['its name in step 1', 1, () => type('What is it called?', 'Lady Lid')],
+  ['its size in step 2', 2, () => pick('How big is it?', 'Huge')],
+  ['a nudge in step 2', 2, () => tap('Tougher')],
+  ['what it does in step 3', 3, () => tap('Vanish')],
+  ['how fast it is in step 4', 4, () => pick('How fast does it walk?', 'Slowly')],
+  ['its secret in step 5', 5, () => type('What does it want?', 'Soup.')],
+  ['what sells it in step 6', 6, () => type('What Phineas says to sell it', 'Mind the lid.')],
+  ['its secret in the form', 'form', () => type('What it wants', 'Soup.')],
+  ['a nudge in the form', 'form', () => tap('Tougher')],
+];
+test.each(CHANGES)('a change to %s moves its date on', async (_, step, change) => {
+  const m = misterLid({ look: 'A sneaky chest.' });
+  await open(m, step);
+  await change();
+  await saved(m.id, (s) => expect(s.updatedAt > m.updatedAt).toBe(true));
+  const { updatedAt: _now, ...after } = await stored(m.id);
+  const { updatedAt: _then, ...before } = m;
+  expect(after).not.toEqual(before);
+});
+
+test('looking at every step and the form, or typing the same again, changes nothing, its date included', async () => {
+  const m = clatterjaw();
+  await open(m, 1);
+  await type('What is it called?', 'Clatterjaw');
+  for (const n of [2, 3, 4, 5, 6]) await goTo(m, n);
+  location.hash = hrefOf(m, 'form');
+  await heading(/^The whole form/);
+  await type('What everyone sees', m.look);
+  cleanup(); // which saves whatever there is to save
+  await new Promise((done) => setTimeout(done, 50));
+  expect(await stored(m.id)).toEqual(m);
+});
+
+test('after a full backup, the home page says that a monster has changed', async () => {
+  const m = misterLid();
+  await db.writeMeta({ lastFullBackup: '2026-06-01T00:00:00.000Z' });
+  await open(m, 5);
+  await type('What does it want?', 'Soup.');
+  await saved(m.id, (s) => expect(s.secret.wants).toBe('Soup.'));
+  location.hash = '';
+  await screen.findByText(/^1 thing has changed since your last full backup/);
+});
+
+test('loading an older copy of one that has changed shows which is the newer', async () => {
+  const m = misterLid();
+  const older = makeBackup({ characters: [], homebrew: [], monsters: [m], pictures: new Map() }, new Date(), 'all').text;
+  await open(m, 'form');
+  await type('What it wants', 'Soup.');
+  await saved(m.id, (s) => expect(s.secret.wants).toBe('Soup.'));
+  location.hash = '';
+  await screen.findByRole('button', { name: 'Load a copy (restore)' });
+  await fireEvent.change(field('Backup file'), { target: { files: [new File([older], 'older.json')] } });
+  await screen.findByRole('dialog');
+  const says = dialog().getByRole('listitem').textContent;
+  expect(says).toContain(`Here: last changed ${lastChanged(await stored(m.id))}`);
+  expect(says).toContain(`In the file: last changed ${lastChanged(m)}`);
+  expect(lastChanged(await stored(m.id))).not.toBe(lastChanged(m));
 });

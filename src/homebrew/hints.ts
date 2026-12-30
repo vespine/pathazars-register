@@ -150,7 +150,7 @@ const MONSTER_HINTS: Record<MonsterHintId, string> = {
   armorClass: 'What an attack roll has to come to if it is to hit.',
   hitPoints: 'How much hurt it can take. Dice such as 3d8 + 6, or a plain number.',
   attacks: 'With 2 or more, its page says which it makes, under Multiattack.',
-  scores: 'These come from what kind of creature it is, and how dangerous. 10 is an ordinary person.',
+  scores: 'These come from what kind of creature it is, and how dangerous. 10 is an ordinary person. If you set its Strength or Dexterity yourself, its bonus to hit and its damage stay as the danger gives them. Set those in each attack, under Actions.',
   speeds: 'How many feet it can go in one turn. 30 is usual. Leave out the ways that it can’t go.',
   resists: 'It takes half the damage. The rules call it Resistance.',
   immune: 'It takes no damage. The rules call it Immunity.',

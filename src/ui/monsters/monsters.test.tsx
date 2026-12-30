@@ -90,16 +90,30 @@ test('the sign on the home page opens the catalogue, which says where he is and 
   await screen.findByRole('button', { name: /^Sign the register/ });
 });
 
-test('each monster has a page with its name, kind and danger in words, newest first', async () => {
+test('each monster has a page with its name, size and danger in words, newest first', async () => {
   await openCatalogue(soggyBottom(), clatterjaw({ updatedAt: '2026-02-01T00:00:00.000Z' }), misterLid({ name: ' ', updatedAt: '2025-01-01T00:00:00.000Z' }));
   expect(entries()).toEqual(['Clatterjaw', 'Soggy Bottom', 'Unnamed monster']);
   const first = screen.getByRole('listitem', { name: 'Clatterjaw' });
-  expect(within(first).getByText('Large Undead')).toBeTruthy();
+  expect(within(first).getByText('Large monster')).toBeTruthy();
   expect(within(first).getByText('Bring everyone you know')).toBeTruthy();
   expect(screen.queryByText(EMPTY)).toBeNull();
   await fireEvent.click(within(first).getByRole('link', { name: 'Open Clatterjaw' }));
   await screen.findByRole('group', { name: 'Side of the page' });
   expect(location.hash).toBe('#/m/mon-clatter');
+});
+
+test('what type it is, which may be its secret, is said only to the Dungeon Master', async () => {
+  const said = () => page() + screen.queryAllByRole('listitem').map((li) => li.textContent).join();
+  await openCatalogue(misterLid());
+  expect(said()).not.toMatch(/construct/i);
+  await openMenu('Mister Lid');
+  expect(said()).not.toMatch(/construct/i);
+  await fireEvent.click(dialog().getByRole('button', { name: 'Close' }));
+  await fireEvent.click(screen.getByRole('link', { name: 'Open Mister Lid' }));
+  await screen.findByRole('button', { name: DM });
+  expect(said()).not.toMatch(/construct/i);
+  await fireEvent.click(button(DM));
+  expect(said()).toContain('Medium Construct');
 });
 
 test('nothing of the secret or the numbers is in the catalogue, whatever is open over it', async () => {

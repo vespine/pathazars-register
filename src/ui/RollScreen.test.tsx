@@ -1537,6 +1537,7 @@ test.each([
   await load(monsterFile([clatterjaw({ name, look: 'Fewer teeth.' })]));
   await screen.findByRole('dialog');
   expect(dialog().getByRole('listitem').querySelector('.clash-name')!.textContent).toBe(`Monster: ${name}`);
+  expect(screen.getByRole('dialog').textContent).not.toContain('Undead');
   expect(dialog().queryByText(/If homebrew is replaced/)).toBeNull();
   await fireEvent.click(dialog().getByRole('button', { name: answer }));
   if (said) await loaded(said);

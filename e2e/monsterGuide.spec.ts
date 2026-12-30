@@ -22,6 +22,9 @@ const choose = (page: Page, group: string, name: string) => page.getByRole('grou
 async function inBox(page: Page, name: string) {
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeInViewport({ ratio: 1 });
+  // Its letters are those of the page behind it.
+  const font = (el: Element) => getComputedStyle(el).fontFamily;
+  expect(await dialog.getByRole('heading').first().evaluate(font), name).toBe(await page.locator('main').evaluate(font));
   expect(await dialog.locator('.dialog-content').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expectToFit(page, name);
   expect(await faint(page), name).toEqual([]);
