@@ -162,7 +162,7 @@ test.describe('a new version', () => {
     await expect(prompt(page)).toBeHidden();
     await page.emulateMedia({ media: null });
     await expect(prompt(page)).toBeVisible();
-    await page.getByRole('link', { name: 'Open' }).click();
+    await page.getByRole('link', { name: 'Open Thora' }).click();
 
     // A second window on the same character list must not be reloaded under him.
     const other = await context.newPage();
@@ -248,7 +248,7 @@ test.describe('a new version', () => {
     expect(await stored(page)).toEqual(before);
 
     await page.getByRole('link', { name: 'Back to the roll' }).click();
-    await page.getByRole('listitem', { name: 'Bram' }).getByRole('link', { name: 'Open' }).click();
+    await page.getByRole('link', { name: 'Open Bram' }).click();
     await expect(page.getByLabel('Name')).toHaveValue('Bram');
     await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
     await expect(page.locator('summary', { hasText: 'Rooted' })).toBeVisible();

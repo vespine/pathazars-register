@@ -8,6 +8,7 @@ import { newHomebrew, type Homebrew } from '../homebrew/model';
 import type { Species } from '../rules/types';
 import * as db from '../storage/db';
 import { App } from './App';
+import { choose } from '../test/roll';
 import * as download from './download';
 import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
 import { loadLatest, reset, saveEverything, unsaved } from './unsaved';
@@ -289,7 +290,7 @@ test('a character deleted elsewhere and then brought back can be opened and save
   await screen.findByText(GONE);
   await elsewhere.save(levelled);
   location.hash = '#/';
-  await fireEvent.click(await screen.findByRole('link', { name: 'Open' }));
+  await fireEvent.click(await screen.findByRole('link', { name: 'Open Thora' }));
   await screen.findByLabelText('Name');
   await type('Thorin');
   await waitFor(async () => expect((await stored())!.name).toBe('Thorin'));
@@ -329,7 +330,7 @@ test('posting a copy and duplicating use what is stored now', async () => {
   render(<App />);
   await screen.findByRole('listitem', { name: 'Thora' });
   await elsewhere.save(levelled);
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Post a copy (backup)' }));
+  await choose('Thora', 'Post a copy (backup)');
   await waitFor(() => expect(sent.mock.lastCall![1]).toContain('"level": 5'));
 
   await elsewhere.save({ ...levelled, level: 4, updatedAt: '2026-01-03T00:00:00.000Z' });
@@ -337,7 +338,7 @@ test('posting a copy and duplicating use what is stored now', async () => {
   await waitFor(() => expect(sent.mock.lastCall![1]).toContain('"level": 4'));
 
   await elsewhere.save({ ...levelled, level: 3, updatedAt: '2026-01-04T00:00:00.000Z' });
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Duplicate' }));
+  await choose('Thora', 'Duplicate');
   await screen.findByRole('listitem', { name: 'Thora (copy)' });
   expect(entry('Thora (copy)').getByText(/^Level 3/)).toBeDefined();
 });
@@ -348,7 +349,7 @@ test.each(['Post a copy (backup)', 'Duplicate'])('%s says so when the character 
   render(<App />);
   await screen.findByRole('listitem', { name: 'Thora' });
   await elsewhere.remove(thora.id);
-  await fireEvent.click(entry('Thora').getByRole('button', { name: action }));
+  await choose('Thora', action);
   expect((await screen.findByRole('alert')).textContent).toBe("Thora isn't here any more. Nothing was changed.");
   expect(screen.queryByRole('listitem')).toBeNull();
   expect(sent).not.toHaveBeenCalled();
@@ -360,7 +361,7 @@ test('a copy can still be posted when the database cannot be read', async () => 
   render(<App />);
   await screen.findByRole('listitem', { name: 'Thora' });
   vi.spyOn(db, 'loadAll').mockRejectedValue(new Error('broken'));
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Post a copy (backup)' }));
+  await choose('Thora', 'Post a copy (backup)');
   await waitFor(() => expect(sent.mock.lastCall![1]).toContain('"name": "Thora"'));
 });
 
@@ -390,7 +391,7 @@ test('homebrew counts on the sheet, on paper and on the roll', async () => {
   expect(document.querySelector('.print-who')!.textContent).toContain('Turnipfolk');
   location.hash = '#/';
   await screen.findByRole('listitem', { name: 'Thora' });
-  expect(entry('Thora').getByText('Level 1, Turnipfolk, Barbarian')).toBeDefined();
+  expect(entry('Thora').getByText('Level 1 Turnipfolk Barbarian')).toBeDefined();
 });
 
 test.each(['sheet', 'roll'])('homebrew changed elsewhere is shown on return to the %s', async (where) => {
@@ -401,7 +402,7 @@ test.each(['sheet', 'roll'])('homebrew changed elsewhere is shown on return to t
   }
   await elsewhere.save(turnipfolk({ name: 'Swedefolk', speed: 35 }, 2), 'homebrew');
   comeBack();
-  if (where === 'roll') return void (await screen.findByText('Level 1, Swedefolk, Barbarian'));
+  if (where === 'roll') return void (await screen.findByText('Level 1 Swedefolk Barbarian'));
   await waitFor(() => expect(speed()).toContain('35'));
   expect(speciesShown()).toBe('Swedefolk');
 });
@@ -516,7 +517,7 @@ test('if homebrew cannot be loaded, the characters still open, and it says so un
   expect(screen.getByText(NO_HOMEBREW)).toBeDefined();
   broken.mockRestore();
   comeBack();
-  await screen.findByText('Level 1, Turnipfolk, Barbarian');
+  await screen.findByText('Level 1 Turnipfolk Barbarian');
   expect(screen.queryByText(NO_HOMEBREW)).toBeNull();
 });
 

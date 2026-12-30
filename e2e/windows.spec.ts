@@ -40,7 +40,8 @@ test('a character deleted in another window is not brought back', async ({ page,
   const other = await context.newPage();
   await other.goto('');
   const entry = other.getByRole('listitem', { name: 'Thora' });
-  await entry.getByRole('button', { name: /^Strike/ }).click();
+  await other.getByRole('button', { name: 'More for Thora' }).click();
+  await other.getByRole('button', { name: /^Strike/ }).click();
   await other.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(entry).toHaveCount(0);
 

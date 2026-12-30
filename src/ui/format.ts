@@ -3,7 +3,7 @@ import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/mode
 import { itemName } from '../homebrew/onSheet';
 import { pickedOptions } from '../rules/choices';
 import type { ActiveChoice, Sheet, SheetFeature, TrackerNow } from '../rules/derive';
-import type { Ability, Option, Restored, Tracker } from '../rules/types';
+import type { Ability, Library, Option, Restored, Tracker } from '../rules/types';
 import { couldNotOpen } from './heldHomebrew';
 
 export const ABILITY_NAMES: [Ability, string][] = [
@@ -29,6 +29,14 @@ export const homebrewName = ({ kind, item }: Homebrew): string => itemName(kind,
 /** When the character or homebrew was last changed, as this device writes dates and times. */
 export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
   new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** "Level 5 Dwarf Barbarian". With commas where a name is missing, as what stands in for it is no name. */
+export function summary(c: Character, { species, classes }: Library): string {
+  const chosen = [[species, c.speciesId], [classes, c.classId]] as const;
+  const names = chosen.map(([items, id]) => contentName(items, id)).filter((name) => name !== undefined);
+  const known = chosen.every(([items, id]) => id === null || items.some((i) => i.id === id));
+  return [`Level ${c.level}`, ...names].join(known ? ' ' : ', ');
+}
 
 /** What the armour worn costs him. */
 export const armorCosts = ({ stealthDisadvantage, tooHeavy }: Sheet): string[] => [

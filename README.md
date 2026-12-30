@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters, their pictures and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -15,7 +15,7 @@ When a new version has been published, the app says so the next time it is opene
 
 ## Backup and PDF are different things
 
-- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another. **Post a copy of everything** takes all the characters and homebrew. A copy of one character brings the homebrew it uses.
+- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another. **Post a copy of everything** takes all the characters, their pictures and homebrew. A copy of one character brings its picture and the homebrew it uses. A file with pictures needs this version of the app or a newer one.
 - **Print or save as PDF** makes a copy for paper. A PDF cannot be loaded back in.
 
 Clearing Chrome's data erases the characters and homebrew, so post a copy of everything regularly.
@@ -34,8 +34,9 @@ Files made from purchased books are for private use. Never put them in this repo
 - [ ] Sign a new character, pick the copied class and set the level to 20. Fill in what is missing. Every feature should be there, with your change.
 - [ ] In aeroplane mode, sign a Bard and pick the spells, searching for one with the on-screen keyboard. The keyboard shouldn't hide the spells it finds. Read a spell, tick a spell slot and take a Long Rest: the slot should be free again.
 - [ ] Tap **Print or save as PDF** from the installed app and save a PDF, once for each character. The new species should be in the first, and nothing should be cut off in the second. If the print screen doesn't open, report it.
-- [ ] On the roll, tap **Post a copy of everything (backup)** and check that the file is in Downloads.
-- [ ] Delete the characters and the homebrew, then tap **Load a copy (restore)** and pick that file. All of it should be back.
+- [ ] On the home page, tap **⋯** on a poster, then **Add a picture**. Pick a photo, drag it into place and tap **Pin it up**. It should be on the poster and on the booth.
+- [ ] On the home page, tap **Post a copy of everything (backup)** and check that the file is in Downloads.
+- [ ] Delete the characters and the homebrew, then tap **Load a copy (restore)** and pick that file. All of it should be back, the picture too.
 - [ ] Try it in portrait and landscape.
 
 ## Run it locally
@@ -84,6 +85,16 @@ A wrong id that has not been published yet can still be corrected: undo the chan
 Other tests check wording and numbers, and use the Dwarf, Soldier and Barbarian as examples. Changing those can fail elsewhere with “expected ... received ...”. If the new value is right, change the test to match, or ask Claude to.
 
 To add a species, class or background, write its file and test, add it to the list in `src/content/index.ts`, and run `npm run lock-ids`. A new class needs a subclass.
+
+## Changing the picture of the booth
+
+The picture at the top of the home page is one file, and `src/ui/home/booth.ts` holds everything the app needs to know about it.
+
+1. Make the new drawing a WebP picture, wider than it is tall (about 8 to 5), such as 1200 by 750, and at most 300 KB. The repository is public, so leave out names and anything else private.
+2. Save it over `src/art/booth.webp`.
+3. In `src/ui/home/booth.ts`, set `width` and `height` to its size in pixels, and `alt` to a sentence that says what is in it, for someone who can't see it.
+4. In `posters`, list the posters in the drawing that the app may cover with his characters' pictures, in the order to fill them. `x` and `width` are parts of the picture's width, `y` and `height` parts of its height: a poster that starts 120 pixels from the left of a picture 1200 wide has `x: 0.1`. `tilt` is how far it leans, in degrees clockwise. If the drawing has no posters, write `posters: []`.
+5. Run `npm run dev` and look at the page with a few pictures added. No edge of a drawn poster should show round a picture. Then run the tests.
 
 ## Publishing
 

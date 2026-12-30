@@ -111,7 +111,7 @@ test('a Bard picks spells by searching, casts, and comes back from a backup, all
   await page.reload();
   await expect(page.getByText('No names in the register yet.')).toBeVisible();
   await load(page, backup);
-  await page.getByRole('listitem', { name: 'Thora' }).getByRole('link', { name: 'Open' }).click();
+  await page.getByRole('listitem', { name: 'Thora' }).getByRole('link', { name: 'Open Thora' }).click();
   await expect(slot(1, 1)).toBeChecked();
   expect(await snapshot(page)).toEqual(built);
 });

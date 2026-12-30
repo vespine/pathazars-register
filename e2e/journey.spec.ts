@@ -16,8 +16,8 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   // The browser's Back button goes to the roll.
   await page.goBack();
   const entry = page.getByRole('listitem', { name: 'Thora' });
-  await expect(entry).toContainText('Level 5, Dwarf, Barbarian, Soldier');
-  await expect(entry).toContainText('No holes in the record');
+  await expect(entry).toContainText('Level 5 Dwarf Barbarian');
+  await expect(entry).toContainText('No holes');
 
   await expect(page.getByText("You haven't made a full backup yet.")).toBeVisible();
   const download = page.waitForEvent('download');
@@ -39,7 +39,7 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
 
   await load(page, good);
   await expect(page.getByRole('status')).toHaveText('1 character loaded.');
-  await entry.getByRole('link', { name: 'Open' }).click();
+  await entry.getByRole('link', { name: 'Open Thora' }).click();
   await expect(page.getByLabel('Name')).toHaveValue('Thora');
   expect(await snapshot(page)).toEqual(built);
   await page.getByRole('link', { name: 'Back to the roll' }).click();
@@ -53,7 +53,7 @@ test('build, back up, wipe and restore a level 5 Dwarf Soldier Barbarian', async
   // The same file can be picked again and again.
   await load(page, good);
   await expect(page.getByRole('status')).toHaveText('Everything in this file is already here. Nothing was changed.');
-  await entry.getByRole('link', { name: 'Open' }).click();
+  await entry.getByRole('link', { name: 'Open Thora' }).click();
   await page.getByLabel('Name').fill('Thorin');
   await page.getByRole('link', { name: 'Back to the roll' }).click();
   await expect(page.getByRole('listitem', { name: 'Thorin' })).toBeVisible();

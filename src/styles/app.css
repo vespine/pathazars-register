@@ -1,4 +1,4 @@
-/* Colours live here only, so a restyle touches one place. */
+/* Colours live here only, so a restyle touches one place. The home page's own are in home.css. */
 :root {
   color-scheme: light;
   --page: #f5efe3;
