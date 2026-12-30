@@ -79,3 +79,17 @@ export async function load(page: Page, path: string) {
 
 /** Resolves once every file is on the device. */
 export const offlineReady = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready));
+
+/** Nothing is off the side of the screen, or too small to touch. */
+export async function expectToFit(page: Page, where: string) {
+  const small = await page.evaluate(() => {
+    const controls = 'main button, main a.button, main a.make-own, main .note a, main summary, main select, main textarea, main input:not([type=checkbox], [type=radio]), main label:has(input)';
+    return [...document.querySelectorAll(controls)]
+      .filter((el) => el.checkVisibility())
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.height < 44 || box.width < 44 || box.right > innerWidth)
+      .map(({ el, box }) => `${el.outerHTML.slice(0, 100)} ${box.width}x${box.height}`);
+  });
+  expect(small, where).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
+}

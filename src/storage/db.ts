@@ -26,9 +26,10 @@ interface Schema extends DBSchema {
   homebrew: { key: string; value: Homebrew };
   /**
    * Single values, by name. `loadedSince` is when each id was last loaded from a file, and
-   * `deletedClass:` with an id is what that class was called.
+   * `deletedClass:` with an id is what that class was called. `hintsOff` is true when he has turned
+   * off the hints on the homebrew forms.
    */
-  meta: { key: 'lastFullBackup' | 'loadedSince' | `deletedClass:${string}`; value: string | Map<string, string> };
+  meta: { key: 'lastFullBackup' | 'loadedSince' | 'hintsOff' | `deletedClass:${string}`; value: string | boolean | Map<string, string> };
 }
 
 type StoreName = StoreNames<Schema>;
@@ -230,6 +231,15 @@ export async function deletedClassName(id: string): Promise<string | null> {
   const transaction = await begin(['meta'], 'readonly');
   const [name] = await Promise.all([transaction.objectStore('meta').get(`deletedClass:${id}`), transaction.done]);
   return typeof name === 'string' ? name : null;
+}
+
+export const writeHintsOff = (off: boolean): Promise<void> =>
+  write(['meta'], [(t) => t.objectStore('meta').put(off, 'hintsOff')]);
+
+export async function readHintsOff(): Promise<boolean> {
+  const transaction = await begin(['meta'], 'readonly');
+  const [off] = await Promise.all([transaction.objectStore('meta').get('hintsOff'), transaction.done]);
+  return off === true;
 }
 
 export interface Meta {

@@ -2,19 +2,25 @@
 
 import type { ComponentChildren } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
+import { HINTS, type OfferHintId } from '../../homebrew/hints';
 import { HIGHEST_LEVEL, LONGEST_LIST, newInnerId, usualFeatureLabel } from '../../homebrew/model';
 import { canAddBack } from '../../homebrew/usualParts';
 import type { Choice, Effect, Feature, Tracker } from '../../rules/types';
+import { useHints } from '../hintsSetting';
 import { useLibrary } from '../LibraryContext';
 import { ChoiceEditor, newOption } from './ChoiceEditor';
 import { ColumnEditor } from './ColumnEditor';
 import { effectText, spellcastingLines, spellsToReadText } from './describe';
 import { EffectEditor, isEditable, newBonus } from './EffectEditor';
 import { Block, RemoveButton, SelectField, TextField, useFocusNext } from './fields';
+import { SeeExamples } from './Hints';
 import { KeptLines } from './KeptPart';
 import { TrackerEditor } from './TrackerEditor';
 
 const LEVELS = Array.from({ length: HIGHEST_LEVEL }, (_, i) => [String(i + 1), String(i + 1)] as const);
+
+/** The whole of it, to open the form at. */
+export const featureId = (f: Pick<Feature, 'id'>) => `feature-${f.id}`;
 
 /** The field that takes the focus when the feature is new. */
 export const featureNameId = (f: Feature) => `feature-${f.id}-name`;
@@ -55,7 +61,7 @@ export function FeatureEditor(p: {
   const { feature: f } = p;
   const { tracker, effects = [], choices = [], column, spellcasting, spellsToRead } = f;
   const { skills } = useLibrary();
-  const prefix = `feature-${f.id}`;
+  const prefix = featureId(f);
   const addId = `${prefix}-add`;
   const focusNext = useFocusNext();
   const setParts = (parts: Parts) => p.onChange(withParts(f, parts));
@@ -94,16 +100,16 @@ export function FeatureEditor(p: {
 
   const moreEffects = effects.length < LONGEST_LIST;
   const offers: (Offer | false)[] = [
-    !tracker && { name: 'Limited uses', about: 'Boxes to tick, such as 2 each day.', add: () => addTracker('uses') },
-    !tracker && { name: 'A counter', about: 'A number you move up and down.', add: () => addTracker('counter') },
-    moreEffects && { name: 'A number bonus', about: 'More Speed, Armour Class or Hit Points.', add: () => addEffect(newBonus()) },
-    moreEffects && { name: 'Training', about: 'Skills, saves, armour, weapons and more.', add: () => addEffect({ kind: 'training', training: {} }) },
-    choices.length < LONGEST_LIST && { name: 'A pick from a list', about: 'Write the options and pick on the sheet.', add: addChoice },
-    !column && { name: 'Something that grows with level', about: 'Such as 1d6, then 2d6 at level 5.', add: addColumn },
+    !tracker && { name: 'Limited uses', hint: 'uses', about: 'Strong things get a limit.', add: () => addTracker('uses') },
+    !tracker && { name: 'A counter', hint: 'counter', about: 'For points that go up and down in a fight.', add: () => addTracker('counter') },
+    moreEffects && { name: 'A number bonus', hint: 'bonus', about: 'It changes a number on the sheet.', add: () => addEffect(newBonus()) },
+    moreEffects && { name: 'Training', hint: 'training', about: 'You are good at a skill, or can use a tool.', add: () => addEffect({ kind: 'training', training: {} }) },
+    choices.length < LONGEST_LIST && { name: 'A pick from a list', hint: 'pick', about: 'You choose one when you make the character.', add: addChoice },
+    !column && { name: 'Something that grows with level', hint: 'grows', about: 'It gets stronger.', add: addColumn },
   ];
 
   return (
-    <div class="panel feature-editor" role="group" aria-label={f.name.trim() || 'Not named yet'}>
+    <div id={featureId(f)} class="panel feature-editor" role="group" tabIndex={-1} aria-label={f.name.trim() || 'Not named yet'}>
       <div class="block-head">
         <TextField id={featureNameId(f)} label="Name" value={f.name} onChange={(name) => p.onChange({ ...f, name })} />
         {p.withLevel && (
@@ -190,12 +196,15 @@ export function FeatureEditor(p: {
 
 interface Offer {
   name: string;
+  /** When he would want it. */
   about: string;
+  hint: OfferHintId;
   add(): void;
 }
 
 function AddMenu({ id, offers }: { id: string; offers: Offer[] }) {
   const [open, setOpen] = useState(false);
+  const [hints] = useHints();
   const listId = useId();
   return (
     <div>
@@ -218,12 +227,18 @@ function AddMenu({ id, offers }: { id: string; offers: Offer[] }) {
               >
                 <span>
                   {o.name}
-                  <small id={`${listId}-${i}`}>{o.about}</small>
+                  <small id={`${listId}-${i}`}>
+                    {o.about}
+                    {hints && <> <em>{HINTS[o.hint].text}</em></>}
+                  </small>
                 </span>
               </button>
             </li>
           ))}
         </ul>
+      )}
+      {open && hints && (
+        <SeeExamples of="Things to add" groups={offers.map((o) => ({ title: o.name, examples: HINTS[o.hint].examples }))} />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { finishCharacter, signTheRegister } from './helpers';
+import { expectToFit, finishCharacter, signTheRegister } from './helpers';
 
 const stat = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
 const ticks = (page: Page) => page.getByRole('group', { name: 'Rooted' }).getByRole('checkbox');
@@ -13,18 +13,21 @@ async function clearEverything(page: Page, context: BrowserContext) {
   await page.goto('');
 }
 
-/** Nothing is off the side of the screen, or too small to touch. */
-async function expectToFit(page: Page, where: string) {
-  const small = await page.evaluate(() => {
-    const controls = 'main button, main a.button, main a.make-own, main .note a, main select, main textarea, main input:not([type=checkbox], [type=radio]), main label:has(input)';
-    return [...document.querySelectorAll(controls)]
+/** Nothing to tap lies over anything else to tap. The words of a hint may be crossed, as they do nothing. */
+async function expectApart(page: Page, where: string) {
+  const over = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('main :is(button, select, textarea, input, a.button, label:has(input))')]
       .filter((el) => el.checkVisibility())
-      .map((el) => ({ el, box: el.getBoundingClientRect() }))
-      .filter(({ box }) => box.height < 44 || box.width < 44 || box.right > innerWidth)
-      .map(({ el, box }) => `${el.outerHTML.slice(0, 100)} ${box.width}x${box.height}`);
+      .map((el) => ({ el, box: el.getBoundingClientRect() }));
+    return all
+      .filter(({ el }) => el.matches('.see-examples'))
+      .flatMap(({ el, box }) =>
+        all
+          .filter((o) => o.el !== el && o.box.left < box.right - 1 && box.left < o.box.right - 1 && o.box.top < box.bottom - 1 && box.top < o.box.bottom - 1)
+          .map((o) => `${el.textContent} over ${o.el.outerHTML.slice(0, 80)}`),
+      );
   });
-  expect(small, where).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
+  expect(over, where).toEqual([]);
 }
 
 /** The Turnipfolk on Bram's sheet: 10, 3 for Dexterity, and 1 for the bark. */
@@ -42,7 +45,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await page.goto('');
   await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Make a new species' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form' }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Creature type').fill('Plant');
@@ -57,6 +60,12 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await trait.getByRole('button', { name: 'Add to this...' }).click();
   await trait.getByRole('button', { name: 'Limited uses' }).click();
   const uses = trait.getByRole('group', { name: 'Limited uses' });
+  // With his thumb on the words, not the small circle.
+  await uses.getByText('A few times a day').click();
+  await expect(uses.getByRole('radio', { name: 'A few times a day' })).toBeChecked();
+  await expect(uses.getByLabel('Number', { exact: true })).toHaveCount(0);
+  await uses.getByText('Once a day').click();
+  await uses.getByText('Something else').click();
   await uses.getByRole('button', { name: 'Add 1 to Number' }).click();
   await expect(uses.getByLabel('Number', { exact: true })).toHaveValue('2');
   await expect(uses.getByLabel('A Long Rest gives back')).toHaveValue('all');
@@ -96,7 +105,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
 test('a copy of everything brings a character and their species back after the data is cleared', async ({ page, context }) => {
   await page.goto('');
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Make a new species' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form' }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Speed in feet', { exact: true }).fill('25');
@@ -141,13 +150,19 @@ for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
     const check = (where: string) => expectToFit(page, where);
     await check('sheet');
     await page.goto('#/homebrew');
-    await page.getByRole('button', { name: 'Make a new species' }).click();
+    await page.getByRole('button', { name: 'Start with a blank form' }).click();
     await page.getByRole('button', { name: 'Add a trait' }).click();
     for (const block of ['A counter', 'A number bonus', 'Training', 'A pick from a list', 'Something that grows with level']) {
       await page.getByRole('button', { name: 'Add to this...' }).click();
       await check(`before ${block}`);
       await page.getByRole('button', { name: block, exact: true }).click();
     }
+    await page.getByRole('button', { name: 'Add a trait' }).click();
+    const limited = page.getByRole('group', { name: 'Not named yet' }).last();
+    await limited.getByRole('button', { name: 'Add to this...' }).click();
+    await limited.getByRole('button', { name: 'Limited uses' }).click();
+    await check('limited uses');
+    await limited.getByRole('radio', { name: 'Something else' }).check();
     await page.getByLabel('How much').selectOption('Different at different levels');
     await page.getByLabel('How many to pick').selectOption('Different at different levels');
     await check('species');
@@ -201,6 +216,7 @@ test('make a class and a subclass, play and print both, and get both back after 
   await about.getByLabel('Which class it belongs to').selectOption('Fighter');
   await addFeature(page, 3, 'Fireburst', 'Limited uses');
   const uses = feature(page, 'Fireburst').getByRole('group', { name: 'Limited uses' });
+  await uses.getByRole('radio', { name: 'Something else' }).check();
   await uses.getByLabel('Number', { exact: true }).fill('3');
   await expect(uses.getByLabel('A Long Rest gives back')).toHaveValue('all');
 
@@ -331,3 +347,78 @@ test('sixty letters without a space don’t widen the sheet on a phone', async (
   await expect(page.locator('summary', { hasText: LONG })).toBeVisible();
   await expectToFit(page, 'sheet');
 });
+
+for (const [width, height] of [[360, 740], [800, 1280]] as const) {
+  test.describe(`hints by touch at ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+
+    test('fit on every form, open and close, and never disturb what is typed', async ({ page }) => {
+      await page.goto('');
+      const hints = page.getByRole('button', { name: /^Hints: / });
+      for (const kind of ['species', 'background', 'class', 'subclass']) {
+        await openHomebrew(page);
+        await page.getByRole('button', { name: kind === 'species' ? 'Start with a blank form' : `Make a new ${kind}`, exact: true }).tap();
+        await expect(hints).toHaveText('Hints: on');
+        const name = page.getByRole('region', { name: `About the ${kind}` }).getByLabel('Name', { exact: true });
+        await name.fill('Lamplighter');
+        const check = async (where: string) => {
+          await expectToFit(page, `${kind}: ${where}`);
+          await expectApart(page, `${kind}: ${where}`);
+        };
+        await check('hints on');
+        for (const see of await page.getByRole('button', { name: /^See examples/ }).all()) {
+          await see.tap();
+          const dialog = page.getByRole('dialog');
+          await expect(dialog).toBeInViewport({ ratio: 1 });
+          expect(await dialog.locator('.dialog-content').evaluate((el) => el.scrollWidth <= el.clientWidth), kind).toBe(true);
+          await dialog.getByRole('button', { name: 'Close' }).tap();
+          await expect(dialog).toHaveCount(0);
+          await expect(see).toBeFocused();
+        }
+        await expect(name).toHaveValue('Lamplighter');
+        await page.evaluate(() => scrollTo(0, 0));
+        const before = await hints.boundingBox();
+        await hints.tap();
+        await expect(page.getByRole('button', { name: /^See examples/ })).toHaveCount(0);
+        expect((await hints.boundingBox())!.y).toBe(before!.y);
+        await check('hints off');
+        await expect(name).toHaveValue('Lamplighter');
+        await hints.tap();
+      }
+
+      await openHomebrew(page);
+      await page.getByRole('button', { name: 'Start with a blank form' }).tap();
+      await page.getByRole('button', { name: 'Add a trait' }).tap();
+      await page.keyboard.type('Rooted');
+      const trait = page.getByRole('group', { name: 'Rooted', exact: true });
+      await trait.getByRole('button', { name: 'Add to this...' }).tap();
+      await expectToFit(page, 'things to add');
+      await expectApart(page, 'things to add');
+      await trait.getByRole('button', { name: 'See examples' }).tap();
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Giant Ancestry' })).toBeAttached();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await trait.getByRole('button', { name: 'Limited uses' }).tap();
+      await expect(trait.getByRole('radio', { name: 'Once a day' })).toBeFocused();
+      await expect(trait.getByLabel('Name', { exact: true })).toHaveValue('Rooted');
+
+      // A copy that has something of its own to pick.
+      await openHomebrew(page);
+      await page.getByRole('button', { name: 'Copy one to change (species)' }).tap();
+      await page.getByRole('dialog').getByRole('button', { name: 'Human' }).tap();
+      await expect(page.getByText('Something you pick on the sheet.')).toBeVisible();
+      await expectToFit(page, 'copied species');
+      await expectApart(page, 'copied species');
+      await page.goBack();
+      await page.getByRole('listitem', { name: 'Unnamed species' }).getByRole('link', { name: 'Open' }).tap();
+
+      // Off is still off after a reload.
+      await hints.tap();
+      await expect(hints).toHaveText('Hints: off');
+      await page.waitForTimeout(600); // saved
+      await page.reload();
+      await expect(hints).toHaveText('Hints: off');
+      await expect(trait.getByRole('radio', { name: 'Once a day' })).toBeChecked();
+    });
+  });
+}

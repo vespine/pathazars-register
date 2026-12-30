@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from 'preact/hooks';
+import type { HintId } from '../../homebrew/hints';
 import { BIGGEST_NUMBER } from '../../homebrew/model';
+import { Hint } from './Hints';
 
 /** With the proper minus sign, as the sheet writes it. */
 const written = (n: number | null): string => (n === null ? '' : String(n).replace('-', '−'));
@@ -10,6 +12,7 @@ const written = (n: number | null): string => (n === null ? '' : String(n).repla
  */
 export function NumberField(p: {
   label: string;
+  hint?: HintId;
   /** null shows as blank. */
   value: number | null;
   least?: number;
@@ -96,6 +99,7 @@ export function NumberField(p: {
           Use a whole number from {written(least)} to {most}
         </span>
       )}
+      {p.hint && <Hint id={p.hint} of={p.label} />}
     </div>
   );
 }

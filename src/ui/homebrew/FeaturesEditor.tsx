@@ -1,7 +1,11 @@
+import { useLayoutEffect } from 'preact/hooks';
+import type { HintId } from '../../homebrew/hints';
 import { LONGEST_LIST, newInnerId } from '../../homebrew/model';
 import type { Feature } from '../../rules/types';
-import { FeatureEditor, featureNameId } from './FeatureEditor';
+import { FeatureEditor, featureId, featureNameId } from './FeatureEditor';
 import { useFocusNext } from './fields';
+import { takeTrait } from './guide/moving';
+import { Hint } from './Hints';
 
 /** A list of traits or feats, which can be added to and put in order. */
 export function FeaturesEditor(p: {
@@ -9,6 +13,7 @@ export function FeaturesEditor(p: {
   /** What one is called, such as "trait". */
   one: string;
   note: string;
+  hint: HintId;
   features: Feature[];
   onChange(features: Feature[]): void;
 }) {
@@ -16,6 +21,14 @@ export function FeaturesEditor(p: {
   const focusNext = useFocusNext();
   const addId = `add-${p.one}`;
   const moveId = (f: Feature, way: 'up' | 'down') => `feature-${f.id}-${way}`;
+
+  useLayoutEffect(() => {
+    const id = takeTrait();
+    const editor = id && document.getElementById(featureId({ id }));
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    editor.scrollIntoView?.(); // jsdom has none
+  }, []);
 
   const add = () => {
     const feature: Feature = { id: newInnerId(), name: '', level: 1, text: '' };
@@ -37,6 +50,7 @@ export function FeaturesEditor(p: {
     <section class="features-editor" aria-labelledby={`${addId}-title`}>
       <h2 id={`${addId}-title`}>{p.title}</h2>
       <p class="note">{p.note}</p>
+      <Hint id={p.hint} of={p.title} />
       {features.map((f, i) => {
         const name = f.name.trim() || 'Not named yet';
         return (

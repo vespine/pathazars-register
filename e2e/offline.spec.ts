@@ -212,7 +212,7 @@ test.describe('a new version', () => {
     await page.goto(home);
     await offlineReady(page);
     await page.getByRole('link', { name: 'Homebrew' }).click();
-    await page.getByRole('button', { name: 'Make a new species' }).click();
+    await page.getByRole('button', { name: 'Start with a blank form' }).click();
     await page.getByRole('region', { name: 'About the species' }).getByLabel('Name').fill('Turnipfolk');
     await page.getByRole('button', { name: 'Add a trait' }).click();
     await page.keyboard.type('Rooted');

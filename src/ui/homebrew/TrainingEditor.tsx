@@ -1,3 +1,4 @@
+import type { HintId } from '../../homebrew/hints';
 import type { Armor, Training } from '../../rules/types';
 import { ABILITY_NAMES } from '../format';
 import { useLibrary } from '../LibraryContext';
@@ -12,6 +13,7 @@ export const ARMOR: [Armor['category'] | 'shields', string][] = [
 
 /** Kinds of armour, with Shields beside them. */
 export function ArmorTicks(p: {
+  hint?: HintId;
   armor: Armor['category'][];
   shields: boolean;
   onChange(change: { armor: Armor['category'][]; shields: boolean }): void;
@@ -19,6 +21,7 @@ export function ArmorTicks(p: {
   return (
     <TickBoxes
       label="Armour"
+      hint={p.hint}
       options={ARMOR}
       ticked={[...p.armor, ...(p.shields ? (['shields'] as const) : [])]}
       onChange={(ticked) => p.onChange({ armor: ticked.filter((a) => a !== 'shields'), shields: ticked.includes('shields') })}

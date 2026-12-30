@@ -193,6 +193,19 @@ There is one for each kind:
   - Spellcasting: written as text, with counters for spell slots, until spells are added
   - Subclass level (3 by default in 5.5e)
 
+The forms have hints: what each part is for, with real examples. A switch at the top turns them off, for every form on that device.
+
+### The species guide
+
+For someone with an idea and no knowledge of game design. **Show me how** asks one simple question at a time, in four steps: the idea, the body, what makes it special, and a look over it all. It is a second view of the same record as the form, so what it makes is ordinary homebrew, and either can be used at any time.
+
+- **Ideas** for traits are ready to tap, those that fit his own words first. They are our own, or reworded from the SRD, and are called ideas, not rules.
+- **My own idea** makes a trait from four short questions.
+- **How often** has three answers, each with what it suits: always, a few times a day, once a day.
+- **The look over** compares it with the included species in a friendly way. It refuses nothing.
+
+Only the record is stored. The tags he taps, and an idea of his own that he hasn't added yet, last until the app is closed. The full design is in the [species guide spec](docs/superpowers/specs/2026-12-29-species-guide-design.md).
+
 ### Building blocks
 
 A trait, feat or feature is a name and a description, with any of these added:
@@ -336,8 +349,9 @@ Each stage should be usable, and tried on the actual tablet.
    - **Before release 2:** the Monk and Rogue at levels 1-5, the Dragonborn and Elf, and the Criminal.
    - **Release 2:** Fighter, levels up to 20 (for the Barbarian, Fighter, Monk and Rogue), and class and subclass forms.
 3. **The rest of the 5.5e SRD content:** spells first, as the eight remaining classes all need them. Then those classes, and the other species and backgrounds.
-4. **Overrides and other General feats.**
-5. **2014 rules:** SRD 5.1 content and the edition selector.
+4. **Guides and homebrew spells,** in this order: the species guide (built), then his try-out of it, then guides for the other kinds of homebrew, then making his own spells.
+5. **Overrides and other General feats.**
+6. **2014 rules:** SRD 5.1 content and the edition selector.
 
 Export and import must work before he relies on the app for a real character.
 

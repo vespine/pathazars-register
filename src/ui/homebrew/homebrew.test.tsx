@@ -87,7 +87,7 @@ test('from the roll: a new species is opened, filled in and saved', async () => 
   await start('#/', 'The roll');
   expect(screen.getByRole('link', { name: 'Homebrew' }).getAttribute('href')).toBe('#/homebrew');
   await goTo('#/homebrew', 'Homebrew');
-  await tap('Make a new species');
+  await tap('Start with a blank form');
   await screen.findByRole('heading', { name: 'Species: Unnamed species' });
 
   await type('Name', 'Turnipfolk');
@@ -110,6 +110,17 @@ test('from the roll: a new species is opened, filled in and saved', async () => 
     creatureType: 'Plant', size: 'Small', speed: 25, choices: [],
     features: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Rooted', level: 1, text: '' }],
   });
+});
+
+test('each kind says in a line what it is', async () => {
+  await start('#/homebrew', 'Homebrew');
+  const lines = ['Species', 'Backgrounds', 'Classes', 'Subclasses'].map((name) => screen.getByRole('region', { name }).querySelector('.note')!.textContent);
+  expect(lines).toEqual([
+    'What you are, like an Elf or a Dwarf.',
+    'What you did before, like a Soldier.',
+    'What you do, like a Wizard or a Rogue.',
+    'Your own kind of a class, like a Thief is a kind of Rogue.',
+  ]);
 });
 
 test('a background', async () => {
@@ -274,7 +285,7 @@ test('a character survives the deletion, and says what is missing', async () => 
   await screen.findByRole('dialog');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Turnipfolk' })).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(button('Make a new species')));
+  await waitFor(() => expect(document.activeElement).toBe(button('Show me how')));
   expect(await stored()).toBeUndefined();
   await goTo(`#/c/${bram.id}`, /Bram/);
   expect(screen.getByLabelText<HTMLSelectElement>('Species').selectedOptions[0]!.textContent).toBe('Not in the register any more');
