@@ -4,6 +4,8 @@ import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { newHomebrew, type Homebrew } from '../homebrew/model';
+import { newMonster, type Monster } from '../monsters/model';
+import { clatterjaw, misterLid, soggyBottom } from '../test/monsters';
 import { jpegOf, pictureOf } from '../test/pictures';
 
 type Loaded = import('./db').Loaded;
@@ -48,6 +50,7 @@ async function storedRows(store = 'characters'): Promise<unknown[]> {
 const NOTHING: Loaded = {
   characters: [], unreadable: [], gone: [],
   homebrew: [], unreadableHomebrew: [], goneHomebrew: [], homebrewFailed: false,
+  monsters: [], unreadableMonsters: [], goneMonsters: [], monstersFailed: false,
 };
 
 const brew = (name: string, updatedAt = '2026-01-01T00:00:00.000Z'): Homebrew => {
@@ -644,5 +647,198 @@ describe('pictures', () => {
   it('can be saved alone', async () => {
     await db.saveAll({ characters: [], homebrew: [], pictures: new Map([['a', one]]) });
     expect(await pictures()).toEqual([['a', one]]);
+  });
+});
+
+describe('monsters', () => {
+  const [puddle, crocodile] = [soggyBottom(), clatterjaw({ updatedAt: '2026-02-01T00:00:00.000Z' })];
+  const read = async () => (await db.loadAll()).monsters;
+  const raw = async <T>(use: (raw: Awaited<ReturnType<typeof openDB>>) => Promise<T>): Promise<T> => {
+    await db.loadAll();
+    const opened = await openDB('pathazar');
+    const result = await use(opened);
+    opened.close();
+    return result;
+  };
+  const putMeta = (value: unknown, key: string) => raw((r) => r.put('meta', value, key));
+  const getMeta = (key: string) => raw((r) => r.get('meta', key));
+
+  it('come back equal, newest first, beside everything else', async () => {
+    const [c, h] = [named('Thora'), brew('Turnipfolk')];
+    await db.saveAll({ characters: [c], homebrew: [h], monsters: [puddle, crocodile] });
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], homebrew: [h], monsters: [crocodile, puddle] });
+    expect(await db.readMonsters()).toEqual({ monsters: [crocodile, puddle], unreadable: [], gone: [] });
+  });
+
+  it('are changed in place, by id', async () => {
+    await db.saveMonster(puddle);
+    await db.saveMonster({ ...puddle, name: 'Soggier Bottom' });
+    expect((await read()).map((m) => m.name)).toEqual(['Soggier Bottom']);
+  });
+
+  it('change nothing that the version before them stored, and nothing in the shape of the database', async () => {
+    // Just as that version leaves a database with one of everything in it.
+    const thora = { ...named('Thora'), extra: { kept: [1, null] } };
+    const folk = brew('Turnipfolk');
+    const meta: [string, unknown][] = [
+      ['lastFullBackup', '2026-01-01T00:00:00.000Z'], ['loadedSince', new Map([['a', '2026-01-02T00:00:00.000Z']])],
+      ['hintsOff', true], ['deletedClass:hb-toll', 'Toll Keeper'], [`picture:${thora.id}`, pictureOf(1)],
+    ];
+    const old = await openDB('pathazar', 2, {
+      upgrade(r) {
+        r.createObjectStore('characters', { keyPath: 'id' });
+        r.createObjectStore('homebrew', { keyPath: 'id' });
+        r.createObjectStore('meta');
+      },
+    });
+    await old.put('characters', thora);
+    await old.put('homebrew', folk);
+    for (const [key, value] of meta) await old.put('meta', value, key);
+    old.close();
+    const everything = () => raw(async (r) => ({
+      version: r.version,
+      stores: [...r.objectStoreNames],
+      rows: await Promise.all([r.getAll('characters'), r.getAll('homebrew'), r.getAllKeys('meta'), r.getAll('meta')]),
+    }));
+    const before = await everything();
+    expect(before.rows[2]).toHaveLength(5);
+    expect((await db.loadAll()).monsters).toEqual([]);
+    expect(await everything()).toEqual(before);
+    await db.saveMonster(puddle);
+    await db.removeMonster(puddle.id);
+    expect(await everything()).toEqual(before);
+    expect([...(await db.readPictures()).keys()]).toEqual([thora.id]);
+  });
+
+  it('that cannot be read are reported and left as they were', async () => {
+    const newer = { ...puddle, id: 'mon-new', schemaVersion: 2, extra: true };
+    const broken = { ...puddle, id: 'mon-broken', danger: 99 };
+    await db.saveMonster(crocodile);
+    await putMeta(newer, 'monster:mon-new');
+    await putMeta(broken, 'monster:mon-broken');
+    await putMeta('<html>', 'monster:mon-html');
+    await putMeta(puddle, 'monster:mon-other');
+    const loaded = await db.loadAll();
+    expect(loaded.monsters).toEqual([crocodile]);
+    expect(loaded.unreadableMonsters).toEqual([
+      { id: 'mon-broken', reason: 'invalid' }, { id: 'mon-html', reason: 'invalid' },
+      { id: 'mon-new', reason: 'newer' }, { id: 'mon-other', reason: 'invalid' },
+    ]);
+    expect(await getMeta('monster:mon-new')).toEqual(newer);
+    expect(await getMeta('monster:mon-broken')).toEqual(broken);
+  });
+
+  it('that would not be read back are not saved over a good one, nor with anything else', async () => {
+    await db.saveMonster(puddle);
+    const bad = { ...puddle, own: { armorClass: 1_000_000 } } as Monster;
+    await expect(db.saveMonster(bad)).rejects.toThrow('cannot be saved');
+    await expect(db.saveAll({ characters: [named('Thora')], homebrew: [], monsters: [bad] })).rejects.toThrow('cannot be saved');
+    expect(await db.loadAll()).toEqual({ ...NOTHING, monsters: [puddle] });
+  });
+
+  it('are saved with the rest all or none, as when storage is full', async () => {
+    await db.saveMonster(puddle);
+    vi.spyOn(IDBTransaction.prototype, 'commit').mockImplementation(() => {});
+    const put = IDBObjectStore.prototype.put;
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      const request = put.apply(this, args);
+      if (args[1] === `monster:${crocodile.id}`) request.addEventListener('success', () => this.transaction.abort());
+      return request;
+    });
+    const records = {
+      characters: [named('Thora')], homebrew: [brew('Turnipfolk')], monsters: [crocodile], pictures: new Map([[puddle.id, pictureOf(1)]]),
+    };
+    await expect(db.saveAll(records)).rejects.toThrow();
+    full.mockRestore();
+    expect(await db.loadAll()).toEqual({ ...NOTHING, monsters: [puddle] });
+    expect((await db.readPictures()).size).toBe(0);
+  });
+
+  it('go with their picture in one transaction, and leave every other', async () => {
+    const lid = misterLid();
+    await db.saveAll({
+      characters: [], homebrew: [], monsters: [lid, crocodile],
+      pictures: new Map([[lid.id, pictureOf(1)], [crocodile.id, pictureOf(2)]]),
+    });
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await db.removeMonster(lid.id);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, monsters: [crocodile] });
+    expect([...(await db.readPictures()).keys()]).toEqual([crocodile.id]);
+  });
+
+  /** Deleting anything whose key starts so fails. */
+  function breakDeleting(prefix: string) {
+    const real = IDBObjectStore.prototype.delete;
+    return vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      if (String(key).startsWith(prefix)) throw new DOMException('broken', 'UnknownError');
+      return real.call(this, key);
+    });
+  }
+
+  it('are deleted even when their picture cannot be', async () => {
+    await db.saveAll({ characters: [], homebrew: [], monsters: [puddle, crocodile], pictures: new Map([[puddle.id, pictureOf(1)]]) });
+    breakDeleting('picture:');
+    await db.removeMonster(puddle.id);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, monsters: [crocodile] });
+  });
+
+  it('keep their picture when they cannot be deleted themselves', async () => {
+    await db.saveAll({ characters: [], homebrew: [], monsters: [puddle], pictures: new Map([[puddle.id, pictureOf(1)]]) });
+    breakDeleting('monster:');
+    await expect(db.removeMonster(puddle.id)).rejects.toThrow('broken');
+    expect(await read()).toEqual([puddle]);
+    expect((await db.readPictures()).size).toBe(1);
+  });
+
+  it('deleted by another window are reported, but not when deleted here or wiped', async () => {
+    await db.saveAll({ characters: [], homebrew: [], monsters: [puddle, crocodile] });
+    await db.removeMonster(crocodile.id);
+    await raw((r) => r.delete('meta', `monster:${puddle.id}`));
+    expect(await db.loadAll()).toEqual({ ...NOTHING, goneMonsters: [puddle.id] });
+    await db.saveMonster(puddle);
+    await deleteDB('pathazar');
+    expect(await db.readMonsters()).toEqual({ monsters: [], unreadable: [], gone: [] });
+  });
+
+  it('that the browser cannot give back hide none of the others, and are not taken for deleted', async () => {
+    await db.saveAll({ characters: [], homebrew: [], monsters: [puddle, crocodile] });
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+      throw new DOMException('damaged', 'DataError');
+    });
+    const get = IDBObjectStore.prototype.get;
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (key === `monster:${puddle.id}`) throw new DOMException('damaged', 'DataError');
+      return get.call(this, key);
+    });
+    expect(await db.readMonsters()).toEqual({
+      monsters: [crocodile], unreadable: [{ id: puddle.id, reason: 'invalid' }], gone: [],
+    });
+  });
+
+  it('that will not load do not stop the rest from loading or saving', async () => {
+    const c = named('Thora');
+    await db.saveAll({ characters: [c], homebrew: [], monsters: [puddle] });
+    const getAll = IDBObjectStore.prototype.getAll;
+    const breaks = <T extends 'get' | 'getAllKeys'>(method: T) =>
+      vi.spyOn(IDBObjectStore.prototype, method as 'get').mockImplementation(() => {
+        throw new DOMException('damaged', 'DataError');
+      });
+    const all = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore) {
+      if (this.name === 'meta') throw new DOMException('damaged', 'DataError');
+      return getAll.call(this);
+    });
+    const [keys, one] = [breaks('getAllKeys'), breaks('get')];
+    // Nothing is taken for a deletion.
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [c], monstersFailed: true });
+    await db.save({ ...c, name: 'Thorin' });
+    [all, keys, one].forEach((spy) => spy.mockRestore());
+    expect(await db.loadAll()).toEqual({ ...NOTHING, characters: [{ ...c, name: 'Thorin' }], monsters: [puddle] });
+  });
+
+  it('a new one can be saved as it is', async () => {
+    const m = newMonster();
+    await db.saveMonster(m);
+    expect(await read()).toEqual([m]);
   });
 });

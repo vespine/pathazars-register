@@ -26,7 +26,7 @@ export const KIND_NAMES: Record<HomebrewKind, string> = {
 
 export const homebrewName = ({ kind, item }: Homebrew): string => itemName(kind, item.name);
 
-/** When the character or homebrew was last changed, as this device writes dates and times. */
+/** When the character, monster or homebrew was last changed, as this device writes dates and times. */
 export const lastChanged = ({ updatedAt }: { updatedAt: string }): string =>
   new Date(updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

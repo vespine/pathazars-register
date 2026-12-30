@@ -1,4 +1,5 @@
 import { BOOTH } from './booth';
+import { Scene } from './Scene';
 
 const percent = (part: number) => `${part * 100}%`;
 
@@ -6,8 +7,7 @@ const percent = (part: number) => `${part * 100}%`;
 export function Booth({ pictures, onBroken }: { pictures: string[]; onBroken(url: string): void }) {
   return (
     <div class="booth">
-      <div class="booth-picture" style={{ '--shape': BOOTH.width / BOOTH.height }}>
-        <img src={BOOTH.src} width={BOOTH.width} height={BOOTH.height} alt={BOOTH.alt} decoding="async" />
+      <Scene drawing={BOOTH}>
         {pictures.slice(0, BOOTH.posters.length).map((url, i) => {
           const { x, y, width, height, tilt } = BOOTH.posters[i]!;
           return (
@@ -21,7 +21,7 @@ export function Booth({ pictures, onBroken }: { pictures: string[]; onBroken(url
             </span>
           );
         })}
-      </div>
+      </Scene>
       <p class="motto">
         <em>Sign clearly. Mind the damp.</em>
       </p>

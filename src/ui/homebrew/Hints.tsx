@@ -1,7 +1,7 @@
 // The hints on the homebrew forms, the switch that turns them off, and the examples they open.
 
 import { useState } from 'preact/hooks';
-import { HINTS, type Example, type HintId } from '../../homebrew/hints';
+import { hintOf, type Example, type HintId } from '../../homebrew/hints';
 import { Dialog } from '../Dialog';
 import { foldLong } from '../foldLong';
 import { useHints } from '../hintsSetting';
@@ -23,7 +23,7 @@ export function HintsSwitch() {
 export function Hint({ id, of }: { id: HintId; of: string }) {
   const [on] = useHints();
   if (!on) return null;
-  const { text, examples } = HINTS[id];
+  const { text, examples } = hintOf(id);
   return (
     <div class="note form-hint">
       <span>{text}</span>

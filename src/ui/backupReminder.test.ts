@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { newCharacter } from '../character/model';
 import { newHomebrew } from '../homebrew/model';
 import type { Loaded } from '../storage/db';
+import { soggyBottom } from '../test/monsters';
 import { pictureOf } from '../test/pictures';
 import { changedSince } from './backupReminder';
 
@@ -17,6 +18,7 @@ const loaded = (characters: string[], homebrew: string[]): Loaded => ({
   unreadableHomebrew: [],
   goneHomebrew: [],
   homebrewFailed: false,
+  monsters: [], unreadableMonsters: [], goneMonsters: [], monstersFailed: false,
 });
 
 test('nothing changed since the last full backup', () => {
@@ -49,4 +51,14 @@ test('a picture changed since counts its character, once', () => {
   const pictures = new Map([[first, pictureOf(1, AFTER)], [second, pictureOf(2, AFTER)], [third, pictureOf(3, BEFORE)]]);
   expect(changedSince(LAST, all, [], pictures)).toBe(2);
   expect(changedSince(LAST, loaded([], []), [], pictures)).toBe(0);
+});
+
+test('monsters count too, for themselves, their picture or being loaded, once each', () => {
+  const all: Loaded = {
+    ...loaded([BEFORE], []),
+    monsters: ['mon-a', 'mon-b', 'mon-c', 'mon-d'].map((id) => soggyBottom({ id, updatedAt: id === 'mon-a' ? AFTER : BEFORE })),
+  };
+  const pictures = new Map([['mon-a', pictureOf(1, AFTER)], ['mon-b', pictureOf(1, AFTER)]]);
+  expect(changedSince(LAST, all, ['mon-c'], pictures)).toBe(3);
+  expect(changedSince(null, all)).toBe(5);
 });

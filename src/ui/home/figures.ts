@@ -1,9 +1,10 @@
 // The shadow figures: our own drawings, each 200 by 250, from the back to the front. Every shape has its
 // tone, a class in home.css, and its outline.
 
+import type { Figure } from './Shadow';
 import type { ShadowId } from './shadows';
 
-export const FIGURES: Record<ShadowId, [tone: string, outline: string][]> = {
+export const FIGURES: Record<ShadowId, Figure> = {
   warrior: [
     ['far', 'M0 168L22 128L34 142L58 104L82 150L104 128L128 160L152 118L176 152L200 130V250H0z'],
     ['land', 'M-5 212C2.9 203.1 21.6 204.7 40 204C58.4 203.3 80.8 208.2 100 208C119.2 207.8 131.6 202.7 150 203C168.4 203.3 195.4 200.9 205 210C214.6 219.1 205 255 205 255C205 255 -5 255 -5 255C-5 255 -12.9 220.9 -5 212z'],

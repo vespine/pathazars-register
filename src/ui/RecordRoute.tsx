@@ -1,8 +1,8 @@
-// Opens one record by the id in the address and keeps it saved: a character on its sheet, or homebrew
-// in its form.
+// Opens one record by the id in the address and keeps it saved: a character on its sheet, homebrew
+// in its form, or a monster on its page.
 
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import type { Kept, Keeper } from './keeper';
@@ -11,13 +11,18 @@ import { loadLatest } from './unsaved';
 import { useAutosave, type SaveStatus } from './useAutosave';
 import { useOnReturn } from './useOnReturn';
 
-/** What the two kinds of record differ in. */
+/** What the kinds of record differ in. */
 export interface RecordKind<T extends Kept> {
   keeper: Pick<Keeper<T>, 'keep' | 'onSaveEverything' | 'unsaved' | 'hasFailed' | 'revive'>;
   /** What the database holds for this id. A record it cannot read has failed, and is not missing. */
   find(id: string, loaded: Loaded): T | 'missing' | 'failed';
   /** Whether another window has deleted it. */
   gone(id: string, loaded: Loaded): boolean;
+  /**
+   * What a screen's change makes of the record. Without it, the screens date their changes themselves. One that
+   * changes nothing gives back the record that was there, so nothing is saved.
+   */
+  changed?(before: T, after: T): T;
   /** In "Your characters couldn't be opened." */
   many: string;
   missing: string;
@@ -95,7 +100,7 @@ function OpenRecord<T extends Kept>(p: {
   children: Props<T>['children'];
 }) {
   const { id } = p.opened;
-  const { keeper, find, gone } = p.kind;
+  const { keeper, find, gone, changed } = p.kind;
   const [record, setRecord] = useState<T>(p.opened);
   const [start] = useState<SaveStatus>(() => (keeper.hasFailed(id) ? 'failed' : keeper.unsaved(id) ? 'saving' : 'saved'));
   const { flush, settled, isLatest } = useAutosave(record, keeper.keep, start);
@@ -129,7 +134,8 @@ function OpenRecord<T extends Kept>(p: {
   };
   useOnReturn(() => void lookAgain());
 
-  return <>{p.children(record, setRecord)}</>;
+  const change = (after: T) => setRecord((before) => (changed ? changed(before, after) : after));
+  return <>{p.children(record, change)}</>;
 }
 
 /** The bar above the record. It stays in reach while there is something to warn about. */
@@ -138,9 +144,17 @@ export function RecordBar(p: {
   back: RecordKind<Kept>['back'];
   /** Posts a copy, and gives back what is missing from it or may be out of date. */
   post(): string | null | Promise<string | null>;
+  /** What he should know before he does. */
+  beforePosting?: string;
   children?: ComponentChildren;
 }) {
   const [lacking, setLacking] = useState<string | null>(null);
+  const noteId = useId();
+  const postButton = (
+    <button type="button" aria-describedby={p.beforePosting && noteId} onClick={async () => setLacking(await p.post())}>
+      Post a copy (backup)
+    </button>
+  );
   return (
     <div class={p.warning ? 'sheet-bar stuck' : 'sheet-bar'}>
       {p.warning}
@@ -148,9 +162,16 @@ export function RecordBar(p: {
         <a class="button" href={p.back.href}>
           {p.back.words}
         </a>
-        <button type="button" onClick={async () => setLacking(await p.post())}>
-          Post a copy (backup)
-        </button>
+        {p.beforePosting ? (
+          <div class="post-option">
+            {postButton}
+            <p class="note" id={noteId}>
+              {p.beforePosting}
+            </p>
+          </div>
+        ) : (
+          postButton
+        )}
         {p.children}
       </nav>
       {lacking && (

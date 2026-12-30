@@ -1,9 +1,9 @@
-import { wordsIn } from '../../../homebrew/guide/words';
+import { wordsIn, type RulesWord } from '../../../homebrew/guide/words';
 import { FeatureText } from '../../FeatureText';
 
-/** Each rules word of a text, explained. */
-export function WordList({ text }: { text: string }) {
-  const words = wordsIn(text);
+/** Each rules word of a text, explained. `find` has the words of a monster, which are said of "it". */
+export function WordList({ text, find = wordsIn }: { text: string; find?(text: string): RulesWord[] }) {
+  const words = find(text);
   if (words.length === 0) return null;
   return (
     <dl class="rules-words">

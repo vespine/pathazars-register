@@ -10,7 +10,7 @@ function withBadge<T>({ value, name, about, usual }: BodyCard<T>): Card<T> {
 }
 
 /** With a card for what it had before he began here, if none of the others has that. */
-function withOwn<T extends string | number>(cards: BodyCard<T>[], own: T, name: string): Card<T>[] {
+export function withOwn<T extends string | number>(cards: BodyCard<T>[], own: T, name: string): Card<T>[] {
   const known = own === '' || cards.some((c) => c.value === own);
   return [...(known ? [] : [{ value: own, name, about: 'What it has now.' }]), ...cards.map(withBadge)];
 }

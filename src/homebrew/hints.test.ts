@@ -3,11 +3,11 @@ import { expect, test } from 'vitest';
 import { builtIn } from '../content';
 import type { Background, ClassDef, Species, Subclass } from '../rules/types';
 import { ABILITY_NAMES } from '../ui/format';
-import { HINTS, lookUp, type Example, type HintId } from './hints';
+import { HINTS, lookUp, type Example, type HomebrewHintId } from './hints';
 
 const all = Object.entries(HINTS).flatMap(([id, { examples }]) => examples.map((e) => [id, e] as const));
-const places = (id: HintId) => HINTS[id].examples.map((e) => e.featureId ?? e.itemId);
-const whys = <T>(id: HintId): [T, string][] => HINTS[id].examples.map((e) => [lookUp(e).item as T, e.why]);
+const places = (id: HomebrewHintId) => HINTS[id].examples.map((e) => e.featureId ?? e.itemId);
+const whys = <T>(id: HomebrewHintId): [T, string][] => HINTS[id].examples.map((e) => [lookUp(e).item as T, e.why]);
 const abilityNames = (ids: string[]) => ids.map((id) => new Map<string, string>(ABILITY_NAMES).get(id)).join(', ');
 
 test.each(all)('%s: its example is included: %j', (_, e: Example) => {

@@ -370,11 +370,13 @@ textarea:focus {
   align-items: flex-start;
 }
 
-.print-option {
+.print-option,
+.post-option {
   flex: 1 1 240px;
 }
 
-.print-option .note {
+.print-option .note,
+.post-option .note {
   margin-top: 4px;
 }
 

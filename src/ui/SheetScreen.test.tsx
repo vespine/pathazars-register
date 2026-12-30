@@ -156,6 +156,7 @@ describe('“Not chosen” where more is stored than counts', () => {
   const couldNotRead = (change: Partial<Loaded>) =>
     takeIn({
       characters: [], unreadable: [], gone: [], homebrew: [], unreadableHomebrew: [], goneHomebrew: [], homebrewFailed: false,
+      monsters: [], unreadableMonsters: [], goneMonsters: [], monstersFailed: false,
       ...change,
     });
   afterEach(resetHomebrew);

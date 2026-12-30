@@ -4,6 +4,7 @@ import { copyOf, newHomebrew, type Homebrew } from '../homebrew/model';
 import { neededBy } from '../homebrew/uses';
 import { derive } from '../rules/derive';
 import type { ClassDef, Species, Subclass } from '../rules/types';
+import { clatterjaw, soggyBottom } from '../test/monsters';
 import { findClashes, makeBackup, mergeImport, readBackup, type Contents } from './backup';
 import { newCharacter, type Character } from './model';
 import { toFile, type Picture } from './picture';
@@ -23,8 +24,8 @@ const named = (name: string, id: string = crypto.randomUUID()): Character => ({
   name,
 });
 
-const only = (...characters: Character[]): Contents => ({ characters, homebrew: [], pictures: new Map() });
-const brew = (...homebrew: Homebrew[]): Contents => ({ characters: [], homebrew, pictures: new Map() });
+const only = (...characters: Character[]): Contents => ({ characters, homebrew: [], monsters: [], pictures: new Map() });
+const brew = (...homebrew: Homebrew[]): Contents => ({ characters: [], homebrew, monsters: [], pictures: new Map() });
 
 const turnipfolk = (change: Partial<Species> = {}, id = 'hb-turnip'): Homebrew => ({
   ...newHomebrew('species'),
@@ -76,7 +77,7 @@ describe('makeBackup', () => {
     full.trackersUsed['barbarian:rage'] = 2;
     full.currentHp = 7;
     const cs = [full, newCharacter()];
-    expect(readBackup(makeBackup(only(...cs), NOW, 'all').text)).toEqual({ ok: true, characters: cs, homebrew: [], pictures: new Map() });
+    expect(readBackup(makeBackup(only(...cs), NOW, 'all').text)).toEqual({ ok: true, characters: cs, homebrew: [], monsters: [], pictures: new Map() });
   });
 
   it('writes the backup file format, indented by two spaces', () => {
@@ -119,7 +120,7 @@ describe('makeBackup', () => {
   });
 
   it('writes homebrew that reads back the same, used or not', () => {
-    const contents = { characters: [named('Brunna')], homebrew: [turnipfolk(), tollKeeper(), collector()], pictures: new Map() };
+    const contents = { characters: [named('Brunna')], homebrew: [turnipfolk(), tollKeeper(), collector()], monsters: [], pictures: new Map() };
     expect(readBackup(makeBackup(contents, NOW, 'all').text)).toEqual({ ok: true, ...contents });
   });
 
@@ -148,23 +149,23 @@ describe('readBackup', () => {
   });
 
   it('accepts an empty backup, with or without a byte-order mark', () => {
-    expect(readBackup(file())).toEqual({ ok: true, characters: [], homebrew: [], pictures: new Map() });
-    expect(readBackup(`\uFEFF${file()}`)).toEqual({ ok: true, characters: [], homebrew: [], pictures: new Map() });
+    expect(readBackup(file())).toEqual({ ok: true, characters: [], homebrew: [], monsters: [], pictures: new Map() });
+    expect(readBackup(`\uFEFF${file()}`)).toEqual({ ok: true, characters: [], homebrew: [], monsters: [], pictures: new Map() });
   });
 
   it('still loads a version 1 file', () => {
     const c = named('Brunna');
-    expect(readBackup(file({ version: 1, characters: [c] }))).toEqual({ ok: true, characters: [c], homebrew: [], pictures: new Map() });
+    expect(readBackup(file({ version: 1, characters: [c] }))).toEqual({ ok: true, characters: [c], homebrew: [], monsters: [], pictures: new Map() });
   });
 
   it('keeps HTML in a homebrew name as plain text', () => {
     const h = turnipfolk({ name: '<img src=x onerror=alert(1)>' });
-    expect(readBackup(file({ homebrew: [h] }))).toEqual({ ok: true, characters: [], homebrew: [h], pictures: new Map() });
+    expect(readBackup(file({ homebrew: [h] }))).toEqual({ ok: true, characters: [], homebrew: [h], monsters: [], pictures: new Map() });
   });
 
   it.each<[string, Record<string, unknown>]>([
-    ['version 4', { version: 4 }],
-    ['version 4 with a changed shape', { version: 4, characters: {}, homebrew: undefined }],
+    ['version 5', { version: 5 }],
+    ['version 5 with a changed shape', { version: 5, characters: {}, homebrew: undefined }],
     ['a newer character', { characters: [{ ...newCharacter(), schemaVersion: 2 }] }],
     [
       'a newer character after a damaged one',
@@ -212,7 +213,7 @@ describe('readBackup', () => {
 
   it('keeps HTML in a name as plain text', () => {
     const c = named('<img src=x onerror=alert(1)>');
-    expect(readBackup(file({ characters: [c] }))).toEqual({ ok: true, characters: [c], homebrew: [], pictures: new Map() });
+    expect(readBackup(file({ characters: [c] }))).toEqual({ ok: true, characters: [c], homebrew: [], monsters: [], pictures: new Map() });
   });
 });
 
@@ -279,9 +280,9 @@ describe('mergeImport', () => {
   });
 
   it('does not change its inputs', () => {
-    const existing = { characters: [named('Mine', 'a')], homebrew: [tollKeeper(), collector()], pictures: new Map() };
+    const existing = { characters: [named('Mine', 'a')], homebrew: [tollKeeper(), collector()], monsters: [], pictures: new Map() };
     const incoming = {
-      pictures: new Map(),
+      monsters: [], pictures: new Map(),
       characters: [{ ...named('One', 'a'), classId: 'hb-toll' }, named('Two', 'a')],
       homebrew: [tollKeeper({ hitDie: 10 }), collector()],
     };
@@ -302,11 +303,12 @@ describe('findClashes', () => {
     const redated = { ...toll, updatedAt: '2020-01-01T00:00:00.000Z' };
     expect(
       findClashes(
-        { characters: [mine, same], homebrew: [folk, toll], pictures: new Map() },
-        { characters: [changedCharacter, other, sameLater], homebrew: [changed, redated, collector()], pictures: new Map() },
+        { characters: [mine, same], homebrew: [folk, toll], monsters: [], pictures: new Map() },
+        { characters: [changedCharacter, other, sameLater], homebrew: [changed, redated, collector()], monsters: [], pictures: new Map() },
       ),
     ).toEqual({
       characters: [{ here: mine, inFile: changedCharacter }],
+      monsters: [],
       homebrew: [{ here: folk, inFile: changed }],
     });
   });
@@ -349,8 +351,8 @@ describe('mergeImport with homebrew', () => {
   const itemNamed = (contents: Contents, name: string) => contents.homebrew.find((h) => h.item.name === name)!;
 
   it.each(['addMissing', 'replace', 'keepBoth'] as const)('does not write homebrew that differs only in its dates (%s)', (onClash) => {
-    const here = { characters: [], homebrew: [turnipfolk(), tollKeeper(), collector()], pictures: new Map() };
-    const merged = mergeImport(here, { characters: [player], homebrew: here.homebrew.map(older), pictures: new Map() }, onClash, []);
+    const here = { characters: [], homebrew: [turnipfolk(), tollKeeper(), collector()], monsters: [], pictures: new Map() };
+    const merged = mergeImport(here, { characters: [player], homebrew: here.homebrew.map(older), monsters: [], pictures: new Map() }, onClash, []);
     expect(merged).toEqual(only(player));
   });
 
@@ -368,7 +370,7 @@ describe('mergeImport with homebrew', () => {
     const incoming = {
       characters: [player],
       homebrew: [turnipfolk({ speed: 25 }), tollKeeper({ hitDie: 10 }), collector({ description: 'New' })],
-      pictures: new Map(),
+      monsters: [], pictures: new Map(),
     };
     const merged = mergeImport(here, incoming, 'keepBoth', []);
     const [folk, toll, coll] = ['Turnipfolk (2)', 'Toll Keeper (2)', 'Collector (2)'].map((n) => itemNamed(merged, n));
@@ -397,7 +399,7 @@ describe('mergeImport with homebrew', () => {
     const picks = ['taken-back:hb-collector', 'hb-collector', 'taken-back:thief', 'taken-back:hb-gone'];
     const c = { ...player, choices: { 'hb-toll:path': picks } };
     const here = brew(tollKeeper(), collector());
-    const merged = mergeImport(here, { characters: [c], homebrew: [tollKeeper({ hitDie: 10 }), collector()], pictures: new Map() }, 'keepBoth', []);
+    const merged = mergeImport(here, { characters: [c], homebrew: [tollKeeper({ hitDie: 10 }), collector()], monsters: [], pictures: new Map() }, 'keepBoth', []);
     const [toll, coll] = [itemNamed(merged, 'Toll Keeper (2)').id, itemNamed(merged, 'Collector (2)').id];
     expect(coll).not.toBe('hb-collector');
     expect(merged.characters[0]!.choices).toEqual({
@@ -448,7 +450,7 @@ describe('mergeImport with homebrew', () => {
     const copy = tollKeeper({ name: 'Copy', subclassesFrom: 'hb-toll' }, 'hb-copy');
     const merged = mergeImport(
       brew(tollKeeper(), lamplighter('a')),
-      { characters: [{ ...named('Ivy'), backgroundId: 'hb-lamp' }], homebrew: [copy, tollKeeper({ hitDie: 10 }), lamplighter('b')], pictures: new Map() },
+      { characters: [{ ...named('Ivy'), backgroundId: 'hb-lamp' }], homebrew: [copy, tollKeeper({ hitDie: 10 }), lamplighter('b')], monsters: [], pictures: new Map() },
       'keepBoth',
       [],
     );
@@ -459,7 +461,7 @@ describe('mergeImport with homebrew', () => {
 
   it('copies an unchanged subclass whose class moved, so the character still has it', () => {
     const here = brew(tollKeeper(), collector());
-    const file = { characters: [player], homebrew: [collector(), tollKeeper({ hitDie: 10 })], pictures: new Map() };
+    const file = { characters: [player], homebrew: [collector(), tollKeeper({ hitDie: 10 })], monsters: [], pictures: new Map() };
     const merged = mergeImport(here, file, 'keepBoth', []);
     const library = buildLibrary([...here.homebrew, ...merged.homebrew]);
     const names = derive(merged.characters[0]!, library).choices.flatMap((a) => a.choice.options.filter((o) => a.chosen.includes(o.id)).map((o) => o.name));
@@ -469,7 +471,7 @@ describe('mergeImport with homebrew', () => {
   });
 
   it.each(['addMissing', 'replace', 'keepBoth'] as const)('never writes over homebrew it cannot read (%s)', (onClash) => {
-    const merged = mergeImport(brew(collector()), { characters: [player], homebrew: [tollKeeper(), collector()], pictures: new Map() }, onClash, ['hb-toll']);
+    const merged = mergeImport(brew(collector()), { characters: [player], homebrew: [tollKeeper(), collector()], monsters: [], pictures: new Map() }, onClash, ['hb-toll']);
     const toll = itemNamed(merged, 'Toll Keeper');
     expect(toll.id).not.toBe('hb-toll');
     expect(merged.characters[0]!.classId).toBe(toll.id);
@@ -479,7 +481,7 @@ describe('mergeImport with homebrew', () => {
 
   it.each(['replace', 'keepBoth'] as const)('keeps every item of a repeated id, and characters use the first (%s)', (onClash) => {
     const twice = [turnipfolk({ speed: 10 }), turnipfolk({ speed: 20 }), turnipfolk({ speed: 30 })];
-    const merged = mergeImport(only(), { characters: [player], homebrew: twice, pictures: new Map() }, onClash, []);
+    const merged = mergeImport(only(), { characters: [player], homebrew: twice, monsters: [], pictures: new Map() }, onClash, []);
     expect(merged.homebrew.map((h) => (h.item as Species).speed)).toEqual([10, 20, 30]);
     expect(new Set(merged.homebrew.map((h) => h.id)).size).toBe(3);
     expect(merged.characters[0]!.speciesId).toBe(merged.homebrew[0]!.id);
@@ -493,23 +495,23 @@ describe('mergeImport with homebrew', () => {
   });
 
   it('adding what is missing leaves everything here, and what comes in uses it', () => {
-    const here = { characters: [{ ...player, level: 4 }], homebrew: [turnipfolk(), tollKeeper()], pictures: new Map() };
+    const here = { characters: [{ ...player, level: 4 }], homebrew: [turnipfolk(), tollKeeper()], monsters: [], pictures: new Map() };
     const visitor = { ...player, id: 'visitor' };
     const missing = collector();
     const file = {
       characters: [player, visitor],
       homebrew: [turnipfolk({ speed: 25 }), missing, tollKeeper({ hitDie: 10 })],
-      pictures: new Map(),
+      monsters: [], pictures: new Map(),
     };
-    expect(mergeImport(here, file, 'addMissing', [])).toEqual({ characters: [visitor], homebrew: [missing], pictures: new Map() });
+    expect(mergeImport(here, file, 'addMissing', [])).toEqual({ characters: [visitor], homebrew: [missing], monsters: [], pictures: new Map() });
   });
 
   it('adding what is missing leaves out every version in the file of what is here', () => {
-    const here = { characters: [player], homebrew: [turnipfolk()], pictures: new Map() };
+    const here = { characters: [player], homebrew: [turnipfolk()], monsters: [], pictures: new Map() };
     const file = {
       characters: [{ ...player, level: 2 }, player, { ...player, level: 3 }],
       homebrew: [turnipfolk({ speed: 10 }), turnipfolk(), turnipfolk({ speed: 20 })],
-      pictures: new Map(),
+      monsters: [], pictures: new Map(),
     };
     expect(mergeImport(here, file, 'addMissing', [])).toEqual(only());
   });
@@ -518,7 +520,7 @@ describe('mergeImport with homebrew', () => {
     const file = {
       characters: [player, { ...player, name: 'Second' }],
       homebrew: [turnipfolk({ speed: 10 }), turnipfolk({ speed: 20 })],
-      pictures: new Map(),
+      monsters: [], pictures: new Map(),
     };
     const merged = mergeImport(only(), file, 'addMissing', []);
     expect(merged.homebrew.map((h) => (h.item as Species).speed)).toEqual([10, 20]);
@@ -529,7 +531,7 @@ describe('mergeImport with homebrew', () => {
 
   it('adding what is missing brings in what cannot be read here under a new id, with what needs it', () => {
     const here = brew(collector({ description: 'Mine' }));
-    const file = { characters: [player], homebrew: [tollKeeper(), collector(), turnipfolk()], pictures: new Map() };
+    const file = { characters: [player], homebrew: [tollKeeper(), collector(), turnipfolk()], monsters: [], pictures: new Map() };
     const merged = mergeImport(here, file, 'addMissing', ['hb-toll', 'bram']);
     const [bram] = merged.characters;
     expect([bram!.id, ...merged.homebrew.map((h) => h.id)]).not.toEqual(
@@ -544,7 +546,7 @@ describe('mergeImport with homebrew', () => {
 
   it('gives the same sheet on an empty device', () => {
     const all = [turnipfolk({ speed: 25 }), tollKeeper(), collector(), copyOf('species', turnipfolk().item)];
-    const text = makeBackup({ characters: [player], homebrew: neededBy([player], all), pictures: new Map() }, NOW, 'one').text;
+    const text = makeBackup({ characters: [player], homebrew: neededBy([player], all), monsters: [], pictures: new Map() }, NOW, 'one').text;
     const read = readBackup(text);
     if (!read.ok) throw new Error(read.message);
     const merged = mergeImport(only(), read, 'keepBoth', []);
@@ -557,7 +559,7 @@ describe('pictures in a file', () => {
   const thora = named('Thora', 'a');
   const wick = named('Wick', 'b');
   const withPictures = (characters: Character[], ...pictures: [string, Picture][]): Contents => ({
-    characters, homebrew: [], pictures: new Map(pictures),
+    characters, homebrew: [], monsters: [], pictures: new Map(pictures),
   });
 
   it('a backup without any is byte for byte as it was before there were pictures', () => {
@@ -658,7 +660,7 @@ describe('pictures in a file', () => {
     });
 
     it.each(ANSWERS)('go to the new id when a stored record that cannot be opened has the old one (%s)', (answer) => {
-      const merged = mergeImport({ ...only(), pictures: new Map([['a', mine]]) }, withPictures([thora], ['a', theirs]), answer, ['a']);
+      const merged = mergeImport({ ...only(), monsters: [], pictures: new Map([['a', mine]]) }, withPictures([thora], ['a', theirs]), answer, ['a']);
       const [saved] = merged.characters;
       expect(saved!.id).not.toBe('a');
       expect([...merged.pictures]).toEqual([[saved!.id, theirs]]);
@@ -677,6 +679,119 @@ describe('pictures in a file', () => {
       expect(replaced.characters.map((c) => c.level)).toEqual([1, 2]);
       expect(replaced.characters[0]!.id).toBe('a');
       expect([...replaced.pictures.keys()]).toEqual(replaced.characters.map((c) => c.id));
+    });
+  });
+});
+
+describe('monsters in a file', () => {
+  const thora = named('Thora', 'a');
+  const crocodile = clatterjaw();
+  const contents = (change: Partial<Contents>): Contents => ({ ...only(), ...change });
+  const pictured = (id: string, fill: number) => new Map([[id, pictureOf(fill)]]);
+  const v4 = (change: Record<string, unknown>) => file({ version: 4, characters: [], monsters: [crocodile], ...change });
+
+  it('a backup with some is version 4 and reads back the same, secret and picture included', () => {
+    const all = contents({
+      characters: [thora], homebrew: [turnipfolk()], monsters: [crocodile, soggyBottom()],
+      pictures: new Map([['a', pictureOf(1)], [crocodile.id, pictureOf(2)]]),
+    });
+    const { text } = makeBackup(all, NOW, 'all');
+    expect(JSON.parse(text).version).toBe(4);
+    expect(readBackup(text)).toEqual({ ok: true, ...all });
+  });
+
+  it('a backup without any is byte for byte as it was before there were monsters', () => {
+    const { text } = makeBackup(contents({ characters: [thora], pictures: pictured('a', 1) }), NOW, 'all');
+    const before = {
+      format: 'pathazar-backup', version: 3, exportedAt: NOW.toISOString(), characters: [thora], homebrew: [],
+      pictures: [toFile('a', pictureOf(1))],
+    };
+    expect(text).toBe(JSON.stringify(before, null, 2));
+  });
+
+  it('one alone, without a picture, reads back the same, and gives the file its name', () => {
+    const one = makeBackup(contents({ monsters: [crocodile] }), NOW, 'one');
+    expect(readBackup(one.text)).toEqual({ ok: true, ...contents({ monsters: [crocodile] }) });
+    expect(one.filename).toBe('clatterjaw-2026-12-26.pathazar.json');
+    expect(makeBackup(contents({ monsters: [soggyBottom({ name: ' ' })] }), NOW, 'one').filename).toBe(
+      'monster-2026-12-26.pathazar.json',
+    );
+  });
+
+  it('only the pictures of what is in it go in', () => {
+    const { text } = makeBackup(contents({ monsters: [crocodile], pictures: pictured('mon-other', 1) }), NOW, 'one');
+    expect(text).not.toContain('pictures');
+  });
+
+  it('only version 4 has any', () => {
+    expect(readBackup(file({ version: 3, pictures: [], monsters: [crocodile] }))).toEqual({ ok: true, ...only() });
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['no list of monsters', { monsters: undefined }],
+    ['monsters that are not a list', { monsters: {} }],
+    ['one damaged among good ones', { monsters: [crocodile, { ...soggyBottom(), danger: '99' }] }],
+    ['Armor Class of a million', { monsters: [clatterjaw({ own: { armorClass: 1_000_000 } })] }],
+    ['a damaged character beside a good one', { characters: [{}] }],
+    ['a picture without its monster', { pictures: [toFile('mon-other', pictureOf(1))] }],
+    ['a damaged picture', { pictures: [{ ...toFile(crocodile.id, pictureOf(1)), jpeg: btoa('<html></html>') }] }],
+    ['two pictures of one monster', { pictures: [toFile(crocodile.id, pictureOf(1)), toFile(crocodile.id, pictureOf(2))] }],
+    ['pictures that are not a list', { pictures: null }],
+    ['a character with the id of a monster', { characters: [named('Thora', crocodile.id)] }],
+  ])('refuses the whole file for %s', (_, change) => {
+    expect(readBackup(v4(change))).toEqual(refused(DAMAGED));
+  });
+
+  it('a newer monster is called newer, even beside a damaged one', () => {
+    expect(readBackup(v4({ monsters: [{}, { ...crocodile, schemaVersion: 2 }] }))).toEqual(refused(NEWER));
+  });
+
+  it('keeps HTML in a name as plain text', () => {
+    const name = '<img src=x onerror=alert(1)>';
+    expect(readBackup(v4({ monsters: [clatterjaw({ name })] }))).toMatchObject({ ok: true, monsters: [{ name }] });
+  });
+
+  describe('when restored', () => {
+    const changed = clatterjaw({ look: 'Fewer teeth.' });
+    const here = contents({ monsters: [crocodile], pictures: pictured(crocodile.id, 1) });
+    const from = contents({ monsters: [changed], pictures: pictured(crocodile.id, 2) });
+
+    it('are asked about if they differ by more than their dates, or by their picture', () => {
+      expect(findClashes(here, from).monsters).toEqual([{ here: crocodile, inFile: changed }]);
+      const redated = { ...crocodile, updatedAt: '2020-01-01T00:00:00.000Z' };
+      expect(findClashes(here, contents({ monsters: [redated] })).monsters).toEqual([]);
+      expect(findClashes(here, contents({ monsters: [redated], pictures: pictured(crocodile.id, 2) })).monsters).toHaveLength(1);
+    });
+
+    it('follow the answer, each with its picture', () => {
+      expect(mergeImport(here, from, 'addMissing', [])).toEqual(only());
+      expect(mergeImport(here, from, 'replace', [])).toEqual(from);
+      const both = mergeImport(here, from, 'keepBoth', []);
+      const { id } = both.monsters[0]!;
+      expect(id).toMatch(/^mon-/);
+      expect(id).not.toBe(crocodile.id);
+      expect(both).toEqual(contents({ monsters: [{ ...changed, id }], pictures: pictured(id, 2) }));
+    });
+
+    it('a picture that is missing here comes alone', () => {
+      const [without, withOne] = [contents({ monsters: [crocodile] }), contents({ monsters: [crocodile], pictures: pictured(crocodile.id, 2) })];
+      expect(mergeImport(without, withOne, 'keepBoth', [])).toEqual(contents({ pictures: pictured(crocodile.id, 2) }));
+    });
+
+    it.each(['addMissing', 'replace', 'keepBoth'] as const)('never write over one that cannot be opened (%s)', (answer) => {
+      const [saved] = mergeImport(only(), from, answer, [crocodile.id]).monsters;
+      expect(saved!.id).not.toBe(crocodile.id);
+      expect(saved!.name).toBe('Clatterjaw');
+    });
+
+    it('never share an id, and so a picture, with a character', () => {
+      const odd = contents({ characters: [named('Thora', crocodile.id)], pictures: pictured(crocodile.id, 1) });
+      const monsters = mergeImport(odd, from, 'replace', []);
+      expect(monsters.monsters[0]!.id).not.toBe(crocodile.id);
+      expect([...monsters.pictures.keys()]).toEqual([monsters.monsters[0]!.id]);
+      const characters = mergeImport(here, odd, 'replace', []);
+      expect(characters.characters[0]!.id).not.toBe(crocodile.id);
+      expect([...characters.pictures.keys()]).toEqual([characters.characters[0]!.id]);
     });
   });
 });

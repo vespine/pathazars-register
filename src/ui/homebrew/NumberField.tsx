@@ -11,7 +11,9 @@ const written = (n: number | null): string => (n === null ? '' : String(n).repla
  * else is explained, and the number from before he began typing is put back.
  */
 export function NumberField(p: {
+  id?: string;
   label: string;
+  note?: string;
   hint?: HintId;
   /** null shows as blank. */
   value: number | null;
@@ -24,7 +26,8 @@ export function NumberField(p: {
   onBlank?(): void;
 }) {
   const { value, least = 0, most = BIGGEST_NUMBER, step = 1 } = p;
-  const id = useId();
+  const ownId = useId();
+  const id = p.id ?? ownId;
   const hintId = `${id}-hint`;
   /** What he typed, kept until he leaves the field, or longer if it needs mending. */
   const [typed, setTyped] = useState<string | null>(null);
@@ -60,7 +63,7 @@ export function NumberField(p: {
       inputMode="numeric"
       autocomplete="off"
       aria-invalid={invalid}
-      aria-describedby={invalid ? hintId : undefined}
+      aria-describedby={invalid ? hintId : p.note && `${id}-note`}
       value={text}
       onInput={(e) => enter(e.currentTarget.value)}
       onBlur={() => !invalid && setTyped(null)}
@@ -98,6 +101,11 @@ export function NumberField(p: {
         <span class="hint" id={hintId}>
           Use a whole number from {written(least)} to {most}
         </span>
+      )}
+      {p.note && (
+        <p class="note" id={`${id}-note`}>
+          {p.note}
+        </p>
       )}
       {p.hint && <Hint id={p.hint} of={p.label} />}
     </div>

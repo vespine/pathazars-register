@@ -5,7 +5,7 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { makeBackup } from '../../character/backup';
 import { builtIn } from '../../content';
-import { HINTS, type HintId } from '../../homebrew/hints';
+import { HINTS, type HomebrewHintId } from '../../homebrew/hints';
 import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../../homebrew/model';
 import * as db from '../../storage/db';
 import { App } from '../App';
@@ -40,14 +40,14 @@ const isOn = () => [hintSwitch().textContent, hintSwitch().getAttribute('aria-pr
 const shown = () => [...document.querySelectorAll('.form-hint')];
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
-const PARTS: Record<HomebrewKind, HintId[]> = {
+const PARTS: Record<HomebrewKind, HomebrewHintId[]> = {
   species: ['creatureType', 'size', 'speed', 'traits'],
   background: ['abilityScores', 'backgroundSkills', 'tool', 'feat', 'equipment'],
   class: ['hitDie', 'saves', 'weapons', 'armor', 'tool', 'classSkills', 'equipment', 'suggestedScores', 'levels'],
   subclass: ['parentClass', 'subclass'],
 };
 
-test.each(Object.entries(PARTS) as [HomebrewKind, HintId[]][])('every part of a blank %s has a hint, in order, and the switch comes first', async (kind, ids) => {
+test.each(Object.entries(PARTS) as [HomebrewKind, HomebrewHintId[]][])('every part of a blank %s has a hint, in order, and the switch comes first', async (kind, ids) => {
   await open(blank(kind));
   expect(shown().map((h) => h.querySelector('span')!.textContent)).toEqual(ids.map((id) => HINTS[id].text));
   expect(document.querySelector('.form button')).toBe(hintSwitch());
@@ -182,7 +182,7 @@ test('the setting isn’t in a backup, and doesn’t disturb what else is rememb
   await db.writeHintsOff(true);
   expect((await db.readMeta()).lastFullBackup).toBe('2026-01-01T00:00:00.000Z');
   const { characters, homebrew } = await db.loadAll();
-  expect(makeBackup({ characters, homebrew, pictures: new Map() }, new Date(), 'all').text).not.toMatch(/hints/i);
+  expect(makeBackup({ characters, homebrew, monsters: [], pictures: new Map() }, new Date(), 'all').text).not.toMatch(/hints/i);
 });
 
 test('how many traits are usual is said once, with hints on or off', async () => {

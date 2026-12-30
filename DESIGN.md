@@ -46,7 +46,7 @@ The gap to fill: a friendly sheet with an equally friendly homebrew class form.
 - An APK or app store release
 - Automating unusual homebrew powers (see section 6)
 - Multiclassing **[proposed]**
-- Dice roller, combat tracker, monsters or Dungeon Master tools **[proposed]**
+- Dice roller, combat tracker or other Dungeon Master tools. Making monsters is in: see section 3
 
 ### It has failed if
 
@@ -104,6 +104,22 @@ Rough layout, to be refined with the owner:
 ### Multiple characters
 
 - Save, open, duplicate and delete characters. Confirm before deleting. **[proposed]**
+
+### The monster catalogue
+
+A sign on the opening page leads to Phineas's catalogue of the monsters that he has made up. Each has a page with two sides, and each side can be printed.
+
+- **For everyone:** its picture or a shadow figure, its name, what it looks like and Phineas's sales pitch. No numbers, and nothing that hints at a secret.
+- **For the Dungeon Master:** its secret first, then a stat block as the SRD lays one out.
+
+**Phineas has a few questions** makes one in six steps, for someone with only an idea: what it is, how big and how dangerous, what it does, what makes it special, whether it has a secret, and a look over it all. Every step can be skipped. **The whole form** is a second view of the same monster, with every part on one page.
+
+- **Its danger gives its numbers.** They are worked out from it each time, and not stored. What he has set or written himself is stored, and is never changed for him.
+- **A nudge** makes it a little tougher or weaker, and says what that did, such as "Hit Points 45, was 38".
+- **Ideas** are ours, or reworded from the SRD. They are written without the numbers that the danger gives. Where a text leaves the number off after "Saving Throw: DC", "escape DC" or "successful DC", the page puts it in.
+- **Phineas's remarks** compare it with the SRD's monsters of the same danger. They are never a rule, and nothing is refused.
+
+The full design is in the [monster catalogue spec](docs/superpowers/specs/2026-12-30-monster-catalogue-design.md).
 
 ## 4. Rules editions
 
@@ -254,7 +270,7 @@ Editing homebrew updates the characters that use it. Deleting something in use n
 - **Form:** an installable web app (PWA), added from Chrome with "Install app" or "Add to Home screen".
 - **Offline:** fully usable after the first load.
 - **Hosting:** free static hosting over HTTPS. GitHub Pages is the first choice; Cloudflare Pages is the alternative.
-- **Data:** characters, their pictures and homebrew are stored on the tablet only. No server, no login.
+- **Data:** characters, homebrew, monsters and pictures are stored on the tablet only. No server, no login.
 
 ### Protecting his data
 
@@ -310,6 +326,9 @@ The home page has its own comparison in [its design](docs/superpowers/specs/2026
 
 - Looks after unfinished entries. The name nods to Phineas Gage, so he is relaxed about things with holes in them.
 - He speaks in the "still to choose" list. Example: *"No background given. I've had worse gaps."*
+- He also has a business of his own, which Pathazar needn't know about: the monster catalogue. *Slightly used. No refunds.*
+- There he is a lizard who sells things from under his coat: relaxed, a little shady and very pleased with everything he is shown. He speaks in the headings, sales pitches and remarks. Whatever explains a rule is said plainly, and not by him.
+- He is never unkind about what a child has made.
 
 ### Patamander, the cousin **[proposed]**
 
@@ -335,6 +354,9 @@ The other screens open with:
 | Homebrew class form | Register an unheard-of calling |
 | Export a backup | Post a copy |
 | Delete a character | Strike from the register |
+| Monsters | Phineas's Monster Catalogue |
+| New monster | List a new monster |
+| The guide to a monster | Phineas has a few questions |
 
 This document uses the plain names for clarity.
 
@@ -398,6 +420,7 @@ Export and import must work before he relies on the app for a real character.
 
 1. What class does the son want to invent first? Use it as the real test of the homebrew form.
 2. What should it look like? Start from the whimsical register idea in section 9, and show him two or three options before settling on a style.
+3. What do children make of Phineas's questions? Watch one make a monster without help, and see which step is slow and which ideas are never tapped.
 
 ## 13. First message for Claude Code
 
