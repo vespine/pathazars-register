@@ -442,11 +442,7 @@
     font-size: 0.95rem;
   }
 
-  .catalogue .sheet-bar .toolbar > .note {
-    width: 100%;
-  }
-
-  .catalogue .print-option {
+  .catalogue :is(.print-option, .post-option) {
     flex-basis: 200px;
   }
 

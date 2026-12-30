@@ -58,7 +58,7 @@ A nudge is one step: *tougher* or *weaker*, *hits harder* or *softer*, *harder* 
 ## Constraints
 
 - A monster is a new kind of record, kept apart. Nothing about how characters, homebrew and pictures are stored changes, and an older copy of the app still opens all of them.
-- Monsters and their pictures are in full backups, and one can be posted alone. As the file holds the secret, the app says so: "This is for a Dungeon Master. The secret is in it."
+- Monsters and their pictures are in full backups, and one can be posted alone. As the file holds the secret, the app says so: "The copy has both sides in it, so it is for a Dungeon Master." It doesn't mention the secret, as players may read it.
 - The secret is never on the side for everyone, its print, the catalogue's pages, or in what a screen reader is given there.
 - Rules facts come from SRD 5.2.1 only. Ideas are our own or reworded from it. Nothing from the purchased books, and none of the family's own monsters.
 - Everything can be left empty, and nothing is refused for balance.

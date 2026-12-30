@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters, their pictures and homebrew are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters, homebrew and monsters, with their pictures, are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -15,10 +15,10 @@ When a new version has been published, the app says so the next time it is opene
 
 ## Backup and PDF are different things
 
-- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another. **Post a copy of everything** takes all the characters, their pictures and homebrew. A copy of one character brings its picture and the homebrew it uses. A file with pictures needs this version of the app or a newer one.
+- **Post a copy (backup)** saves a file that **Load a copy (restore)** can bring back, on this device or another. **Post a copy of everything** takes all the characters, homebrew, monsters and pictures. A copy of one character brings its picture and the homebrew it uses. A copy of one monster brings its picture and both sides of its page, so give it only to a Dungeon Master. A file with pictures or monsters needs this version of the app or a newer one.
 - **Print or save as PDF** makes a copy for paper. A PDF cannot be loaded back in.
 
-Clearing Chrome's data erases the characters and homebrew, so post a copy of everything regularly.
+Clearing Chrome's data erases the characters, homebrew and monsters, so post a copy of everything regularly.
 
 Files made from purchased books are for private use. Never put them in this repository, which is public.
 

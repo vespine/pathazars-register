@@ -93,8 +93,8 @@ export function CatalogueScreen({ notices }: { notices: ComponentChildren }) {
           </a>
         </div>
         <p class="kept-here">
-          Monsters are kept only on this device, as characters are. “Post a copy of everything (backup)”, below the roll,
-          takes them too.
+          Monsters, characters and homebrew are kept only on this device. “Post a copy of everything (backup)”, below the
+          roll, takes them all.
         </p>
         {board.boxes}
       </div>

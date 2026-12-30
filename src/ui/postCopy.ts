@@ -89,8 +89,8 @@ export function postHomebrew(h: Homebrew): string | null {
   return inOne(warnings);
 }
 
-/** To be said wherever one monster is posted alone. */
-export const SECRET_INSIDE = 'This is for a Dungeon Master. The secret is in it.';
+/** To be said wherever one monster is posted alone. It mustn't tell a player that there is a secret. */
+export const SECRET_INSIDE = 'The copy has both sides in it, so it is for a Dungeon Master.';
 
 /** One monster, with its picture and its secret. `isLatest` is false if it could not be read just now. */
 export async function postMonster(m: Monster, isLatest = true): Promise<string | null> {

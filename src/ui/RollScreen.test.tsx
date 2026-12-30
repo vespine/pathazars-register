@@ -78,7 +78,7 @@ test('an empty roll offers to sign, and says where characters are kept', async (
   await openRoll();
   expect(
     screen.getByText(
-      "Characters and homebrew are kept only on this device. Clearing Chrome's data erases them, so post a copy (backup) regularly.",
+      "Characters, homebrew and monsters are kept only on this device. Clearing Chrome's data erases them, so post a copy (backup) regularly.",
     ),
   ).toBeDefined();
   expect(button('Post a copy of everything (backup)').disabled).toBe(true);
@@ -541,7 +541,7 @@ test('the about page gives the attribution and disclaimer', async () => {
   const text = [...document.querySelectorAll('p')].map((p) => p.textContent);
   expect(text).toContain(ATTRIBUTION);
   expect(text).toContain(DISCLAIMER);
-  expect(text).toContain('The pictures you add stay on this device. They are also in the copies you post (backup).');
+  expect(text).toContain('Your characters, homebrew and monsters, and the pictures you add, stay on this device. They are also in the copies you post (backup).');
   expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
     'https://www.dndbeyond.com/srd',
     'https://creativecommons.org/licenses/by/4.0/legalcode',

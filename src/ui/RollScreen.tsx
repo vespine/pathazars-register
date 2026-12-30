@@ -176,7 +176,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
         </a>
       </div>
       <p class="kept-here">
-        Characters and homebrew are kept only on this device. Clearing Chrome's data erases them, so
+        Characters, homebrew and monsters are kept only on this device. Clearing Chrome's data erases them, so
         post a copy (backup) regularly.
       </p>
       {board.boxes}

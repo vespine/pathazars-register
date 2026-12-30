@@ -144,6 +144,11 @@ export function RecordBar(p: {
 }) {
   const [lacking, setLacking] = useState<string | null>(null);
   const noteId = useId();
+  const postButton = (
+    <button type="button" aria-describedby={p.beforePosting && noteId} onClick={async () => setLacking(await p.post())}>
+      Post a copy (backup)
+    </button>
+  );
   return (
     <div class={p.warning ? 'sheet-bar stuck' : 'sheet-bar'}>
       {p.warning}
@@ -151,17 +156,15 @@ export function RecordBar(p: {
         <a class="button" href={p.back.href}>
           {p.back.words}
         </a>
-        <button
-          type="button"
-          aria-describedby={p.beforePosting && noteId}
-          onClick={async () => setLacking(await p.post())}
-        >
-          Post a copy (backup)
-        </button>
-        {p.beforePosting && (
-          <p class="note" id={noteId}>
-            {p.beforePosting}
-          </p>
+        {p.beforePosting ? (
+          <div class="post-option">
+            {postButton}
+            <p class="note" id={noteId}>
+              {p.beforePosting}
+            </p>
+          </div>
+        ) : (
+          postButton
         )}
         {p.children}
       </nav>

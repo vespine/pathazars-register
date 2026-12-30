@@ -302,6 +302,21 @@ test('wherever one is posted alone, he is told first that the secret is in it', 
   expect(readBackup(sent.mock.lastCall![1])).toMatchObject({ ok: true, monsters: [misterLid()] });
 });
 
+test('what he is told before posting one gives away nothing, and is under its button', async () => {
+  expect(SECRET_INSIDE).toBe('The copy has both sides in it, so it is for a Dungeon Master.');
+  // Said for every monster, with a secret or without.
+  await openPage(soggyBottom());
+  expect(screen.getByText(SECRET_INSIDE).parentElement).toBe(button(POST).parentElement);
+  expect(document.body.textContent).not.toMatch(/secret/i);
+});
+
+test('the catalogue says where monsters are kept, and what a backup of everything holds', async () => {
+  await openCatalogue();
+  expect(document.querySelector('.kept-here')!.textContent).toBe(
+    'Monsters, characters and homebrew are kept only on this device. “Post a copy of everything (backup)”, below the roll, takes them all.',
+  );
+});
+
 test('a posted monster that could not be read just now may be out of date, and he is told', async () => {
   vi.spyOn(download, 'downloadText').mockImplementation(() => {});
   await openCatalogue(misterLid());
