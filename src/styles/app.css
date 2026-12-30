@@ -1085,6 +1085,40 @@ h2 + .dialog-buttons {
   border-top: 0;
 }
 
+/* A picture being put in place. */
+.placing {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.placing canvas {
+  /* All of the dialog fits on the screen: 350px is the rest of it. Four wide for five tall. */
+  width: min(100%, max(160px, (100dvh - 350px) * 0.8));
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  cursor: move;
+  /* A finger on it moves the picture, not the page. */
+  touch-action: none;
+}
+
+/* A very long name would push the buttons out of reach, as a finger on the picture doesn't scroll. */
+dialog:has(.placing) h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.placing .toolbar {
+  justify-content: center;
+}
+
+.placing button {
+  min-width: 7rem;
+}
+
 /* The keyboard is open, so the list gets what room there is. */
 @media (max-height: 520px) {
   .dialog-body > * {
