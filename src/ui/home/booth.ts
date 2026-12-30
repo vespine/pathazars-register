@@ -1,13 +1,9 @@
 // Everything that changes with a new drawing of the booth. The README has the steps.
 
 import picture from '../../art/booth.webp';
+import type { SceneDrawing } from './Scene';
 
-export const BOOTH: {
-  src: string;
-  width: number;
-  height: number;
-  /** Read out in place of the picture. */
-  alt: string;
+export const BOOTH: SceneDrawing & {
   /**
    * Posters in the picture, in the order that they are filled: the left edge and the width in parts of
    * the picture's width, the top edge and the height in parts of its height, before the tilt, in

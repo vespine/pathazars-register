@@ -1,7 +1,6 @@
 import type { Character } from '../character/model';
 import { isHomebrewId, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { itemName } from '../homebrew/onSheet';
-import type { Monster } from '../monsters/model';
 import { pickedOptions } from '../rules/choices';
 import type { ActiveChoice, Sheet, SheetFeature, TrackerNow } from '../rules/derive';
 import type { Ability, Library, Option, Restored, Tracker } from '../rules/types';
@@ -17,8 +16,6 @@ export const ABILITY_NAMES: [Ability, string][] = [
 ];
 
 export const displayName = (c: Character): string => c.name.trim() || 'Unnamed';
-
-export const monsterName = (m: Monster): string => m.name.trim() || 'Unnamed monster';
 
 export const KIND_NAMES: Record<HomebrewKind, string> = {
   species: 'Species',

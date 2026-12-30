@@ -6,6 +6,8 @@ import { GuideRoute } from './homebrew/guide/GuideRoute';
 import { HomebrewRoute } from './homebrew/HomebrewRoute';
 import { HomebrewScreen } from './homebrew/HomebrewScreen';
 import { HomebrewNotice, LibraryProvider } from './LibraryContext';
+import { CatalogueScreen } from './monsters/CatalogueScreen';
+import { ChangeMonsterRoute, MonsterRoute } from './monsters/MonsterRoute';
 import { RollScreen } from './RollScreen';
 import { SheetRoute } from './SheetRoute';
 import { useAnyFailed } from './unsaved';
@@ -34,6 +36,31 @@ export function App() {
             }
           />
         </LibraryProvider>
+      </main>
+    );
+  }
+  if (route.screen === 'monsters') {
+    return (
+      <main class="home catalogue">
+        <h1 class="visually-hidden">{title}</h1>
+        <CatalogueScreen
+          notices={
+            <>
+              <UpdatePrompt />
+              {warning}
+            </>
+          }
+        />
+      </main>
+    );
+  }
+  if (route.screen === 'monster' || route.screen === 'changeMonster') {
+    const Screen = route.screen === 'monster' ? MonsterRoute : ChangeMonsterRoute;
+    return (
+      <main class="home catalogue">
+        <h1 class="visually-hidden">{title}</h1>
+        <UpdatePrompt />
+        <Screen key={route.id} id={route.id} warning={warning} />
       </main>
     );
   }

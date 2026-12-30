@@ -1,12 +1,13 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 
 /** The PDF's suggested filename comes from this, so it keeps only what a filename allows. */
-const printTitle = (name: string): string =>
-  name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').replace(/\s+/g, ' ').trim() || 'Unnamed character';
+const printTitle = (name: string, what: string): string =>
+  name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').replace(/\s+/g, ' ').trim() || `Unnamed ${what}`;
 
 /** Opens the print screen. While this is shown, the browser's own print menu gives the same page. */
-export function PrintButton({ name, descriptions }: {
+export function PrintButton({ name, what = 'character', descriptions }: {
   name: string;
+  what?: 'character' | 'monster';
   /** Whether to print what each spell does. Only for a character with spells. */
   descriptions?: { on: boolean; onChange(on: boolean): void };
 }) {
@@ -16,7 +17,7 @@ export function PrintButton({ name, descriptions }: {
   useLayoutEffect(() => {
     const appTitle = document.title;
     const before = () => {
-      document.title = printTitle(name);
+      document.title = printTitle(name, what);
     };
     const after = () => {
       document.title = appTitle;
@@ -28,7 +29,7 @@ export function PrintButton({ name, descriptions }: {
       removeEventListener('afterprint', after);
       after();
     };
-  }, [name]);
+  }, [name, what]);
 
   const print = () => {
     setFailed(false);
@@ -52,7 +53,7 @@ export function PrintButton({ name, descriptions }: {
         </label>
       )}
       <p class="note" id="print-hint">
-        For paper or a PDF. To be able to load a character again, post a copy (backup).
+        For paper or a PDF. To be able to load a {what} again, post a copy (backup).
       </p>
       {failed && (
         <p class="alert" role="alert">

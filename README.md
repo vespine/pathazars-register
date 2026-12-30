@@ -96,6 +96,15 @@ The picture at the top of the home page is one file, and `src/ui/home/booth.ts` 
 4. In `posters`, list the posters in the drawing that the app may cover with his characters' pictures, in the order to fill them. `x` and `width` are parts of the picture's width, `y` and `height` parts of its height: a poster that starts 120 pixels from the left of a picture 1200 wide has `x: 0.1`. `tilt` is how far it leans, in degrees clockwise. If the drawing has no posters, write `posters: []`.
 5. Run `npm run dev` and look at the page with a few pictures added. No edge of a drawn poster should show round a picture. Then run the tests.
 
+## Changing the picture of Phineas's office
+
+The picture at the top of the monster catalogue is `src/art/phineas.webp`, and `src/ui/monsters/office.ts` holds everything the app needs to know about it.
+
+1. Make the new drawing as for the booth, and save it over `src/art/phineas.webp`. Nothing is pinned over it, so it needs no posters.
+2. In `src/ui/monsters/office.ts`, set `width` and `height` to its size in pixels, and `alt` to a sentence that says what is in it.
+3. The colours below it come from the drawing. If the new one has others, change them at the top of `src/styles/catalogue.css`.
+4. Run `npm run dev`, look at the catalogue and a monster's page, then run the tests.
+
 ## Publishing
 
 `.github/workflows/deploy.yml` runs every test on each push to `main`, then publishes the site to GitHub Pages. If a test fails, nothing is published. Pull requests to `main` are tested but not published.

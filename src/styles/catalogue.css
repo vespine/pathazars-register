@@ -1,0 +1,633 @@
+/* Phineas's catalogue: his office, the notice board below it, and a monster's page. It is built as the home page is,
+   and home.css has what the two share. Its colours come from the drawing of the office, and are here. */
+
+.catalogue {
+  --wood: #2b120a;
+  --wood-lit: #41200f;
+  --wood-dark: #160805;
+  --on-wood: #f5dcaa;
+  --parchment: #efd3a2;
+  --parchment-edge: #dcb27a;
+  --frame: #7b4a22;
+  --poster-ink: #2a110a;
+  --poster-ink-soft: #69301a;
+  --lantern: #f2b25e;
+  --scales: #7c2410;
+  --wax: radial-gradient(circle at 38% 32%, #d2573a, #8f2413 55%, #5a1209);
+
+  /* The lantern hangs on the left, as it does in his office. */
+  background:
+    radial-gradient(1100px 900px at 14% 380px, rgb(236 146 62 / 46%), rgb(190 92 32 / 18%) 45%, transparent 72%),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 45%) 0 2px, transparent 2px 98px, rgb(255 190 120 / 6%) 98px 100px),
+    linear-gradient(var(--wood-lit), var(--wood) 700px);
+}
+
+/* The sign on the home page, on its string. It is in his colours, not Pathazar's. */
+
+.psst {
+  display: grid;
+  justify-self: center;
+  justify-items: center;
+  max-width: 100%;
+  margin-top: 6px;
+  color: #f5dcaa;
+  text-align: center;
+  text-decoration: none;
+  rotate: -1.6deg;
+}
+
+.psst svg {
+  display: block;
+  width: 190px;
+  height: 34px;
+  margin-bottom: -7px;
+  fill: #d9a441;
+  stroke: #e2c088;
+  stroke-width: 2;
+}
+
+.psst-board {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  padding: 12px 34px 14px;
+  border: 2px solid #160805;
+  border-radius: 5px 8px 4px 9px;
+  background:
+    repeating-linear-gradient(178deg, rgb(255 190 120 / 5%) 0 2px, transparent 2px 9px),
+    linear-gradient(100deg, #4a2411, #2b120a);
+  box-shadow:
+    0 6px 14px rgb(0 0 0 / 55%),
+    inset 0 0 0 3px rgb(242 178 94 / 22%);
+  line-height: 1.3;
+}
+
+.psst em {
+  color: #f2b25e;
+  font-size: 1.2rem;
+}
+
+.psst strong {
+  font-size: 1.25rem;
+}
+
+.psst span span {
+  font-size: 0.95rem;
+}
+
+/* The name of the shop, on the ledge under the picture. */
+
+.shopfront {
+  display: grid;
+  gap: 2px;
+  padding-block: 10px 12px;
+  border-top: 2px solid var(--frame);
+  font-size: 1rem;
+}
+
+.shopfront h2 {
+  color: var(--lantern);
+  font-size: clamp(1.4rem, 4.5vw, 2rem);
+  line-height: 1.2;
+}
+
+.catalogue h2:focus {
+  outline: none;
+}
+
+/* Its pages are sealed, not pinned. */
+
+.catalogue .poster::before {
+  top: 5px;
+  width: 21px;
+  height: 20px;
+  border-radius: 48% 52% 55% 45% / 52% 46% 54% 48%;
+  background: var(--wax);
+}
+
+.catalogue .poster {
+  border-radius: 2px 3px 14px 2px;
+  background:
+    radial-gradient(circle at 40% 25%, #f8e3b8, transparent 75%),
+    var(--parchment-edge);
+}
+
+.catalogue .frame {
+  background: #dfa25c;
+}
+
+/* Stamped on it in red. */
+.danger-words {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin: auto 42px 4px 2px;
+  padding-top: 8px;
+  font-size: 0.75rem;
+  overflow-wrap: normal;
+  text-align: start;
+}
+
+.danger-words span {
+  padding: 3px 6px;
+  border: 2px solid currentcolor;
+  border-radius: 4px;
+  color: var(--scales);
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: uppercase;
+  rotate: -2.5deg;
+}
+
+/* A monster's page */
+
+.page-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 14px 20px 40px;
+}
+
+.catalogue .stranded,
+.catalogue .update:not(:empty) {
+  max-width: 820px;
+  margin: 20px auto;
+  padding-inline: 20px;
+}
+
+.catalogue .stranded {
+  color: var(--on-wood);
+}
+
+.catalogue .sheet-bar {
+  margin: 0;
+}
+
+.catalogue .sheet-bar.stuck {
+  background: var(--wood);
+}
+
+.catalogue .sheet-bar .note {
+  color: var(--on-wood);
+}
+
+.catalogue :is(.sheet-bar, .stranded) :is(button, .button),
+.sides button {
+  border: 2px solid var(--wood-dark);
+  background: var(--parchment);
+  box-shadow: 0 3px 0 var(--wood-dark);
+  color: var(--poster-ink);
+  font-family: inherit;
+}
+
+/* Two tabs of a folder, with the page in front of them. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: -14px;
+  padding-inline: 10px;
+}
+
+.sides button {
+  min-height: 52px;
+  border-width: 2px 2px 0;
+  border-radius: 10px 10px 0 0;
+  background: #6b3a1c;
+  box-shadow: none;
+  color: var(--on-wood);
+}
+
+.sides button[aria-pressed='true'] {
+  background: #f6e0b4;
+  color: var(--poster-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--scales);
+  text-underline-offset: 5px;
+}
+
+.leaf {
+  position: relative;
+  min-width: 0;
+  padding: clamp(16px, 4vw, 34px);
+  border-radius: 3px 4px 26px 4px;
+  background:
+    radial-gradient(circle at 45% 20%, #f8e6bf, transparent 85%),
+    var(--parchment-edge);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 65%);
+  color: var(--poster-ink);
+  overflow-wrap: anywhere;
+}
+
+.leaf h2 {
+  font-size: clamp(1.8rem, 6vw, 2.7rem);
+  line-height: 1.15;
+}
+
+.leaf:not(.stat-block) {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.leaf .frame {
+  width: min(100%, 380px);
+  border-width: 3px;
+  box-shadow: 0 0 0 5px #f8e6bf, 0 0 0 6px var(--frame);
+  margin: 6px;
+}
+
+.leaf .look {
+  max-width: 34em;
+  font-size: 1.15rem;
+  white-space: pre-line;
+}
+
+.leaf .look.none {
+  color: var(--poster-ink-soft);
+  font-style: italic;
+}
+
+/* A note of his own, held on by his seal. */
+.pitch {
+  position: relative;
+  max-width: 32em;
+  margin: 8px 0 0;
+  padding: 18px 26px 14px;
+  border: 1px solid var(--frame);
+  border-radius: 2px;
+  background: #fbefd2;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 30%);
+  rotate: -0.7deg;
+}
+
+.pitch::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  right: 16px;
+  width: 28px;
+  height: 26px;
+  border-radius: 48% 52% 55% 45% / 52% 46% 54% 48%;
+  background: var(--wax);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 45%);
+}
+
+.pitch blockquote {
+  margin: 0;
+  font-size: 1.1rem;
+  font-style: italic;
+  white-space: pre-line;
+}
+
+.pitch blockquote::before {
+  content: open-quote;
+}
+
+.pitch blockquote::after {
+  content: close-quote;
+}
+
+.pitch figcaption {
+  margin-top: 6px;
+  color: var(--scales);
+  font-weight: 700;
+}
+
+.pitch figcaption::before {
+  content: '— ' / '';
+}
+
+/* As the rules lay a monster out: on paper it is the same, but for the colours, which are in print.css. */
+
+.stat-block .kind {
+  margin-bottom: 14px;
+  color: var(--poster-ink-soft);
+  font-style: italic;
+}
+
+.secret {
+  padding: 12px 16px;
+  border: 2px solid var(--scales);
+  border-radius: 4px;
+  background: #fbe9cb;
+}
+
+.secret h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--scales);
+  font-size: 1.15rem;
+}
+
+.leaf .secret h3::before {
+  content: '';
+  width: 20px;
+  height: 19px;
+  border-radius: 48% 52% 55% 45% / 52% 46% 54% 48%;
+  background: var(--wax);
+}
+
+.secret dt {
+  color: var(--poster-ink-soft);
+  font-weight: 700;
+}
+
+.secret dd,
+.block-part,
+.block-top .look {
+  white-space: pre-line;
+}
+
+.secret div + div {
+  margin-top: 8px;
+}
+
+.block-columns {
+  margin-top: 16px;
+}
+
+.block-top .look {
+  margin-bottom: 10px;
+  font-size: 1rem;
+  font-style: italic;
+}
+
+.block-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
+  gap: 2px 28px;
+}
+
+.block-numbers p:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.block-top strong {
+  color: var(--scales);
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+  max-width: 420px;
+  margin: 10px 0;
+}
+
+.scores table {
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.scores :is(th, td) {
+  padding: 3px 4px;
+}
+
+.scores thead th {
+  color: var(--poster-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.scores tbody tr {
+  border-top: 2px solid #f8e6bf;
+  background: rgb(124 36 16 / 12%);
+}
+
+.scores tbody th {
+  color: var(--scales);
+  text-align: left;
+  padding-left: 8px;
+}
+
+.block-section h3 {
+  margin: 16px 0 6px;
+  border-bottom: 2px solid var(--scales);
+  color: var(--scales);
+  font-size: 1.25rem;
+}
+
+.block-part + .block-part {
+  margin-top: 8px;
+}
+
+.block-part strong {
+  font-style: italic;
+}
+
+@media (max-width: 599px) {
+  .page-view {
+    padding-inline: 10px;
+  }
+
+  .danger-words {
+    font-size: 0.7rem;
+  }
+
+  .catalogue .sheet-bar .toolbar {
+    gap: 8px;
+  }
+
+  .catalogue .sheet-bar :is(button, .button) {
+    padding-inline: 11px;
+    font-size: 0.95rem;
+  }
+
+  .catalogue .sheet-bar .toolbar > .note {
+    width: 100%;
+  }
+
+  .catalogue .print-option {
+    flex-basis: 200px;
+  }
+
+  .sides {
+    grid-template-columns: 2fr 3fr;
+    padding-inline: 4px;
+  }
+
+  .sides button {
+    padding-inline: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .psst,
+  .danger-words span,
+  .pitch {
+    rotate: none;
+  }
+}
+
+/* The shadow figures, in the colours of the office. */
+
+.catalogue .shadow {
+  background: #dfa25c;
+}
+
+.catalogue .shadow path {
+  stroke: #1a0a04;
+  stroke-linecap: round;
+}
+
+.catalogue .shadow :is(.night, .crater, .brick, .puddle, .slimelit, .spot, .pelt, .sucker, .shine, .far, .land, .path, .moon, .glow, .lit, .hole) {
+  stroke: none;
+}
+
+.catalogue .shadow .night {
+  fill: #7d3f22;
+}
+
+.catalogue .shadow .moon {
+  fill: #f6cf88;
+}
+
+.catalogue .shadow .crater {
+  fill: #e6b56c;
+}
+
+.catalogue .shadow :is(.glow, .lit) {
+  fill: #f3c67c;
+}
+
+.catalogue .shadow :is(.far, .path) {
+  fill: #c98a4a;
+}
+
+.catalogue .shadow .land {
+  fill: #8a4b28;
+}
+
+.catalogue .shadow .rock {
+  fill: #55281a;
+}
+
+.catalogue .shadow .brick {
+  fill: #cf9150;
+}
+
+.catalogue .shadow .puddle {
+  fill: #3f3a22;
+}
+
+.catalogue .shadow .flame {
+  fill: #fff0b8;
+}
+
+.catalogue .shadow :is(.dark, .pelt) {
+  fill: #2a120a;
+}
+
+.catalogue .shadow .body {
+  fill: #47200f;
+}
+
+.catalogue .shadow .mid {
+  fill: #63301a;
+}
+
+.catalogue .shadow .light {
+  fill: #8f4d29;
+}
+
+.catalogue .shadow .wood {
+  fill: #75421f;
+}
+
+.catalogue .shadow .red {
+  fill: #9c3a20;
+}
+
+.catalogue .shadow .reddark {
+  fill: #6b2412;
+}
+
+.catalogue .shadow .stone {
+  fill: #7a5a44;
+}
+
+.catalogue .shadow .leaf {
+  fill: #5f5b34;
+}
+
+.catalogue .shadow .leafdark {
+  fill: #3f3f25;
+}
+
+.catalogue .shadow .slime {
+  fill: #5c5a33;
+}
+
+.catalogue .shadow .slimelit {
+  fill: #85804a;
+}
+
+.catalogue .shadow .bone {
+  fill: #a29a63;
+}
+
+.catalogue .shadow .bubble {
+  fill: #7d7845;
+}
+
+.catalogue .shadow .spot {
+  fill: #7a2814;
+}
+
+.catalogue .shadow .tongue {
+  fill: #c4553a;
+}
+
+.catalogue .shadow :is(.claw, .blade) {
+  fill: #c99a5b;
+}
+
+.catalogue .shadow .pale {
+  fill: #f3dcab;
+}
+
+.catalogue .shadow .sucker {
+  fill: #c98a5b;
+}
+
+.catalogue .shadow .eye {
+  fill: #ffd45e;
+}
+
+.catalogue .shadow .shine {
+  fill: #fff6d8;
+}
+
+.catalogue .shadow .hole {
+  fill: #140703;
+}
+
+.catalogue .shadow :is(.line, .smoke) {
+  fill: none;
+}
+
+.catalogue .shadow :is(.pale, .eye, .line) {
+  stroke-width: 1.2;
+}
+
+.catalogue .shadow .bubble {
+  stroke-width: 1;
+}
+
+.catalogue .shadow .bone {
+  stroke: #34331c;
+}
+
+.catalogue .shadow .smoke {
+  stroke: #7d3f22;
+  stroke-width: 3;
+}

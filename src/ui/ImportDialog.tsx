@@ -5,13 +5,13 @@ import { findClashes, mergeImport, readBackup, sameRecord, type Clash, type Cont
 import type { Character } from '../character/model';
 import type { Picture } from '../character/picture';
 import type { Homebrew } from '../homebrew/model';
-import type { Monster } from '../monsters/model';
+import { monsterName, type Monster } from '../monsters/model';
 import { noteLoaded, readPictures } from '../storage/db';
 import { Dialog } from './Dialog';
-import { displayName, homebrewName, KIND_NAMES, lastChanged, monsterName } from './format';
+import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
 import { homebrewKeeper, onlyInMemory } from './heldHomebrew';
 import { saveWithPictures } from './pictures/saveWithPictures';
-import type { Message } from './RollScreen';
+import type { Message } from './home/useBoard';
 import { forget, loadLatest, monsterKeeper, unsaved } from './unsaved';
 
 /** One line of the question. */

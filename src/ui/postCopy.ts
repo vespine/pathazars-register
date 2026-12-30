@@ -5,11 +5,11 @@ import { makeBackup, type Contents } from '../character/backup';
 import type { Character } from '../character/model';
 import type { Picture } from '../character/picture';
 import type { Homebrew } from '../homebrew/model';
-import type { Monster } from '../monsters/model';
+import { monsterName, type Monster } from '../monsters/model';
 import { lacksClass, missingFrom, neededBy, withClasses } from '../homebrew/uses';
 import { readPictures } from '../storage/db';
 import { downloadText } from './download';
-import { displayName, homebrewName, monsterName } from './format';
+import { displayName, homebrewName } from './format';
 import { heldHomebrew } from './heldHomebrew';
 
 function post(contents: Contents, scope: 'all' | 'one'): void {

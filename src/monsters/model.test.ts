@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clatterjaw, soggyBottom } from '../test/monsters';
-import { newMonster, parseMonster, type Monster, type Part } from './model';
+import { duplicateMonster, newMonster, parseMonster, type Monster, type Part } from './model';
 
 type Raw = Record<string, unknown>;
 const bite: Part = { id: 'bite', name: 'Bite', text: '', attack: { kind: 'melee', damageType: 'Piercing', share: 'usual' } };
@@ -110,4 +110,15 @@ describe('parseMonster', () => {
   ])('refuses %s', (_, change) => {
     expect(parseMonster({ ...soggyBottom(), ...change })).toBe('invalid');
   });
+});
+
+it('a duplicate is a second monster just like the first, that can be saved and changed', () => {
+  const original = clatterjaw();
+  const copy = duplicateMonster(original);
+  expect(copy).toEqual({ ...original, id: copy.id, name: 'Clatterjaw (copy)', createdAt: copy.createdAt, updatedAt: copy.updatedAt });
+  expect(copy.id).not.toBe(original.id);
+  copy.actions[0]!.name = 'Nibble';
+  expect(original.actions[0]!.name).toBe('Bite');
+  expect(parseMonster(duplicateMonster(clatterjaw({ name: 'W'.repeat(200) })))).toMatchObject({ name: `${'W'.repeat(193)} (copy)` });
+  expect(duplicateMonster(clatterjaw({ name: ' ' })).name).toBe('');
 });

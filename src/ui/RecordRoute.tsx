@@ -1,8 +1,8 @@
-// Opens one record by the id in the address and keeps it saved: a character on its sheet, or homebrew
-// in its form.
+// Opens one record by the id in the address and keeps it saved: a character on its sheet, homebrew
+// in its form, or a monster on its page.
 
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Loaded } from '../storage/db';
 import { LoadFailed } from './Alerts';
 import type { Kept, Keeper } from './keeper';
@@ -11,7 +11,7 @@ import { loadLatest } from './unsaved';
 import { useAutosave, type SaveStatus } from './useAutosave';
 import { useOnReturn } from './useOnReturn';
 
-/** What the two kinds of record differ in. */
+/** What the kinds of record differ in. */
 export interface RecordKind<T extends Kept> {
   keeper: Pick<Keeper<T>, 'keep' | 'onSaveEverything' | 'unsaved' | 'hasFailed' | 'revive'>;
   /** What the database holds for this id. A record it cannot read has failed, and is not missing. */
@@ -138,9 +138,12 @@ export function RecordBar(p: {
   back: RecordKind<Kept>['back'];
   /** Posts a copy, and gives back what is missing from it or may be out of date. */
   post(): string | null | Promise<string | null>;
+  /** What he should know before he does. */
+  beforePosting?: string;
   children?: ComponentChildren;
 }) {
   const [lacking, setLacking] = useState<string | null>(null);
+  const noteId = useId();
   return (
     <div class={p.warning ? 'sheet-bar stuck' : 'sheet-bar'}>
       {p.warning}
@@ -148,9 +151,18 @@ export function RecordBar(p: {
         <a class="button" href={p.back.href}>
           {p.back.words}
         </a>
-        <button type="button" onClick={async () => setLacking(await p.post())}>
+        <button
+          type="button"
+          aria-describedby={p.beforePosting && noteId}
+          onClick={async () => setLacking(await p.post())}
+        >
           Post a copy (backup)
         </button>
+        {p.beforePosting && (
+          <p class="note" id={noteId}>
+            {p.beforePosting}
+          </p>
+        )}
         {p.children}
       </nav>
       {lacking && (

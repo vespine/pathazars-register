@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 export type Route =
-  | { screen: 'roll' | 'about' | 'homebrew' }
-  /** A character's sheet, or the form for a homebrew item. */
-  | { screen: 'sheet' | 'edit'; id: string }
+  | { screen: 'roll' | 'about' | 'homebrew' | 'monsters' }
+  /** A character's sheet, the form for a homebrew item, a monster's page, or where that is made and changed. */
+  | { screen: 'sheet' | 'edit' | 'monster' | 'changeMonster'; id: string }
   /** The guide to making a species or a background. */
   | { screen: 'guide'; id: string; step: GuideStep };
 /** The guide to a species has only 4. */
@@ -15,9 +15,11 @@ export const ROLL_HREF = '#/';
 export const ABOUT_HREF = '#/about';
 
 export const HOMEBREW_HREF = '#/homebrew';
+export const MONSTERS_HREF = '#/monsters';
 const SHEET = '#/c/';
 const EDIT = '#/h/';
 const GUIDE = '#/g/';
+const MONSTER = '#/m/';
 
 function hrefWith(start: string, id: string): string {
   try {
@@ -29,6 +31,8 @@ function hrefWith(start: string, id: string): string {
 export const sheetHref = (id: string): string => hrefWith(SHEET, id);
 export const editHref = (id: string): string => hrefWith(EDIT, id);
 export const guideHref = (id: string, step = 1): string => `${hrefWith(GUIDE, id)}/${step}`;
+export const monsterHref = (id: string): string => hrefWith(MONSTER, id);
+export const changeMonsterHref = (id: string): string => `${monsterHref(id)}/edit`;
 
 function decode(encoded: string): string {
   try {
@@ -43,9 +47,16 @@ function parseGuide(rest: string): Route {
   return { screen: 'guide', id: decode(id), step: ([1, 2, 3, 4, 5] as const).find((n) => String(n) === step) ?? 1 };
 }
 
+function parseMonster(rest: string): Route {
+  const [id = '', then] = rest.split('/');
+  return { screen: then === 'edit' ? 'changeMonster' : 'monster', id: decode(id) };
+}
+
 function parse(hash: string): Route {
   if (hash === ABOUT_HREF) return { screen: 'about' };
   if (hash === HOMEBREW_HREF) return { screen: 'homebrew' };
+  if (hash === MONSTERS_HREF) return { screen: 'monsters' };
+  if (hash.startsWith(MONSTER)) return parseMonster(hash.slice(MONSTER.length));
   if (hash.startsWith(SHEET)) return { screen: 'sheet', id: decode(hash.slice(SHEET.length)) };
   if (hash.startsWith(EDIT)) return { screen: 'edit', id: decode(hash.slice(EDIT.length)) };
   if (hash.startsWith(GUIDE)) return parseGuide(hash.slice(GUIDE.length));

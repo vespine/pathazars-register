@@ -133,6 +133,15 @@ export function newMonster(): Monster {
   };
 }
 
+/** A second one just like it, to change. */
+export function duplicateMonster(m: Monster): Monster {
+  const { id, createdAt, updatedAt } = newMonster();
+  const end = ' (copy)';
+  // "(copy)" alone is not a name, and a longer one than this could not be saved.
+  const name = m.name.trim() && m.name.slice(0, LONGEST_NAME - end.length) + end;
+  return { ...structuredClone(m), id, createdAt, updatedAt, name };
+}
+
 /**
  * Checks untrusted data and builds a fresh monster from the fields it knows. Any new field, and any new
  * value in one of the lists above, must raise `schemaVersion`: an older copy of the app would drop the one
@@ -283,6 +292,8 @@ function monster(m: Record<string, unknown>): Monster {
   if (new Set(ids).size !== ids.length) throw new Damaged();
   return read;
 }
+
+export const monsterName = (m: Monster): string => m.name.trim() || 'Unnamed monster';
 
 /** Everything that it has and does. */
 export const partsOf = (m: Monster): Part[] => [...m.traits, ...m.actions, ...m.bonusActions, ...m.reactions];
