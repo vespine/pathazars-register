@@ -4,6 +4,7 @@ import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newCharacter, type Character } from '../character/model';
 import { newHomebrew, type Homebrew } from '../homebrew/model';
+import { jpegOf, pictureOf } from '../test/pictures';
 
 type Loaded = import('./db').Loaded;
 let db: typeof import('./db');
@@ -509,4 +510,115 @@ it('remembers what a deleted class was called', async () => {
   expect(await db.deletedClassName('hb-other')).toBeNull();
   // The rest of what is kept beside the records is as it was.
   expect(await db.readMeta()).toEqual({ lastFullBackup: null, loadedSince: [] });
+});
+
+describe('pictures', () => {
+  const [one, two] = [pictureOf(1), pictureOf(2, '2026-02-02T00:00:00.000Z')];
+  const pictures = async () => [...(await db.readPictures())];
+  async function putMeta(value: unknown, key: string) {
+    await db.loadAll();
+    const raw = await openDB('pathazar');
+    await raw.put('meta', value, key);
+    raw.close();
+  }
+
+  it('are saved, replaced and removed, one by one', async () => {
+    expect(await pictures()).toEqual([]);
+    await db.savePicture('a', one);
+    await db.savePicture('b', one);
+    await db.savePicture('a', two);
+    expect(await pictures()).toEqual([['a', two], ['b', one]]);
+    await db.removePicture('a');
+    expect(await pictures()).toEqual([['b', one]]);
+  });
+
+  it('leave the version of the database, its characters and everything else in it alone', async () => {
+    const c = named('Thora');
+    await db.save(c);
+    await db.noteDeletedClass('hb-toll', 'Toll Keeper');
+    await db.writeHintsOff(true);
+    await db.writeMeta({ lastFullBackup: '2026-01-01T00:00:00.000Z' });
+    const before = await storedRows('meta');
+    await db.savePicture(c.id, one);
+    expect(await pictures()).toEqual([[c.id, one]]);
+    const raw = await openDB('pathazar');
+    expect([raw.version, [...raw.objectStoreNames]]).toEqual([2, ['characters', 'homebrew', 'meta']]);
+    raw.close();
+    expect(await storedRows()).toEqual([c]);
+    expect(await storedRows('meta')).toEqual(expect.arrayContaining(before));
+    expect(await storedRows('meta')).toHaveLength(before.length + 1);
+  });
+
+  it('that are damaged are passed over, and hide none of the others', async () => {
+    await putMeta('<html>', 'picture:a');
+    await putMeta({ ...one, jpeg: jpegOf(1, 201_000) }, 'picture:c');
+    await db.savePicture('b', one);
+    expect(await pictures()).toEqual([['b', one]]);
+  });
+
+  /** The browser can't give back these values, as when a file of its own is lost. */
+  function breakRows(...ids: string[]) {
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+      throw new DOMException('damaged', 'DataError');
+    });
+    const get = IDBObjectStore.prototype.get;
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (ids.includes(String(key))) throw new DOMException('damaged', 'DataError');
+      return get.call(this, key);
+    });
+  }
+
+  it('that the browser cannot read hide none of the others', async () => {
+    await db.savePicture('a', one);
+    await db.savePicture('b', two);
+    breakRows('picture:a');
+    expect(await pictures()).toEqual([['b', two]]);
+  });
+
+  it('reject if none can be read, so that nobody takes it for having none', async () => {
+    await db.savePicture('a', one);
+    breakRows('picture:a');
+    await expect(db.readPictures()).rejects.toThrow();
+  });
+
+  it('that would not be read back are not saved over a good one', async () => {
+    await db.savePicture('a', one);
+    await expect(db.savePicture('a', { ...one, jpeg: jpegOf(1, 201_000) })).rejects.toThrow('cannot be saved');
+    expect(await pictures()).toEqual([['a', one]]);
+  });
+
+  it('go with their character when it is deleted, in one transaction', async () => {
+    const [c, other] = [named('Thora'), named('Wick')];
+    await db.saveAll({ characters: [c, other], homebrew: [], pictures: new Map([[c.id, one], [other.id, two]]) });
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await db.remove(c.id);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(await names()).toEqual(['Wick']);
+    expect(await pictures()).toEqual([[other.id, two]]);
+  });
+
+  it('stay when homebrew of the same id is deleted', async () => {
+    const h = brew('Turnipfolk');
+    await db.saveHomebrew(h);
+    await db.savePicture(h.id, one);
+    await db.removeHomebrew(h.id);
+    expect(await pictures()).toEqual([[h.id, one]]);
+  });
+
+  it('are saved with characters and homebrew, all or none', async () => {
+    const records = { characters: [named('Thora')], homebrew: [brew('Turnipfolk')] };
+    const bad = { ...one, jpeg: new Uint8Array(3) };
+    await expect(db.saveAll({ ...records, pictures: new Map([['a', one], ['b', bad]]) })).rejects.toThrow('cannot be saved');
+    expect([await db.loadAll(), await pictures()]).toEqual([NOTHING, []]);
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await db.saveAll({ ...records, pictures: new Map([['a', one]]) });
+    expect(transaction.mock.calls).toEqual([[['characters', 'homebrew', 'meta'], 'readwrite', { durability: 'strict' }]]);
+    expect(await db.loadAll()).toEqual({ ...NOTHING, ...records });
+    expect(await pictures()).toEqual([['a', one]]);
+  });
+
+  it('can be saved alone', async () => {
+    await db.saveAll({ characters: [], homebrew: [], pictures: new Map([['a', one]]) });
+    expect(await pictures()).toEqual([['a', one]]);
+  });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duplicate, newCharacter, type Character } from '../character/model';
+import type { Picture } from '../character/picture';
 import { derive } from '../rules/derive';
-import { readMeta, requestPersistence, save, writeMeta, type Loaded, type Meta } from '../storage/db';
+import { readMeta, readPictures, requestPersistence, writeMeta, type Loaded, type Meta } from '../storage/db';
 import { CouldNotOpen, LoadFailed } from './Alerts';
 import { reminder } from './backupReminder';
 import { Dialog } from './Dialog';
@@ -10,6 +11,7 @@ import { heldHomebrew } from './heldHomebrew';
 import { RestoreButton } from './ImportDialog';
 import { useLibrary } from './LibraryContext';
 import { postCharacter, postEverything } from './postCopy';
+import { saveWithPictures } from './pictures/saveWithPictures';
 import { ScreenHeading } from './ScreenHeading';
 import { keep, loadLatest, strike, withUnsaved } from './unsaved';
 import { useOnReturn } from './useOnReturn';
@@ -27,16 +29,20 @@ export function RollScreen() {
   const [doomed, setDoomed] = useState<Character | null>(null);
   /** What is known of the last full backup, once it has been read. */
   const [meta, setMeta] = useState<Meta>();
+  const [pictures, setPictures] = useState<Map<string, Picture>>(new Map());
   /** The entry to move the focus to, or the sign button if it has no id or isn't there. */
   const [focus, setFocus] = useState<{ id?: string } | null>(null);
   const signButton = useRef<HTMLButtonElement>(null);
   const signing = useRef(false);
 
-  /** If it can't be read, what was last known stands, and the rest of the roll carries on. */
+  // If either can't be read, what was last known stands, and the rest of the roll carries on.
   const readBackupMeta = () => readMeta().then(setMeta, () => {});
+  const showPictures = () => readPictures().then(setPictures, () => {});
 
   /** Reads the database again and shows it. If that fails, the list stays as it was. */
   const refresh = async (): Promise<Character[]> => {
+    // Nothing waits for these.
+    void showPictures();
     const [loaded] = await Promise.all([loadLatest(), readBackupMeta()]);
     setRoll(loaded);
     return loaded.characters;
@@ -91,7 +97,7 @@ export function RollScreen() {
                 <a class="button primary" href={sheetHref(c.id)}>
                   Open
                 </a>
-                <button type="button" onClick={() => say(postCharacter(c))}>
+                <button type="button" onClick={() => void postCharacter(c).then(say)}>
                   Post a copy (backup)
                 </button>
               </div>
@@ -103,7 +109,7 @@ export function RollScreen() {
   }
 
   const { characters, unreadable, unreadableHomebrew } = roll;
-  const overdue = meta === undefined ? null : reminder(meta, roll);
+  const overdue = meta === undefined ? null : reminder(meta, roll, pictures);
 
   const sign = async () => {
     if (signing.current) return;
@@ -129,9 +135,9 @@ export function RollScreen() {
     // Just what `postEverything` puts in the file.
     const inFile = [...all, ...heldHomebrew().items].map(({ id }) => id);
     if (inFile.length === 0) return;
-    let posted: ReturnType<typeof postEverything>;
+    let posted: Awaited<ReturnType<typeof postEverything>>;
     try {
-      posted = postEverything(all, latest !== null);
+      posted = await postEverything(all, latest !== null);
     } catch {
       return setMessage({ kind: 'problem', text: "The backup couldn't be posted. Nothing was changed." });
     }
@@ -145,24 +151,31 @@ export function RollScreen() {
     const latest = await refresh().catch(() => null);
     const c = (latest ?? characters).find(({ id }) => id === listed.id);
     if (!c) return sayGone(listed);
-    say(postCharacter(c, latest !== null));
+    say(await postCharacter(c, latest !== null));
   };
 
   const copy = async (listed: Character) => {
     setMessage(null);
     let c: Character;
+    let whole: boolean;
     try {
       const original = (await refresh()).find(({ id }) => id === listed.id);
       if (!original) return sayGone(listed);
       c = duplicate(original);
       // "(copy)" alone is not a name.
       if (!original.name.trim()) c.name = original.name;
+      const all = await readPictures().catch(() => null);
+      const picture = all?.get(original.id);
       // Not `keep`: a copy that fails is simply not made.
-      await save(c);
+      const saved = await saveWithPictures({
+        characters: [c], homebrew: [], pictures: new Map(picture && [[c.id, picture]]),
+      });
+      whole = saved && all !== null;
     } catch {
       return setMessage({ kind: 'problem', text: "The copy couldn't be saved. Nothing was changed." });
     }
     await reload();
+    if (!whole) setMessage({ kind: 'problem', text: "The copy was made, but its picture couldn't be copied." });
     // It may be far from the button that made it.
     setFocus({ id: c.id });
   };

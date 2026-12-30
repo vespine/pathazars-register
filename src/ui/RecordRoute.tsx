@@ -137,7 +137,7 @@ export function RecordBar(p: {
   warning: ComponentChildren;
   back: RecordKind<Kept>['back'];
   /** Posts a copy, and gives back what is missing from it or may be out of date. */
-  post(): string | null;
+  post(): string | null | Promise<string | null>;
   children?: ComponentChildren;
 }) {
   const [lacking, setLacking] = useState<string | null>(null);
@@ -148,7 +148,7 @@ export function RecordBar(p: {
         <a class="button" href={p.back.href}>
           {p.back.words}
         </a>
-        <button type="button" onClick={() => setLacking(p.post())}>
+        <button type="button" onClick={async () => setLacking(await p.post())}>
           Post a copy (backup)
         </button>
         {p.children}

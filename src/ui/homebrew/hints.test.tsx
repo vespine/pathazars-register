@@ -182,7 +182,7 @@ test('the setting isn’t in a backup, and doesn’t disturb what else is rememb
   await db.writeHintsOff(true);
   expect((await db.readMeta()).lastFullBackup).toBe('2026-01-01T00:00:00.000Z');
   const { characters, homebrew } = await db.loadAll();
-  expect(makeBackup({ characters, homebrew }, new Date(), 'all').text).not.toMatch(/hints/i);
+  expect(makeBackup({ characters, homebrew, pictures: new Map() }, new Date(), 'all').text).not.toMatch(/hints/i);
 });
 
 test('how many traits are usual is said once, with hints on or off', async () => {
