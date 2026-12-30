@@ -1439,6 +1439,7 @@ fieldset.field {
 .option-edited,
 .with-remove {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -1557,7 +1558,7 @@ fieldset.field {
   }
 }
 
-/* The species guide */
+/* The guides */
 
 .ways {
   display: grid;
@@ -1789,8 +1790,54 @@ fieldset.field {
   overflow-anchor: none;
 }
 
-.guide-ideas > .cards + h3 {
+.guide-ideas > .cards + h3,
+.guide-ideas > .cards + h4 {
   margin: 20px 0 10px;
+}
+
+/* One that can't be tapped now. A tap says why, so it isn't disabled. */
+.card[aria-disabled='true'] {
+  border-style: dashed;
+  background: var(--page);
+  color: var(--ink-soft);
+}
+
+.card-why {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.guide-ideas > .have {
+  margin-bottom: 10px;
+}
+
+.full {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.guide-ideas > .own-idea-button {
+  margin-top: 12px;
+}
+
+.own-tool {
+  overflow-anchor: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.old-life {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.old-life dt {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
 }
 
 .looked-over {

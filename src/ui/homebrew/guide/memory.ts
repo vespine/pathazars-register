@@ -1,9 +1,10 @@
-// What the guide remembers of each species until the app is closed. None of it is stored: his own words tap
+// What the guide remembers of each species and background until the app is closed. None of it is stored: his own words tap
 // their tags again.
 
 import { useState } from 'preact/hooks';
 import type { NumberPick, Does } from '../../../homebrew/guide/ownIdea';
 import type { HowOften } from '../../../homebrew/guide/howOften';
+import type { StoryTag } from '../../../homebrew/guide/background/story';
 import type { Tag } from '../../../homebrew/guide/tags';
 
 /** His answers so far to the four questions about an idea of his own. */
@@ -20,7 +21,7 @@ export interface Draft {
 
 export interface GuideMemory {
   /** Those he has tapped himself: true to have it, and false not to, whatever his words say. */
-  tags: Partial<Record<Tag, boolean>>;
+  tags: Partial<Record<Tag | StoryTag, boolean>>;
   draft?: Draft;
 }
 

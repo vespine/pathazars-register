@@ -16,10 +16,10 @@ export function goBack(id: string, step: GuideStep): void {
 
 let trait: string | null = null;
 
-/** Opens the whole form at one of its traits. */
-export function goToTrait(speciesId: string, featureId: string): void {
+/** Opens the whole form at one of its traits or feats. */
+export function goToTrait(itemId: string, featureId: string): void {
   trait = featureId;
-  location.hash = editHref(speciesId);
+  location.hash = editHref(itemId);
 }
 
 /** The trait that the form should open at. Once only. */

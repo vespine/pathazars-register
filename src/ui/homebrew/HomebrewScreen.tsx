@@ -128,24 +128,20 @@ export function HomebrewScreen() {
         <section class="homebrew-kind" key={k.kind} aria-labelledby={`kind-${k.kind}`}>
           <h2 id={`kind-${k.kind}`}>{k.title}</h2>
           <p class="note">{k.about}</p>
-          {k.kind === 'species' ? (
+          {k.kind === 'species' || k.kind === 'background' ? (
             <WaysToStart
+              kind={k.kind}
               ways={[
                 {
                   name: 'Show me how',
                   about: 'Answer a few questions. Good for your first one.',
-                  start: () => void open(() => newHomebrew('species'), guideHref),
+                  start: () => void open(() => newHomebrew(k.kind), guideHref),
                 },
-                {
-                  name: 'Copy one to change',
-                  label: 'Copy one to change (species)',
-                  about: 'Start from a Dwarf, an Elf or another one.',
-                  start: () => setCopying(k),
-                },
+                { name: 'Copy one to change', about: COPY_ABOUT[k.kind], start: () => setCopying(k) },
                 {
                   name: 'Start with a blank form',
                   about: 'For when you know what you want.',
-                  start: () => void open(() => newHomebrew('species')),
+                  start: () => void open(() => newHomebrew(k.kind)),
                 },
               ]}
             />
@@ -218,31 +214,35 @@ export function HomebrewScreen() {
   );
 }
 
+const COPY_ABOUT = {
+  species: 'Start from a Dwarf, an Elf or another one.',
+  background: 'Start from a Sage, a Soldier or another one.',
+};
+
 interface Way {
   name: string;
-  /** For screen readers, where the name isn't enough. */
-  label?: string;
   about: string;
   start(): void;
 }
 
-/** How to begin a species, each with who it is for. The first is for someone new. */
-function WaysToStart({ ways }: { ways: Way[] }) {
+/** How to begin one of a kind, each with who it is for. The first is for someone new. */
+function WaysToStart({ kind, ways }: { kind: keyof typeof COPY_ABOUT; ways: Way[] }) {
   return (
     <div class="ways">
-      {ways.map(({ name, label = name, about, start }, i) => (
+      {ways.map(({ name, about, start }, i) => (
         <button
           type="button"
           key={name}
-          id={i === 0 ? makeId('species') : undefined}
+          id={i === 0 ? makeId(kind) : undefined}
           class={i === 0 ? 'row primary' : 'row'}
-          aria-label={label}
-          aria-describedby={`way-${i}`}
+          // For screen readers, as the same name is under each kind.
+          aria-label={kind === 'species' && i !== 1 ? name : `${name} (${kind})`}
+          aria-describedby={`way-${kind}-${i}`}
           onClick={start}
         >
           <span>
             {name}
-            <small id={`way-${i}`}>{about}</small>
+            <small id={`way-${kind}-${i}`}>{about}</small>
           </span>
         </button>
       ))}

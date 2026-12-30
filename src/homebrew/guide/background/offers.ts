@@ -25,3 +25,14 @@ export function offersOf(items: { id: string; name: string }[], words: Words): O
 /** Those that share the most tags first, otherwise in the order given. */
 export const offersFor = <O extends { tags: StoryTag[] }>(offers: O[], tags: StoryTag[]): { fitting: O[]; others: O[] } =>
   byTags(offers, tags);
+
+/** How many of all sorts to begin with, when nothing is known about the old life. */
+const A_FEW = 6;
+
+/** Those to show first and those to keep behind a button. Never nothing, and never all of a long list. */
+export function offersToShow<O extends { tags: StoryTag[] }>(offers: O[], tags: StoryTag[]): { fitting: O[]; others: O[] } {
+  const sorted = offersFor(offers, tags);
+  if (sorted.fitting.length > 0) return sorted;
+  const every = Math.ceil(offers.length / A_FEW);
+  return { fitting: offers.filter((_, i) => i % every === 0), others: offers.filter((_, i) => i % every !== 0) };
+}

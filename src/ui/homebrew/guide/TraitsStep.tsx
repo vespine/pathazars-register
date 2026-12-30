@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import { HOW_OFTEN, type HowOften } from '../../../homebrew/guide/howOften';
 import { featureOf, ideaOf, IDEAS, ideasFor, isAsMade, textOf, type Idea } from '../../../homebrew/guide/ideas';
 import { isCopied, oftenNameOf } from '../../../homebrew/guide/labels';
@@ -7,9 +7,12 @@ import { LONGEST_LIST } from '../../../homebrew/model';
 import type { Feature, Species } from '../../../rules/types';
 import { Dialog } from '../../Dialog';
 import { useFocusNext } from '../fields';
+import { AskFirst } from './AskFirst';
+import { Had } from './Had';
 import type { Draft } from './memory';
 import { goToTrait } from './moving';
 import { NEW_DRAFT, OwnIdeaDialog } from './OwnIdeaDialog';
+import { useHold } from './useHold';
 import { WhatItMeans } from './WhatItMeans';
 
 const OWN_ID = 'my-own-idea';
@@ -40,19 +43,7 @@ export function TraitsStep(p: {
   const focusNext = useFocusNext();
   const full = features.length >= LONGEST_LIST;
 
-  // The list above the cards grows and shrinks, but the card he taps stays under his finger.
-  const held = useRef<{ card: string; top: number } | null>(null);
-  const topOf = (card: string) => document.getElementById(card)!.getBoundingClientRect().top;
-  const hold = (idea: Idea) => {
-    const card = ideaId(idea);
-    held.current = { card, top: topOf(card) };
-  };
-  useLayoutEffect(() => {
-    if (!held.current) return;
-    const { card, top } = held.current;
-    held.current = null;
-    document.documentElement.scrollTop += topOf(card) - top;
-  }, [features]);
+  const hold = useHold(features);
 
   const add = (f: Feature) => p.onChange([...features, f]);
   const takeOff = (f: Feature) => {
@@ -71,7 +62,7 @@ export function TraitsStep(p: {
   const toggle = (idea: Idea) => {
     const had = features.find((f) => ideaOf(f) === idea);
     if (!had && idea.pick) return setPicking(idea);
-    hold(idea);
+    hold(ideaId(idea));
     if (had) askToTakeOff(had);
     else add(featureOf(idea));
   };
@@ -97,7 +88,14 @@ export function TraitsStep(p: {
           <h3 id="have-title">What you have</h3>
           <ul class="have">
             {features.map((f) => (
-              <Had key={f.id} speciesId={p.species.id} feature={f} onTakeOff={() => askToTakeOff(f)} />
+              <Had
+                key={f.id}
+                name={nameOf(f)}
+                note={[!ideaOf(f) && (isCopied(f) ? 'Copied' : 'Your own'), oftenNameOf(f)].filter(Boolean).join(' · ')}
+                onChange={ideaOf(f) ? undefined : () => goToTrait(p.species.id, f.id)}
+                takeOffId={takeOffId(f)}
+                onTakeOff={() => askToTakeOff(f)}
+              />
             ))}
           </ul>
         </section>
@@ -128,10 +126,12 @@ export function TraitsStep(p: {
         )}
       </section>
       {asking && (
-        <TakeOffDialog
-          feature={asking}
+        <AskFirst
+          title={`Take off “${nameOf(asking)}”?`}
+          words={ideaOf(asking) ? 'You have changed it, and your changes will be gone.' : 'Everything you put in it will be gone.'}
+          yes="Take it off"
+          onYes={() => takeOff(asking)}
           onClose={() => setAsking(null)}
-          onTakeOff={() => takeOff(asking)}
         />
       )}
       {picking && (
@@ -139,7 +139,7 @@ export function TraitsStep(p: {
           idea={picking}
           onClose={() => setPicking(null)}
           onPick={(kind) => {
-            hold(picking);
+            hold(ideaId(picking));
             add(featureOf(picking, kind));
             focusNext(ideaId(picking));
           }}
@@ -157,32 +157,6 @@ export function TraitsStep(p: {
         />
       )}
     </>
-  );
-}
-
-function Had({ speciesId, feature: f, onTakeOff }: { speciesId: string; feature: Feature; onTakeOff(): void }) {
-  const name = nameOf(f);
-  const often = oftenNameOf(f);
-  const isOwn = !ideaOf(f);
-  return (
-    <li aria-label={name}>
-      <span class="had-name">
-        <strong>{name}</strong>
-        <small>
-          {[isOwn && (isCopied(f) ? 'Copied' : 'Your own'), often].filter(Boolean).join(' · ')}
-        </small>
-      </span>
-      <span class="had-buttons">
-        {isOwn && (
-          <button type="button" aria-label={`Change ${name}`} onClick={() => goToTrait(speciesId, f.id)}>
-            Change
-          </button>
-        )}
-        <button id={takeOffId(f)} type="button" aria-label={`Take off: ${name}`} onClick={onTakeOff}>
-          Take off
-        </button>
-      </span>
-    </li>
   );
 }
 
@@ -216,34 +190,6 @@ function IdeaCard({ idea, added, disabled, onToggle }: { idea: Idea; added: bool
       </button>
       <WhatItMeans name={idea.name} text={textOf(idea)} />
     </div>
-  );
-}
-
-function TakeOffDialog({ feature, onClose, onTakeOff }: { feature: Feature; onClose(): void; onTakeOff(): void }) {
-  return (
-    <Dialog
-      title={`Take off “${nameOf(feature)}”?`}
-      onClose={onClose}
-      buttons={(close) => (
-        <>
-          <button type="button" onClick={close}>
-            Keep it
-          </button>
-          <button
-            type="button"
-            class="danger"
-            onClick={() => {
-              close();
-              onTakeOff();
-            }}
-          >
-            Take it off
-          </button>
-        </>
-      )}
-    >
-      <p>{ideaOf(feature) ? 'You have changed it, and your changes will be gone.' : 'Everything you put in it will be gone.'}</p>
-    </Dialog>
   );
 }
 

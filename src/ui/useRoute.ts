@@ -6,9 +6,10 @@ export type Route =
   | { screen: 'roll' | 'about' | 'homebrew' }
   /** A character's sheet, or the form for a homebrew item. */
   | { screen: 'sheet' | 'edit'; id: string }
-  /** The guide to making a species. */
+  /** The guide to making a species or a background. */
   | { screen: 'guide'; id: string; step: GuideStep };
-export type GuideStep = 1 | 2 | 3 | 4;
+/** The guide to a species has only 4. */
+export type GuideStep = 1 | 2 | 3 | 4 | 5;
 
 export const ROLL_HREF = '#/';
 export const ABOUT_HREF = '#/about';
@@ -39,7 +40,7 @@ function decode(encoded: string): string {
 
 function parseGuide(rest: string): Route {
   const [id = '', step] = rest.split('/');
-  return { screen: 'guide', id: decode(id), step: ([1, 2, 3, 4] as const).find((n) => String(n) === step) ?? 1 };
+  return { screen: 'guide', id: decode(id), step: ([1, 2, 3, 4, 5] as const).find((n) => String(n) === step) ?? 1 };
 }
 
 function parse(hash: string): Route {

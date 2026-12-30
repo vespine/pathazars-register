@@ -125,7 +125,7 @@ test('each kind says in a line what it is', async () => {
 
 test('a background', async () => {
   await start('#/homebrew', 'Homebrew');
-  await tap('Make a new background');
+  await tap('Start with a blank form (background)');
   await screen.findByRole('heading', { name: 'Background: Unnamed background' });
   await type('Name', 'Toll Keeper');
   const abilities = within(screen.getByRole('group', { name: 'Ability scores' }));

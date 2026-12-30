@@ -1,7 +1,8 @@
-import { newInnerId } from '../../homebrew/model';
-import type { Ability, Background, Choice, Option } from '../../rules/types';
+import { partOf, withAbilities, withOptions } from '../../homebrew/backgroundParts';
+import type { Ability, Background } from '../../rules/types';
 import { ABILITY_NAMES } from '../format';
 import { useLibrary } from '../LibraryContext';
+import { guideHref } from '../useRoute';
 import { EquipmentEditor } from './EquipmentEditor';
 import { FeaturesEditor } from './FeaturesEditor';
 import { ItemChoices } from './ItemChoices';
@@ -11,30 +12,19 @@ import { NamesField, TextField, TickBoxes } from './fields';
 const ABILITIES = 3;
 const SKILLS = 2;
 
-/** What these choices are like when he first fills them in. The label follows the background's name. */
-const START = {
-  // 2 and 1, or 1 each.
-  abilityBoost: { label: '', count: { 1: 3 }, maxEach: 2, kind: 'abilityBoost' },
-  equipment: { label: '', count: { 1: 1 }, kind: 'equipment' },
-} satisfies Record<string, Omit<Choice, 'id' | 'options'>>;
-
 export function BackgroundForm({ background, onChange }: { background: Background; onChange(b: Background): void }) {
   const { skills } = useLibrary();
   const change = (patch: Partial<Background>) => onChange({ ...background, ...patch });
-  const { choices } = background;
-
-  const boosts = choices.find((c) => c.kind === 'abilityBoost');
-  const equipment = choices.find((c) => c.kind === 'equipment');
-
-  const replace = (old: Choice, next: Choice) => change({ choices: choices.map((c) => (c === old ? next : c)) });
-  /** The choice stays once made, even with no options, so that its id never changes. */
-  const setOptions = (kind: keyof typeof START, old: Choice | undefined, options: Option[]) =>
-    old
-      ? replace(old, { ...old, options })
-      : change({ choices: [...choices, { id: newInnerId(), ...START[kind], options }] });
+  const boosts = partOf(background, 'abilityBoost');
+  const equipment = partOf(background, 'equipment');
 
   return (
     <>
+      <p>
+        <a class="button" href={guideHref(background.id)}>
+          Go through it step by step
+        </a>
+      </p>
       <section class="panel form-fields" aria-label="About the background">
         <TextField label="Name" value={background.name} onChange={(name) => change({ name })} />
         <TextField
@@ -51,9 +41,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
           options={ABILITY_NAMES}
           ticked={(boosts?.options ?? []).map((o) => o.id as Ability)}
           most={ABILITIES}
-          onChange={(ticked) =>
-            setOptions('abilityBoost', boosts, ticked.map((id) => ({ id, name: new Map(ABILITY_NAMES).get(id) ?? id })))
-          }
+          onChange={(ticked) => onChange(withAbilities(background, ticked))}
         />
         <TickBoxes
           label="Skills"
@@ -89,7 +77,7 @@ export function BackgroundForm({ background, onChange }: { background: Backgroun
       <EquipmentEditor
         note="Write out each choice. Most backgrounds give a set of things, or 50 GP."
         options={equipment?.options ?? []}
-        onChange={(options) => setOptions('equipment', equipment, options)}
+        onChange={(options) => onChange(withOptions(background, 'equipment', options))}
       />
     </>
   );

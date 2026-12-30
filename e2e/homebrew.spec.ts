@@ -45,7 +45,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
   await page.goto('');
   await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Start with a blank form' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form', exact: true }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Creature type').fill('Plant');
@@ -105,7 +105,7 @@ test('make Turnipfolk, play one, and change it offline', async ({ page, context 
 test('a copy of everything brings a character and their species back after the data is cleared', async ({ page, context }) => {
   await page.goto('');
   await page.getByRole('link', { name: 'Homebrew' }).click();
-  await page.getByRole('button', { name: 'Start with a blank form' }).click();
+  await page.getByRole('button', { name: 'Start with a blank form', exact: true }).click();
   const about = page.getByRole('region', { name: 'About the species' });
   await about.getByLabel('Name').fill('Turnipfolk');
   await about.getByLabel('Speed in feet', { exact: true }).fill('25');
@@ -150,7 +150,7 @@ for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
     const check = (where: string) => expectToFit(page, where);
     await check('sheet');
     await page.goto('#/homebrew');
-    await page.getByRole('button', { name: 'Start with a blank form' }).click();
+    await page.getByRole('button', { name: 'Start with a blank form', exact: true }).click();
     await page.getByRole('button', { name: 'Add a trait' }).click();
     for (const block of ['A counter', 'A number bonus', 'Training', 'A pick from a list', 'Something that grows with level']) {
       await page.getByRole('button', { name: 'Add to this...' }).click();
@@ -169,7 +169,7 @@ for (const [width, height] of [[800, 1280], [1280, 800]] as const) {
     await page.goto('#/homebrew');
     await expect(page.getByRole('listitem', { name: 'Unnamed species' })).toBeVisible();
     await check('list');
-    await page.getByRole('button', { name: 'Make a new background' }).click();
+    await page.getByRole('button', { name: 'Start with a blank form (background)' }).click();
     await page.getByRole('button', { name: 'Add a choice of equipment' }).click();
     await check('background');
   });
@@ -355,9 +355,12 @@ for (const [width, height] of [[360, 740], [800, 1280]] as const) {
     test('fit on every form, open and close, and never disturb what is typed', async ({ page }) => {
       await page.goto('');
       const hints = page.getByRole('button', { name: /^Hints: / });
-      for (const kind of ['species', 'background', 'class', 'subclass']) {
+      const BLANK = {
+        species: 'Start with a blank form', background: 'Start with a blank form (background)', class: 'Make a new class', subclass: 'Make a new subclass',
+      };
+      for (const kind of ['species', 'background', 'class', 'subclass'] as const) {
         await openHomebrew(page);
-        await page.getByRole('button', { name: kind === 'species' ? 'Start with a blank form' : `Make a new ${kind}`, exact: true }).tap();
+        await page.getByRole('button', { name: BLANK[kind], exact: true }).tap();
         await expect(hints).toHaveText('Hints: on');
         const name = page.getByRole('region', { name: `About the ${kind}` }).getByLabel('Name', { exact: true });
         await name.fill('Lamplighter');
@@ -387,7 +390,7 @@ for (const [width, height] of [[360, 740], [800, 1280]] as const) {
       }
 
       await openHomebrew(page);
-      await page.getByRole('button', { name: 'Start with a blank form' }).tap();
+      await page.getByRole('button', { name: 'Start with a blank form', exact: true }).tap();
       await page.getByRole('button', { name: 'Add a trait' }).tap();
       await page.keyboard.type('Rooted');
       const trait = page.getByRole('group', { name: 'Rooted', exact: true });

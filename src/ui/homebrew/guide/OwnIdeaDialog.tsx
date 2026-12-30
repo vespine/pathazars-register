@@ -1,4 +1,4 @@
-// "My own idea": four short questions, one at a time, that make a trait. His answers are kept if he closes it.
+// "My own idea": four short questions, one at a time, that make a trait or a feat. His answers are kept if he closes it.
 
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import {
@@ -22,18 +22,19 @@ const QUESTIONS = {
   4: 'Does it change a number on the sheet?',
 };
 
-const DOES: { id: Does; name: string; about: string }[] = [
-  { id: 'hurt', name: 'Hurt or stop an enemy', about: 'Bite them, burn them or trip them up.' },
-  { id: 'protect', name: 'Keep you safe, or heal', about: 'Duck, block, or get Hit Points back.' },
-  { id: 'move', name: 'Move or hide', about: 'Jump, climb, dig or disappear.' },
-  { id: 'know', name: 'Notice, know or talk', about: 'Sniff things out, or chat with trees.' },
-  { id: 'other', name: 'Something else', about: 'Anything you can think of.' },
+/** `feat` is for a person who learnt it, and `about` for a creature that is made that way. */
+const DOES: { id: Does; name: string; about: string; feat: string }[] = [
+  { id: 'hurt', name: 'Hurt or stop an enemy', about: 'Bite them, burn them or trip them up.', feat: 'Trip them up, or clonk them with a ladle.' },
+  { id: 'protect', name: 'Keep you safe, or heal', about: 'Duck, block, or get Hit Points back.', feat: 'Dive behind a barrel, or bandage a friend.' },
+  { id: 'move', name: 'Move or hide', about: 'Jump, climb, dig or disappear.', feat: 'Shin up a drainpipe, or slip off in a crowd.' },
+  { id: 'know', name: 'Notice, know or talk', about: 'Sniff things out, or chat with trees.', feat: 'Spot a fib, or always know a short cut.' },
+  { id: 'other', name: 'Something else', about: 'Anything you can think of.', feat: 'Anything you can think of.' },
 ];
 
 const WORDS_ID = 'own-idea-words';
 const LAST = 4;
 
-export function OwnIdeaDialog(p: { draft: Draft; onChange(draft: Draft): void; onAdd(f: Feature): void; onClose(): void }) {
+export function OwnIdeaDialog(p: { feat?: boolean; draft: Draft; onChange(draft: Draft): void; onAdd(f: Feature): void; onClose(): void }) {
   const { draft } = p;
   const { question, does = 'other' } = draft;
   const often = draft.often ?? goodFor(does);
@@ -107,7 +108,7 @@ export function OwnIdeaDialog(p: { draft: Draft; onChange(draft: Draft): void; o
               >
                 <span class="card-text">
                   <strong>{d.name}</strong>
-                  <small id={`does-${d.id}`}>{d.about}</small>
+                  <small id={`does-${d.id}`}>{p.feat ? d.feat : d.about}</small>
                 </span>
               </button>
             ))}

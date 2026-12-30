@@ -1,15 +1,13 @@
-import { newInnerId } from '../../homebrew/model';
+import { lettered, letterOf, MOST_SETS, newSet } from '../../homebrew/backgroundParts';
 import type { Option } from '../../rules/types';
 import { RemoveButton, TextField, useFocusNext } from './fields';
 import { Hint } from './Hints';
-
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /** Packages to choose between. Each is only called A, B and so on. */
 export function EquipmentEditor(p: { note: string; options: Option[]; onChange(options: Option[]): void }) {
   const { options, onChange } = p;
   const focusNext = useFocusNext();
-  const setOptions = (next: Option[]) => onChange(next.map((o, i) => ({ ...o, name: LETTERS[i] ?? o.name })));
+  const setOptions = (next: Option[]) => onChange(lettered(next));
   const fieldId = (o: Option) => `equipment-${o.id}`;
   return (
     <section class="panel form-fields" aria-labelledby="equipment-title">
@@ -20,13 +18,13 @@ export function EquipmentEditor(p: { note: string; options: Option[]; onChange(o
         <div class="with-remove" key={o.id}>
           <TextField
             id={fieldId(o)}
-            label={`Choice ${LETTERS[i] ?? o.name}`}
+            label={`Choice ${letterOf(i, o)}`}
             long
             value={o.text ?? ''}
             onChange={(text) => setOptions(options.map((other) => (other === o ? { ...o, text } : other)))}
           />
           <RemoveButton
-            what={`Choice ${LETTERS[i] ?? o.name}`}
+            what={`Choice ${letterOf(i, o)}`}
             ask={Boolean(o.text?.trim())}
             onRemove={() => {
               setOptions(options.filter((other) => other !== o));
@@ -35,13 +33,13 @@ export function EquipmentEditor(p: { note: string; options: Option[]; onChange(o
           />
         </div>
       ))}
-      {options.length < LETTERS.length && (
+      {options.length < MOST_SETS && (
         <button
           id="add-equipment"
           type="button"
           class="add"
           onClick={() => {
-            const o: Option = { id: newInnerId(), name: '', text: '' };
+            const o = newSet();
             setOptions([...options, o]);
             focusNext(fieldId(o));
           }}
