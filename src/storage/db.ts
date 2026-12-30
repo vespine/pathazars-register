@@ -1,7 +1,8 @@
-// Characters and homebrew on this device, in IndexedDB. Nothing else touches the database.
+// Characters, their pictures and homebrew on this device, in IndexedDB. Nothing else touches the database.
 
-import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore, type IDBPTransaction, type StoreNames } from 'idb';
 import { isDate, newCharacter, parseCharacter, type Character } from '../character/model';
+import { parsePicture, type Picture } from '../character/picture';
 import { newHomebrew, parseHomebrew, type Homebrew } from '../homebrew/model';
 
 export interface Unreadable {
@@ -27,10 +28,18 @@ interface Schema extends DBSchema {
   /**
    * Single values, by name. `loadedSince` is when each id was last loaded from a file, and
    * `deletedClass:` with an id is what that class was called. `hintsOff` is true when he has turned
-   * off the hints on the homebrew forms.
+   * off the hints on the homebrew forms. `picture:` with a character's id is its picture, kept here
+   * because another store would need a new version of the database, which an older app can't open.
    */
-  meta: { key: 'lastFullBackup' | 'loadedSince' | 'hintsOff' | `deletedClass:${string}`; value: string | boolean | Map<string, string> };
+  meta: {
+    key: 'lastFullBackup' | 'loadedSince' | 'hintsOff' | `deletedClass:${string}` | PictureKey | typeof THROWAWAY;
+    value: string | boolean | Map<string, string> | Picture;
+  };
 }
+
+type PictureKey = `picture:${string}`;
+const pictureKey = (characterId: string): PictureKey => `picture:${characterId}`;
+const THROWAWAY = 'throwaway';
 
 type StoreName = StoreNames<Schema>;
 type Writing = IDBPTransaction<Schema, StoreName[], 'readwrite'>;
@@ -180,9 +189,24 @@ export async function loadAll(): Promise<Loaded> {
   };
 }
 
-/** All of them are saved, or none. */
-export async function saveAll(records: { characters: Character[]; homebrew: Homebrew[] }): Promise<void> {
-  const { characters, homebrew } = records;
+/** Puts it in the store, unless it would not be read back. */
+function pictureStep(characterId: string, picture: Picture): (t: Writing) => Promise<unknown> {
+  const parsed = parsePicture(picture);
+  if (!parsed) throw new Error('A picture is damaged and cannot be saved.');
+  return (t) => {
+    const store = t.objectStore('meta');
+    // It may be the first record ever put in this store, which can be lost: see `open`.
+    return Promise.all([
+      store.put('', THROWAWAY), store.delete(THROWAWAY), store.put(parsed, pictureKey(characterId)),
+    ]);
+  };
+}
+
+/** All of them are saved, or none. Pictures are by the id of their character as it is saved. */
+export async function saveAll(records: {
+  characters: Character[]; homebrew: Homebrew[]; pictures?: Map<string, Picture>;
+}): Promise<void> {
+  const { characters, homebrew, pictures = new Map<string, Picture>() } = records;
   // A record loadAll would refuse must never replace a good copy.
   if (!characters.every((c) => parseCharacter(c).ok)) {
     throw new Error('A character is damaged and cannot be saved.');
@@ -193,14 +217,17 @@ export async function saveAll(records: { characters: Character[]; homebrew: Home
     // So that an older version of the app never takes a record for one that it knows all of.
     return { ...h, schemaVersion: parsed.value.schemaVersion };
   });
-  // Only the stores it needs, so that trouble with one never stops the other from saving.
-  const stores: RecordStore[] = [];
+  const pictureSteps = [...pictures].map(([id, picture]) => pictureStep(id, picture));
+  // Only the stores it needs, so that trouble with one never stops the others from saving.
+  const stores: StoreName[] = [];
   if (characters.length > 0) stores.push('characters');
   if (homebrew.length > 0) stores.push('homebrew');
+  if (pictureSteps.length > 0) stores.push('meta');
   if (stores.length === 0) return;
   await write(stores, [
     ...characters.map((c) => (t: Writing) => t.objectStore('characters').put(c)),
     ...stamped.map((h) => (t: Writing) => t.objectStore('homebrew').put(h)),
+    ...pictureSteps,
   ]);
   characters.forEach((c) => seen.characters.add(c.id));
   homebrew.forEach((h) => seen.homebrew.add(h.id));
@@ -213,14 +240,68 @@ export const saveMany = (characters: Character[]): Promise<void> => saveAll({ ch
 
 export const saveHomebrew = (h: Homebrew): Promise<void> => saveAll({ characters: [], homebrew: [h] });
 
-async function removeFrom(store: RecordStore, id: string): Promise<void> {
-  await write([store], [(t) => t.objectStore(store).delete(id)]);
-  seen[store].delete(id);
+/** Deletes the character and its picture, or the character alone if the picture stands in the way. */
+export async function remove(id: string): Promise<void> {
+  const character = (t: Writing) => t.objectStore('characters').delete(id);
+  try {
+    await write(['characters', 'meta'], [character, (t) => t.objectStore('meta').delete(pictureKey(id))]);
+  } catch {
+    await write(['characters'], [character]);
+  }
+  seen.characters.delete(id);
 }
 
-export const remove = (id: string): Promise<void> => removeFrom('characters', id);
+export async function removeHomebrew(id: string): Promise<void> {
+  await write(['homebrew'], [(t) => t.objectStore('homebrew').delete(id)]);
+  seen.homebrew.delete(id);
+}
 
-export const removeHomebrew = (id: string): Promise<void> => removeFrom('homebrew', id);
+export const savePicture = (characterId: string, picture: Picture): Promise<void> =>
+  saveAll({ characters: [], homebrew: [], pictures: new Map([[characterId, picture]]) });
+
+export const removePicture = (characterId: string): Promise<void> =>
+  write(['meta'], [(t) => t.objectStore('meta').delete(pictureKey(characterId))]);
+
+/** Every key that starts with `picture:`, as ';' comes straight after ':'. */
+const pictureKeys = () => IDBKeyRange.bound(pictureKey(''), 'picture;', false, true);
+
+/** What one reading of the store gives, in a transaction of its own. */
+async function readFromMeta<T>(read: (store: IDBPObjectStore<Schema, StoreName[], 'meta', 'readonly'>) => Promise<T>): Promise<T> {
+  const transaction = await begin(['meta'], 'readonly');
+  const [value] = await Promise.all([read(transaction.objectStore('meta')), transaction.done]);
+  return value;
+}
+
+/** Those that can be read, by character id. Rejects if there are some and none can be. */
+export async function readPictures(): Promise<Map<string, Picture>> {
+  let entries: [key: string, value: unknown][];
+  try {
+    entries = await readFromMeta(async (store) => {
+      const [keys, values] = await Promise.all([store.getAllKeys(pictureKeys()), store.getAll(pictureKeys())]);
+      return keys.map((key, i) => [key, values[i]]);
+    });
+  } catch {
+    entries = await readPicturesSingly();
+  }
+  const pictures = new Map<string, Picture>();
+  for (const [key, value] of entries) {
+    const picture = parsePicture(value);
+    if (picture) pictures.set(key.slice(pictureKey('').length), picture);
+  }
+  return pictures;
+}
+
+/** One that the browser can't give back fails all that are read with it, so each is read alone. */
+async function readPicturesSingly(): Promise<[key: string, value: unknown][]> {
+  const keys = await readFromMeta((store) => store.getAllKeys(pictureKeys()));
+  const read = await Promise.allSettled(keys.map((key) => readFromMeta((store) => store.get(key))));
+  const failed = read.find((r) => r.status === 'rejected');
+  if (failed && !read.some((r) => r.status === 'fulfilled')) throw failed.reason;
+  return keys.flatMap((key, i) => {
+    const result = read[i]!;
+    return result.status === 'fulfilled' ? [[key, result.value]] : [];
+  });
+}
 
 /** Remembers what a deleted class was called, for the subclasses that belonged to it. */
 export const noteDeletedClass = (id: string, name: string): Promise<void> =>

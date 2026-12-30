@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { newCharacter } from '../character/model';
 import { newHomebrew } from '../homebrew/model';
 import type { Loaded } from '../storage/db';
+import { pictureOf } from '../test/pictures';
 import { changedSince } from './backupReminder';
 
 const LAST = '2026-03-01T00:00:00.000Z';
@@ -40,4 +41,12 @@ test('what was loaded from a file counts however old, once each, and only if sti
   const ids = [...all.characters, ...all.homebrew].map((record) => record.id);
   expect(changedSince(LAST, all, [...ids, 'deleted since'])).toBe(3);
   expect(changedSince(LAST, loaded([], []), ['deleted since'])).toBe(0);
+});
+
+test('a picture changed since counts its character, once', () => {
+  const all = loaded([BEFORE, AFTER, BEFORE], []);
+  const [first, second, third] = all.characters.map((c) => c.id) as [string, string, string];
+  const pictures = new Map([[first, pictureOf(1, AFTER)], [second, pictureOf(2, AFTER)], [third, pictureOf(3, BEFORE)]]);
+  expect(changedSince(LAST, all, [], pictures)).toBe(2);
+  expect(changedSince(LAST, loaded([], []), [], pictures)).toBe(0);
 });

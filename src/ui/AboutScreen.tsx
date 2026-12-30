@@ -21,6 +21,7 @@ export function AboutScreen() {
         )}
       </p>
       <p>{DISCLAIMER}</p>
+      <p>The pictures you add stay on this device. They are also in the copies you post (backup).</p>
       <p>
         <a class="button" href={ROLL_HREF}>
           Back to the roll

@@ -3,11 +3,13 @@
 import { useRef, useState } from 'preact/hooks';
 import { findClashes, mergeImport, readBackup, sameRecord, type Contents, type OnClash } from '../character/backup';
 import type { Character } from '../character/model';
+import type { Picture } from '../character/picture';
 import type { Homebrew } from '../homebrew/model';
-import { noteLoaded, saveAll } from '../storage/db';
+import { noteLoaded, readPictures } from '../storage/db';
 import { Dialog } from './Dialog';
 import { displayName, homebrewName, KIND_NAMES, lastChanged } from './format';
 import { homebrewKeeper, onlyInMemory } from './heldHomebrew';
+import { saveWithPictures } from './pictures/saveWithPictures';
 import type { Message } from './RollScreen';
 import { forget, loadLatest, unsaved } from './unsaved';
 
@@ -27,21 +29,47 @@ interface Question {
 const NOT_LOADED = "The backup couldn't be loaded. Nothing was changed.";
 const UNSAFE =
   "This file has homebrew in it, and the homebrew already here couldn't be read, so loading it might write over some. Nothing was changed.";
+const PICTURES_NOT_LOADED = "The pictures in this file couldn't be loaded.";
 
 class Unsafe extends Error {}
 
+interface Look {
+  here: Contents;
+  reserved: string[];
+  /** What the file has, without its pictures if those here can't be read, as they might write over some. */
+  incoming: Contents;
+  picturesLeftOut: boolean;
+}
+
 /** Reads the database now, so nothing is judged by an old list. */
-async function lookHere(incoming: Contents): Promise<{ here: Contents; reserved: string[] }> {
+async function lookHere(incoming: Contents): Promise<Look> {
   const { characters, unreadable, homebrew, unreadableHomebrew, homebrewFailed } = await loadLatest();
   if (homebrewFailed && incoming.homebrew.length > 0) throw new Unsafe();
-  return { here: { characters, homebrew }, reserved: [...unreadable, ...unreadableHomebrew].map((u) => u.id) };
+  const pictures = await readPictures().catch(() => null);
+  const picturesLeftOut = !pictures && incoming.pictures.size > 0;
+  return {
+    here: { characters, homebrew, pictures: pictures ?? new Map() },
+    reserved: [...unreadable, ...unreadableHomebrew].map((u) => u.id),
+    incoming: picturesLeftOut ? { ...incoming, pictures: new Map() } : incoming,
+    picturesLeftOut,
+  };
 }
+
+/** The later date of the character and its picture, as either may be what differs. */
+const withPicture = (c: Character, pictures: Map<string, Picture>) => ({
+  updatedAt: [c.updatedAt, pictures.get(c.id)?.updatedAt ?? ''].sort().at(-1)!,
+});
 
 /** The clashes, as the question lists them. */
 function pairsOf(here: Contents, incoming: Contents): Pair[] {
   const { characters, homebrew } = findClashes(here, incoming);
   return [
-    ...characters.map((c) => ({ ...c, kind: 'Character', name: displayName(c.here) })),
+    ...characters.map((c) => ({
+      kind: 'Character',
+      name: displayName(c.here),
+      here: withPicture(c.here, here.pictures),
+      inFile: withPicture(c.inFile, incoming.pictures),
+    })),
     ...homebrew.map((c) => ({ ...c, kind: KIND_NAMES[c.here.kind], name: homebrewName(c.here) })),
   ];
 }
@@ -63,28 +91,35 @@ function unstored<T extends Character | Homebrew>(
  * that it stays, so it must not be gone when the app closes.
  */
 function toSave(here: Contents, incoming: Contents, onClash: OnClash, reserved: string[]) {
-  const { characters, homebrew } = mergeImport(here, incoming, onClash, reserved);
+  const { characters, homebrew, pictures } = mergeImport(here, incoming, onClash, reserved);
   const c = unstored(here.characters, incoming.characters, characters, reserved, (id) => unsaved(id) !== undefined);
   const h = unstored(here.homebrew, incoming.homebrew, homebrew, reserved, onlyInMemory);
-  const loaded: Contents = { characters: [...characters, ...c.same], homebrew: [...homebrew, ...h.same] };
-  const kept: Contents =
-    onClash === 'addMissing' ? { characters: c.differing, homebrew: h.differing } : { characters: [], homebrew: [] };
+  const loaded: Contents = { characters: [...characters, ...c.same], homebrew: [...homebrew, ...h.same], pictures };
+  const kept = onClash === 'addMissing' ? { characters: c.differing, homebrew: h.differing } : { characters: [], homebrew: [] };
   return { loaded, kept };
 }
 
-/** Such as "1 character and 2 homebrew items loaded." `asked` is whether some of it differs from what is here. */
-function inWords({ characters, homebrew }: Contents, asked: boolean): string {
+/** Such as "1 character, 2 homebrew items and 1 picture loaded.", or '' if nothing was. */
+function inWords({ characters, homebrew, pictures }: Contents): string {
   const count = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : many}`]);
   const counts = [
     ...count(characters.length, 'character', 'characters'),
     ...count(homebrew.length, 'homebrew item', 'homebrew items'),
+    ...count(pictures.size, 'picture', 'pictures'),
   ];
-  if (counts.length === 0) {
-    return asked
-      ? 'Nothing in this file was missing here. Nothing was changed.'
-      : 'Everything in this file is already here. Nothing was changed.';
+  const last = counts.pop();
+  if (last === undefined) return '';
+  return `${counts.length === 0 ? last : `${counts.join(', ')} and ${last}`} loaded.`;
+}
+
+/** What to say once it is done. `asked` is whether some of it differs from what is here. */
+function outcome(loaded: Contents, asked: boolean, picturesFailed: boolean): Message {
+  const said = inWords(loaded);
+  if (picturesFailed) {
+    return { kind: 'problem', text: said ? `${said} ${PICTURES_NOT_LOADED}` : `${PICTURES_NOT_LOADED} Nothing was changed.` };
   }
-  return `${counts.join(' and ')} loaded.`;
+  const nothing = asked ? 'Nothing in this file was missing here.' : 'Everything in this file is already here.';
+  return { kind: 'done', text: said || `${nothing} Nothing was changed.` };
 }
 
 export function RestoreButton(p: { onMessage(m: Message | null): void; reload(): Promise<void> }) {
@@ -93,18 +128,22 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
   const problem = (text: string) => p.onMessage({ kind: 'problem', text });
   const failed = (error: unknown) => problem(error instanceof Unsafe ? UNSAFE : NOT_LOADED);
 
-  const bringIn = async (incoming: Contents, onClash: OnClash) => {
+  const bringIn = async (file: Contents, onClash: OnClash) => {
     let loaded: Contents;
     let records: Contents;
+    let picturesFailed: boolean;
     try {
-      const { here, reserved } = await lookHere(incoming);
+      const { here, reserved, incoming, picturesLeftOut } = await lookHere(file);
       const saving = toSave(here, incoming, onClash, reserved);
       loaded = saving.loaded;
       records = {
         characters: [...loaded.characters, ...saving.kept.characters],
         homebrew: [...loaded.homebrew, ...saving.kept.homebrew],
+        pictures: loaded.pictures,
       };
-      await saveAll(records);
+      const saved = await saveWithPictures(records);
+      if (!saved) loaded = { ...loaded, pictures: new Map() };
+      picturesFailed = picturesLeftOut || !saved;
     } catch (error) {
       return failed(error);
     }
@@ -112,13 +151,13 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
     for (const c of records.characters) forget(c.id);
     for (const h of records.homebrew) homebrewKeeper.forget(h.id);
     // They keep their own dates, so the backup reminder has to be told. If that fails, they are loaded all the same.
-    const ids = [...loaded.characters, ...loaded.homebrew].map(({ id }) => id);
+    const ids = [...[...loaded.characters, ...loaded.homebrew].map(({ id }) => id), ...loaded.pictures.keys()];
     if (ids.length > 0) await noteLoaded(ids).catch(() => {});
     await p.reload();
     // Any deleted earlier may be saved again. A sheet does this for its own character. After the
     // reload, because an older read could still have reported the deletion until then.
     for (const h of records.homebrew) homebrewKeeper.revive(h.id);
-    p.onMessage({ kind: 'done', text: inWords(loaded, onClash === 'addMissing') });
+    p.onMessage(outcome(loaded, onClash === 'addMissing', picturesFailed));
   };
 
   const choose = async (file: File) => {
@@ -131,14 +170,15 @@ export function RestoreButton(p: { onMessage(m: Message | null): void; reload():
     }
     const read = readBackup(text);
     if (!read.ok) return problem(read.message);
-    const { characters, homebrew } = read;
-    const incoming = { characters, homebrew };
+    const { characters, homebrew, pictures } = read;
+    const incoming = { characters, homebrew, pictures };
     if (characters.length + homebrew.length === 0) {
       return problem('This backup is empty. Nothing was changed.');
     }
     let pairs: Pair[];
     try {
-      pairs = pairsOf((await lookHere(incoming)).here, incoming);
+      const look = await lookHere(incoming);
+      pairs = pairsOf(look.here, look.incoming);
     } catch (error) {
       return failed(error);
     }

@@ -6,10 +6,16 @@ import { makeBackup, readBackup } from '../character/backup';
 import { newCharacter, type Character } from '../character/model';
 import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
+import type { Picture } from '../character/picture';
 import * as db from '../storage/db';
+import { fillOf, pictureOf } from '../test/pictures';
+import { choose, openMenu } from '../test/roll';
 import { App } from './App';
 import * as download from './download';
+import { lastChanged } from './format';
 import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
+import { BOOTH } from './home/booth';
+import * as shrinking from './pictures/shrink';
 import { postEverything, postHomebrew } from './postCopy';
 import { keep, loadLatest, reset, strike, unsaved } from './unsaved';
 
@@ -64,7 +70,7 @@ function load(text: string | (() => Promise<string>)) {
   const read = typeof text === 'string' ? () => Promise.resolve(text) : text;
   return fireEvent.change(fileInput(), { target: { files: [{ text: read }] } });
 }
-const backupOf = (...cs: Character[]) => makeBackup({ characters: cs, homebrew: [] }, new Date(), 'all').text;
+const backupOf = (...cs: Character[]) => makeBackup({ characters: cs, homebrew: [], pictures: new Map() }, new Date(), 'all').text;
 
 test('an empty roll offers to sign, and says where characters are kept', async () => {
   await openRoll();
@@ -113,14 +119,14 @@ test('a new character that cannot be saved still opens, with the warning', async
 test('changes that could not be saved are not lost by going to the roll and back', async () => {
   await openRoll(named('Thora'));
   vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thorin' } });
   await screen.findByRole('alert');
   await fireEvent.click(screen.getByRole('link', { name: 'Back to the roll' }));
   await findButton(SIGN);
   expect(entryNames()).toEqual(['Thorin']);
   expect(screen.getByRole('alert').textContent).toMatch(/^Not saved/);
-  await fireEvent.click(entry('Thorin').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thorin').getByRole('link', { name: 'Open Thorin' }));
   expect((await screen.findByLabelText<HTMLInputElement>('Name')).value).toBe('Thorin');
 });
 
@@ -136,12 +142,12 @@ test('the warning goes once a new character has been saved after all', async () 
 test('a deleted character brought back from a backup saves its changes again', async () => {
   const thora = named('Thora');
   await openRoll(thora);
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+  await choose('Thora', 'Strike from the register (delete)');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(entryNames()).toEqual([]));
   await load(backupOf(thora));
   await waitFor(() => expect(entryNames()).toEqual(['Thora']));
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thorin' } });
   await waitFor(async () => expect(await storedNames()).toEqual(['Thorin']));
 });
@@ -150,7 +156,7 @@ test('a deleted character brought back from a backup saves its changes again', a
 async function failToSaveThorin(thora = named('Thora')) {
   await openRoll(thora);
   vi.spyOn(db, 'save').mockRejectedValue(new Error('disk full'));
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thorin' } });
   await screen.findByRole('alert');
 }
@@ -169,7 +175,7 @@ test('an unsaved character stays in reach when the roll cannot be loaded either'
     "Your characters couldn't be opened. Nothing has been deleted.",
   ]);
   await fireEvent.click(entry('Thorin').getByRole('button', { name: 'Post a copy (backup)' }));
-  expect(sent.mock.lastCall![1]).toContain('"name": "Thorin"');
+  await waitFor(() => expect(sent.mock.lastCall![1]).toContain('"name": "Thorin"'));
   await fireEvent.click(entry('Thorin').getByRole('link', { name: 'Open' }));
   expect((await screen.findByLabelText<HTMLInputElement>('Name')).value).toBe('Thorin');
 });
@@ -255,20 +261,22 @@ test('entries are newest first and say what each one is', async () => {
   );
   expect(entryNames()).toEqual(['Unnamed', 'Old']);
   const text = screen.getByRole('listitem', { name: 'Unnamed' }).textContent;
-  expect(text).toContain('Level 3, Dwarf, Barbarian, Not in this version');
-  expect(text).toMatch(/\d+ holes in the record/);
-  for (const name of ['Duplicate', 'Post a copy (backup)', 'Strike from the register (delete)']) {
-    expect(entry('Old').getByRole('button', { name })).toBeDefined();
-  }
+  expect(text).toContain('Level 3 Dwarf Barbarian');
+  expect(text).toMatch(/\d+ holes to fill/);
+  await openMenu('Old');
+  expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual([
+    'Add a picture', 'Duplicate', 'Post a copy (backup)', 'Strike from the register (delete)', 'Close',
+  ]);
 });
 
-test('entries say when they were last changed, in the words of the device', async () => {
+test('the box of each entry says when it was last changed, in the words of the device', async () => {
   await openRoll(named('Thora', '2026-03-01T14:05:00.000Z'));
   const when = new Date('2026-03-01T14:05:00.000Z').toLocaleString(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-  expect(entry('Thora').getByText(`Last changed ${when}`)).toBeDefined();
+  await openMenu('Thora');
+  expect(dialog().getByText(`Last changed ${when}`)).toBeDefined();
 });
 
 test('a clash gives both dates for each character', async () => {
@@ -292,11 +300,11 @@ test('a clash gives both dates for each character', async () => {
 
 test('duplicate stays on the roll and shows the copy', async () => {
   await openRoll(named('Thora'));
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Duplicate' }));
+  await choose('Thora', 'Duplicate');
   await waitFor(() => expect(entryNames()).toEqual(['Thora (copy)', 'Thora']));
   expect(location.hash).toBe('');
   await waitFor(() =>
-    expect(document.activeElement).toBe(entry('Thora (copy)').getByRole('link', { name: 'Open' })),
+    expect(document.activeElement).toBe(entry('Thora (copy)').getByRole('link', { name: 'Open Thora (copy)' })),
   );
   expect(await storedNames()).toEqual(['Thora', 'Thora (copy)']);
 });
@@ -304,7 +312,7 @@ test('duplicate stays on the roll and shows the copy', async () => {
 test('delete asks first; cancel keeps the character, delete removes it', async () => {
   await openRoll(named('Thora'), named('Dain'));
   const strike = () =>
-    fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+    choose('Thora', 'Strike from the register (delete)');
 
   await strike();
   expect(dialog().getByRole('heading').textContent).toBe(
@@ -327,13 +335,13 @@ test('after a delete the focus goes to the next entry, or to signing the registe
     named('First', '2026-01-03T00:00:00.000Z'),
   );
   const strikeOut = async (name: string) => {
-    await fireEvent.click(entry(name).getByRole('button', { name: 'Strike from the register (delete)' }));
+    await choose(name, 'Strike from the register (delete)');
     await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(entryNames()).not.toContain(name));
   };
   await strikeOut('First');
   await waitFor(() =>
-    expect(document.activeElement).toBe(entry('Second').getByRole('link', { name: 'Open' })),
+    expect(document.activeElement).toBe(entry('Second').getByRole('link', { name: 'Open Second' })),
   );
   await strikeOut('Third');
   await waitFor(() => expect(document.activeElement).toBe(button(SIGN)));
@@ -342,7 +350,7 @@ test('after a delete the focus goes to the next entry, or to signing the registe
 test('a save arriving after the delete does not bring the character back', async () => {
   const thora = named('Thora');
   await openRoll(thora);
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+  await choose('Thora', 'Strike from the register (delete)');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(entryNames()).toEqual([]));
   await keep({ ...thora, name: 'Late' });
@@ -352,7 +360,7 @@ test('a save arriving after the delete does not bring the character back', async
 test('a delete that fails says so and keeps the character', async () => {
   await openRoll(named('Thora'));
   vi.spyOn(db, 'remove').mockRejectedValue(new Error('broken'));
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+  await choose('Thora', 'Strike from the register (delete)');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   expect((await screen.findByRole('alert')).textContent).toBe(
     "Thora couldn't be deleted. Nothing was changed.",
@@ -407,7 +415,7 @@ test('posts a copy of one, or of everything', async () => {
     const result = readBackup(text);
     return { filename, names: result.ok ? result.characters.map((c) => c.name) : result.message };
   };
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Post a copy (backup)' }));
+  await choose('Thora', 'Post a copy (backup)');
   expect(await read()).toMatchObject({ names: ['Thora'], filename: expect.stringMatching(/^thora-/) });
   await fireEvent.click(button('Post a copy of everything (backup)'));
   expect(await read()).toMatchObject({
@@ -423,6 +431,7 @@ test('the open sheet posts the version on screen, saved or not', async () => {
   await fireEvent.click(button(SIGN));
   await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thora' } });
   await fireEvent.click(button('Post a copy (backup)'));
+  await waitFor(() => expect(sent).toHaveBeenCalled());
   expect(sent.mock.lastCall![0]).toMatch(/^thora-/);
   expect(sent.mock.lastCall![1]).toContain('"name": "Thora"');
 });
@@ -506,12 +515,12 @@ test('imported text is shown as text', async () => {
   await openRoll();
   await load(backupOf(named('<img src=x onerror=alert(1)>')));
   await waitFor(() => expect(entryNames()).toEqual(['<img src=x onerror=alert(1)>']));
-  expect(document.querySelector('img')).toBeNull();
+  expect(document.querySelectorAll('img:not(.booth img)')).toHaveLength(0);
 });
 
 test('an id with awkward characters still opens', async () => {
   await openRoll({ ...named('Thora'), id: 'a/b #?%' });
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   expect((await screen.findByLabelText<HTMLInputElement>('Name')).value).toBe('Thora');
 });
 
@@ -525,11 +534,12 @@ test('an unknown character says so and links to the roll', async () => {
 
 test('the about page gives the attribution and disclaimer', async () => {
   await openRoll();
-  await fireEvent.click(screen.getByRole('link', { name: 'About this register' }));
+  await fireEvent.click(screen.getByRole('link', { name: 'About' }));
   await screen.findByRole('heading', { name: 'About this register' });
   const text = [...document.querySelectorAll('p')].map((p) => p.textContent);
   expect(text).toContain(ATTRIBUTION);
   expect(text).toContain(DISCLAIMER);
+  expect(text).toContain('The pictures you add stay on this device. They are also in the copies you post (backup).');
   expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
     'https://www.dndbeyond.com/srd',
     'https://creativecommons.org/licenses/by/4.0/legalcode',
@@ -542,7 +552,7 @@ const brewed = (kind: HomebrewKind, name: string, change: object = {}): Homebrew
   return { ...h, updatedAt: '2026-01-01T00:00:00.000Z', item: { ...h.item, name, ...change } } as Homebrew;
 };
 const fileOf = (characters: Character[], homebrew: Homebrew[]) =>
-  makeBackup({ characters, homebrew }, new Date(), 'all').text;
+  makeBackup({ characters, homebrew, pictures: new Map() }, new Date(), 'all').text;
 const storedHomebrew = async () => (await db.loadAll()).homebrew;
 const status = () => screen.getByRole('status').textContent;
 const loaded = (text: string) => waitFor(() => expect(status()).toBe(text));
@@ -576,11 +586,11 @@ test('everything means unused homebrew too, and one character brings only what i
   const all = await sentFile(sent);
   expect(all).toMatchObject({ filename: expect.stringMatching(/^pathazar-backup-/), characters: ['Thora'] });
   expect(all.homebrew.sort()).toEqual(['Lamplighter', 'Turnipfolk']);
-  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await choose('Thora', POST_ONE);
   expect(await sentFile(sent)).toMatchObject({
     filename: expect.stringMatching(/^thora-/), characters: ['Thora'], homebrew: ['Turnipfolk'],
   });
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await fireEvent.click(await findButton(POST_ONE));
   expect(await sentFile(sent)).toMatchObject({ characters: ['Thora'], homebrew: ['Turnipfolk'] });
   expect(screen.queryByRole('alert')).toBeNull();
@@ -621,13 +631,13 @@ test('a backup says so when homebrew could not be read', async () => {
     "Your homebrew couldn't be read, so it is not in the file you just posted.",
   );
   expect(await sentFile(sent)).toMatchObject({ homebrew: [] });
-  await fireEvent.click(entry('Dain').getByRole('button', { name: POST_ONE }));
+  await choose('Dain', POST_ONE);
   await sentFile(sent);
   expect(screen.queryByRole('alert')).toBeNull();
   const missing = "Thora uses homebrew that is not in the file you just posted, because it couldn't be read or has been deleted.";
-  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await choose('Thora', POST_ONE);
   expect((await screen.findByRole('alert')).textContent).toBe(missing);
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await screen.findByLabelText('Name');
   await fireEvent.click(button(POST_ONE));
   expect((await screen.findByRole('alert')).textContent).toBe(missing);
@@ -652,7 +662,7 @@ test('loads homebrew with characters or without, and counts both', async () => {
   await load(fileOf([{ ...named('Thora'), speciesId: folk.id }], [folk, toll]));
   await loaded('1 character and 2 homebrew items loaded.');
   // At once, without coming back to the screen.
-  expect(screen.getByText('Level 1, Turnipfolk')).toBeDefined();
+  expect(screen.getByText('Level 1 Turnipfolk')).toBeDefined();
   await load(fileOf([], [brewed('background', 'Lamplighter')]));
   await loaded('1 homebrew item loaded.');
   expect((await storedHomebrew()).map((h) => h.item.name).sort()).toEqual(['Lamplighter', 'Toll Keeper', 'Turnipfolk']);
@@ -713,7 +723,7 @@ test('a full backup brings back a deleted species without undoing what was done 
   await waitFor(() => expect(sent).toHaveBeenCalled());
   const file = sent.mock.lastCall![1];
 
-  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open' }));
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
   await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Thora the Bold' } });
   await fireEvent.click(screen.getByRole('link', { name: 'Back to the roll' }));
   await findButton(SIGN);
@@ -730,7 +740,7 @@ test('a full backup brings back a deleted species without undoing what was done 
   await loaded('1 homebrew item loaded.');
   expect(await storedHomebrew()).toEqual([folk]);
   expect(await stored()).toEqual(before);
-  expect(entry('Thora the Bold').getByText('Level 1, Turnipfolk')).toBeDefined();
+  expect(entry('Thora the Bold').getByText('Level 1 Turnipfolk')).toBeDefined();
   expect((await db.readMeta()).loadedSince).toEqual([folk.id]);
 });
 
@@ -871,7 +881,7 @@ test('homebrew that cannot be opened is never written over', async () => {
   await loaded('1 character and 1 homebrew item loaded.');
   expect(await raw.get('homebrew', folk.id)).toEqual(unreadable);
   raw.close();
-  expect(screen.getByText('Level 1, Turnipfolk')).toBeDefined();
+  expect(screen.getByText('Level 1 Turnipfolk')).toBeDefined();
 });
 
 test('a file with homebrew is refused while the homebrew here cannot be read, as it might write over some', async () => {
@@ -904,7 +914,7 @@ test('a copy posted when the database cannot be read says it may be out of date'
   expect((await screen.findByRole('alert')).textContent).toBe(
     lastRead('characters and homebrew', 'only what was last read, so some may be missing or out of date'),
   );
-  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await choose('Thora', POST_ONE);
   await sentFile(sent);
   expect((await screen.findByRole('alert')).textContent).toBe(
     lastRead('characters', 'Thora as last read, so it may be out of date'),
@@ -921,7 +931,7 @@ test('a character posted with homebrew that was only read earlier says so', asyn
   await db.saveHomebrew(folk);
   await openRoll({ ...named('Thora'), speciesId: folk.id });
   breakHomebrew();
-  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await choose('Thora', POST_ONE);
   expect(await sentFile(sent)).toMatchObject({ homebrew: ['Turnipfolk'] });
   expect((await screen.findByRole('alert')).textContent).toBe(
     lastRead('homebrew', 'it as last read, so it may be out of date'),
@@ -932,11 +942,11 @@ test('a copy of everything is complete only if all of it was read just now', asy
   sending();
   await db.saveHomebrew(brewed('species', 'Turnipfolk'));
   await loadLatest();
-  expect(postEverything([], true)).toEqual({ complete: true, warning: null });
-  expect(postEverything([], false).complete).toBe(false);
+  expect(await postEverything([], true)).toEqual({ complete: true, warning: null });
+  expect((await postEverything([], false)).complete).toBe(false);
   breakHomebrew();
   await loadLatest();
-  expect(postEverything([], true).complete).toBe(false);
+  expect((await postEverything([], true)).complete).toBe(false);
 });
 
 const NEVER = "You haven't made a full backup yet.";
@@ -995,7 +1005,7 @@ test('a copy of one character does not reset the reminder', async () => {
   const sent = sending();
   await openRoll(named('Thora'));
   await waitFor(() => expect(reminder()).toBe(NEVER));
-  await fireEvent.click(entry('Thora').getByRole('button', { name: POST_ONE }));
+  await choose('Thora', POST_ONE);
   await sentFile(sent);
   expect(reminder()).toBe(NEVER);
   expect(await lastBackup()).toBeNull();
@@ -1090,7 +1100,7 @@ test('a loaded item that has been deleted does not count', async () => {
   await openRoll();
   await load(backupOf(named('Thora')));
   await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
-  await fireEvent.click(entry('Thora').getByRole('button', { name: 'Strike from the register (delete)' }));
+  await choose('Thora', 'Strike from the register (delete)');
   await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(reminder()).toBeNull());
 });
@@ -1127,4 +1137,332 @@ test.each(['a new item', 'a newer load of one in the file'])('%s loaded while th
   window.dispatchEvent(new Event('focus'));
   await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
   expect((await db.readMeta()).loadedSince).toEqual([other.id]);
+});
+
+const withPictures = (characters: Character[], ...pictures: [string, Picture][]) =>
+  makeBackup({ characters, homebrew: [], pictures: new Map(pictures) }, new Date(), 'all').text;
+const picturesHere = async () => new Map(await db.readPictures());
+const PICTURES_UNREAD = "Your pictures couldn't be read just now, so they are not in the file you just posted.";
+const PICTURES_NOT_LOADED = "The pictures in this file couldn't be loaded.";
+const noPictures = () => vi.spyOn(db, 'readPictures').mockRejectedValue(new Error('broken'));
+/** As with a full disk: characters fit, pictures don't. */
+function noRoomForPictures() {
+  const real = db.saveAll;
+  return vi.spyOn(db, 'saveAll').mockImplementation((records) =>
+    records.pictures?.size ? Promise.reject(new Error('disk full')) : real(records));
+}
+
+test('a copy of everything, then a cleared device, then a restore gives the same characters and pictures', async () => {
+  const sent = sending();
+  const all = [named('Thora'), named('Wick', '2026-02-01T00:00:00.000Z'), named('Bram', '2026-03-01T00:00:00.000Z')];
+  await db.savePicture(all[0]!.id, pictureOf(1));
+  await db.savePicture(all[1]!.id, pictureOf(2));
+  const { unmount } = await openRoll(...all);
+  const before = [await stored(), await picturesHere()];
+  await postAll();
+  await screen.findByText(CHECK);
+  const file = sent.mock.lastCall![1];
+  unmount();
+  await deleteDB('pathazar');
+  reset();
+  await openRoll();
+  expect([await stored(), await picturesHere()]).toEqual([[], new Map()]);
+  await load(file);
+  await loaded('3 characters and 2 pictures loaded.');
+  expect([await stored(), await picturesHere()]).toEqual(before);
+});
+
+test('a character posted alone, from the roll or its sheet, brings its own picture and no other', async () => {
+  const sent = sending();
+  const [thora, wick] = [named('Thora'), named('Wick')];
+  await db.savePicture(thora.id, pictureOf(1));
+  await db.savePicture(wick.id, pictureOf(2));
+  await openRoll(thora, wick);
+  const own = async () => {
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    const read = readBackup(sent.mock.lastCall![1]);
+    sent.mockClear();
+    return read;
+  };
+  const expected = { ok: true, characters: [thora], homebrew: [], pictures: new Map([[thora.id, pictureOf(1)]]) };
+  await choose('Thora', POST_ONE);
+  expect(await own()).toEqual(expected);
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
+  await screen.findByLabelText('Name');
+  await fireEvent.click(button(POST_ONE));
+  expect(await own()).toEqual(expected);
+});
+
+test('when the pictures cannot be read, copies are still made, and say so', async () => {
+  const sent = sending();
+  await openRoll(named('Thora'));
+  noPictures();
+  await postAll();
+  expect((await screen.findByRole('alert')).textContent).toBe(PICTURES_UNREAD);
+  expect(await sentFile(sent)).toMatchObject({ characters: ['Thora'] });
+  expect(await lastBackup()).toBeNull();
+  await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
+  await screen.findByLabelText('Name');
+  await fireEvent.click(button(POST_ONE));
+  expect((await screen.findByRole('alert')).textContent).toBe(PICTURES_UNREAD);
+  expect(await sentFile(sent)).toMatchObject({ characters: ['Thora'] });
+});
+
+test('homebrew alone is a full backup even when the pictures cannot be read', async () => {
+  sending();
+  await db.saveHomebrew(brewed('species', 'Turnipfolk'));
+  await openRoll();
+  noPictures();
+  await postAll();
+  await screen.findByText(CHECK);
+});
+
+test('a picture changed since the last full backup counts, until the next one', async () => {
+  sending();
+  await backedUp('2026-04-01T00:00:00.000Z');
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1, LATER));
+  await openRoll(thora);
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+  await postAll();
+  await waitFor(() => expect(reminder()).toBeNull());
+});
+
+test('a duplicate has the picture too', async () => {
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  await choose('Thora', 'Duplicate');
+  await screen.findByRole('listitem', { name: 'Thora (copy)' });
+  const copy = (await stored()).find((c) => c.id !== thora.id)!;
+  expect(await picturesHere()).toEqual(new Map([[thora.id, pictureOf(1)], [copy.id, pictureOf(1)]]));
+  expect(alerts()).toEqual([]);
+});
+
+test.each([['read', noPictures], ['saved', noRoomForPictures]])('a duplicate is made without its picture if that cannot be %s', async (_, trouble) => {
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  trouble();
+  await choose('Thora', 'Duplicate');
+  await screen.findByRole('listitem', { name: 'Thora (copy)' });
+  expect((await screen.findByRole('alert')).textContent).toBe("The copy was made, but its picture couldn't be copied.");
+  expect(await storedNames()).toEqual(['Thora', 'Thora (copy)']);
+});
+
+test('deleting a character deletes its picture', async () => {
+  const [thora, wick] = [named('Thora'), named('Wick')];
+  await db.savePicture(thora.id, pictureOf(1));
+  await db.savePicture(wick.id, pictureOf(2));
+  await openRoll(thora, wick);
+  await choose('Thora', 'Strike from the register (delete)');
+  await fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(entryNames()).toEqual(['Wick']));
+  expect([...(await picturesHere()).keys()]).toEqual([wick.id]);
+});
+
+test('a picture that is missing here is loaded without asking, and counts for the reminder', async () => {
+  await backedUp('2026-04-01T00:00:00.000Z');
+  const thora = named('Thora');
+  await openRoll(thora);
+  await load(withPictures([thora], [thora.id, pictureOf(1)]));
+  await loaded('1 picture loaded.');
+  expect(await picturesHere()).toEqual(new Map([[thora.id, pictureOf(1)]]));
+  expect(await stored()).toEqual([thora]);
+  expect((await db.readMeta()).loadedSince).toEqual([thora.id]);
+  await waitFor(() => expect(reminder()).toBe(ONE_CHANGE));
+});
+
+test.each([
+  [ADD_MISSING, 'Nothing in this file was missing here. Nothing was changed.', [1]],
+  ['Replace', '1 character and 1 picture loaded.', [2]],
+  ['Keep both', '1 character and 1 picture loaded.', [1, 2]],
+])('two different pictures of one character are asked about, with their dates; %s', async (answer, said, fills) => {
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1, '2026-03-05T00:00:00.000Z'));
+  await openRoll(thora);
+  await load(withPictures([thora], [thora.id, pictureOf(2, '2026-02-05T00:00:00.000Z')]));
+  await screen.findByRole('dialog');
+  const line = dialog().getByRole('listitem').textContent;
+  const day = (updatedAt: string) => lastChanged({ updatedAt });
+  expect(line).toContain(`Here: last changed ${day('2026-03-05T00:00:00.000Z')}`);
+  expect(line).toContain(`In the file: last changed ${day('2026-02-05T00:00:00.000Z')}`);
+  await fireEvent.click(dialog().getByRole('button', { name: answer }));
+  await loaded(said);
+  const here = await picturesHere();
+  expect([...here.values()].map(fillOf).sort()).toEqual(fills);
+  expect([...here.keys()].sort()).toEqual((await stored()).map((c) => c.id).sort());
+});
+
+test.each([['read here', noPictures], ['saved', noRoomForPictures]])('characters are loaded without their pictures if those cannot be %s', async (_, trouble) => {
+  const [thora, wick] = [named('Thora'), named('Wick')];
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  const broken = trouble();
+  const file = withPictures([wick], [wick.id, pictureOf(2)]);
+  await load(file);
+  expect((await screen.findByRole('alert')).textContent).toBe(`1 character loaded. ${PICTURES_NOT_LOADED}`);
+  expect(await storedNames()).toEqual(['Thora', 'Wick']);
+  await load(file);
+  await waitFor(() => expect(alerts()).toEqual([`${PICTURES_NOT_LOADED} Nothing was changed.`]));
+  broken.mockRestore();
+  expect(await picturesHere()).toEqual(new Map([[thora.id, pictureOf(1)]]));
+  // Once there is no more trouble, the same file brings them.
+  await load(file);
+  await loaded('1 picture loaded.');
+  expect((await picturesHere()).get(wick.id)).toEqual(pictureOf(2));
+});
+
+test('a file without pictures loads as usual when the pictures here cannot be read', async () => {
+  await openRoll();
+  noPictures();
+  await load(backupOf(named('Thora')));
+  await loaded('1 character loaded.');
+  expect(alerts()).toEqual([]);
+});
+
+const pictureIn = (name: string) => entry(name).queryByRole<HTMLImageElement>('img', { name: `${name}'s picture` });
+const shadowIn = (name: string) => screen.getByRole('listitem', { name }).querySelector('svg.shadow');
+const onBooth = () => [...document.querySelectorAll<HTMLImageElement>('.booth .sheet-pinned img')].map((img) => img.src);
+
+/** Object URLs, which jsdom doesn't have. They can be told apart, and those let go are listed. */
+function objectUrls() {
+  const [made, gone] = [[] as string[], [] as string[]];
+  let n = 0;
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL = () => (made.push(`blob:${++n}`), `blob:${n}`);
+    static override revokeObjectURL = (url: string) => void gone.push(url);
+  });
+  return { made, gone, held: () => made.filter((url) => !gone.includes(url)) };
+}
+
+test('a poster has the picture, or a shadow, and the booth shows the newest six pictures', async () => {
+  const urls = objectUrls();
+  const all = Array.from({ length: 8 }, (_, i) => named(`N${i}`, `2026-01-0${9 - i}T00:00:00.000Z`));
+  for (const [i, c] of all.entries()) if (i !== 1) await db.savePicture(c.id, pictureOf(i));
+  const { unmount } = await openRoll(...all);
+  await waitFor(() => expect(pictureIn('N0')).not.toBeNull());
+  expect(pictureIn('N1')).toBeNull();
+  expect(shadowIn('N1')).not.toBeNull();
+  expect(shadowIn('N0')).toBeNull();
+  expect(onBooth()).toEqual([0, 2, 3, 4, 5, 6].map((i) => pictureIn(`N${i}`)!.src));
+
+  // Coming back changes nothing, so nothing is loaded again.
+  const { src } = pictureIn('N0')!;
+  window.dispatchEvent(new Event('focus'));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(pictureIn('N0')!.src).toBe(src);
+  expect(urls.gone).toEqual([]);
+
+  // A new picture lets go of the one it replaces, and goes first on the booth.
+  await db.savePicture(all[7]!.id, pictureOf(70, '2026-06-01T00:00:00.000Z'));
+  const before = pictureIn('N7')!.src;
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(pictureIn('N7')!.src).not.toBe(before));
+  expect(urls.gone).toEqual([before]);
+  expect(onBooth()[0]).toBe(pictureIn('N7')!.src);
+  unmount();
+  await waitFor(() => expect(urls.held()).toEqual([]));
+});
+
+test('a picture that cannot be shown leaves the shadow, on the poster only', async () => {
+  objectUrls();
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  await waitFor(() => expect(onBooth()).toHaveLength(1));
+  await fireEvent.error(pictureIn('Thora')!);
+  expect(shadowIn('Thora')).not.toBeNull();
+  expect(onBooth()).toEqual([]);
+  expect(entry('Thora').getByRole('link', { name: 'Open Thora' })).toBeDefined();
+});
+
+test('posters have shadows, and still open, when the pictures cannot be read', async () => {
+  noPictures();
+  await openRoll(named('Thora'));
+  await waitFor(() => expect(shadowIn('Thora')).not.toBeNull());
+  expect(alerts()).toEqual([]);
+});
+
+test('the box offers to change or take off a picture that is there', async () => {
+  objectUrls();
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  await waitFor(() => expect(pictureIn('Thora')).not.toBeNull());
+  await openMenu('Thora');
+  expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual([
+    'Change the picture', 'Take the picture off', 'Duplicate', 'Post a copy (backup)', 'Strike from the register (delete)', 'Close',
+  ]);
+  await fireEvent.click(dialog().getByRole('button', { name: 'Take the picture off' }));
+  await waitFor(() => expect(shadowIn('Thora')).not.toBeNull());
+  expect(await picturesHere()).toEqual(new Map());
+  expect(await stored()).toEqual([thora]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a picture that cannot be taken off stays, and he is told', async () => {
+  objectUrls();
+  const thora = named('Thora');
+  await db.savePicture(thora.id, pictureOf(1));
+  await openRoll(thora);
+  await waitFor(() => expect(pictureIn('Thora')).not.toBeNull());
+  vi.spyOn(db, 'removePicture').mockRejectedValue(new Error('broken'));
+  await choose('Thora', 'Take the picture off');
+  expect((await screen.findByRole('alert')).textContent).toBe("The picture couldn't be taken off. Nothing was changed.");
+  expect(pictureIn('Thora')).not.toBeNull();
+});
+
+/** Picks a file for this character and pins it up. jsdom has no canvas, so the picture is ready made. */
+async function pinUp(name: string, fill: number) {
+  vi.spyOn(shrinking, 'openImage').mockResolvedValue({ width: 600, height: 750, close() {} } as ImageBitmap);
+  vi.spyOn(shrinking, 'shrink').mockResolvedValue(pictureOf(fill));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  await choose(name, 'Add a picture');
+  await fireEvent.change(screen.getByLabelText('Picture file'), { target: { files: [new File([], 'a.png')] } });
+  await fireEvent.click(await findButton('Pin it up'));
+}
+
+test('a picture is added from the box, for that character and no other', async () => {
+  objectUrls();
+  const [thora, wick] = [named('Thora'), named('Wick')];
+  await openRoll(thora, wick);
+  await pinUp('Wick', 3);
+  await waitFor(() => expect(pictureIn('Wick')).not.toBeNull());
+  expect(shadowIn('Thora')).not.toBeNull();
+  expect(await picturesHere()).toEqual(new Map([[wick.id, pictureOf(3)]]));
+  expect(await stored()).toHaveLength(2);
+});
+
+test('a picture that cannot be saved changes nothing, and he is told', async () => {
+  const thora = named('Thora');
+  await openRoll(thora);
+  noRoomForPictures();
+  vi.spyOn(db, 'savePicture').mockRejectedValue(new Error('disk full'));
+  await pinUp('Thora', 3);
+  expect((await screen.findByRole('alert')).textContent).toBe("The picture couldn't be saved. Nothing was changed.");
+  expect(shadowIn('Thora')).not.toBeNull();
+  expect(await stored()).toEqual([thora]);
+});
+
+test('a picture for a character that another window has deleted is not kept', async () => {
+  const thora = named('Thora');
+  await openRoll(thora);
+  const raw = await openDB('pathazar');
+  await raw.delete('characters', thora.id);
+  raw.close();
+  await pinUp('Thora', 3);
+  expect((await screen.findByRole('alert')).textContent).toBe("Thora isn't here any more. Nothing was changed.");
+  expect(await picturesHere()).toEqual(new Map());
+});
+
+test('the booth is there while the characters are read, and when they cannot be', async () => {
+  let fail!: (error: Error) => void;
+  vi.spyOn(db, 'loadAll').mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  render(<App />);
+  const booth = screen.getByRole('img', { name: BOOTH.alt });
+  expect(screen.queryByRole('button', { name: SIGN })).toBeNull();
+  fail(new Error('broken'));
+  await findButton('Try again');
+  expect(screen.getByRole('img', { name: BOOTH.alt })).toBe(booth);
 });

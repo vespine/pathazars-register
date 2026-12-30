@@ -32,7 +32,7 @@ export default defineConfig({
       },
       includeManifestIcons: false, // the pattern below has them
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp}'],
         // Takes charge of the page that first installs it. Otherwise nothing would hold back a new
         // version from replacing it, unasked, while that page is still open.
         clientsClaim: true,

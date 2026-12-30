@@ -134,7 +134,7 @@ test('a copy of everything brings a character and their species back after the d
   await expect(page.getByRole('status')).toHaveText('1 character and 1 homebrew item loaded.');
   const bram = page.getByRole('listitem', { name: 'Bram' });
   await expect(bram).toContainText('Turnipfolk');
-  await bram.getByRole('link', { name: 'Open' }).click();
+  await bram.getByRole('link', { name: 'Open Bram' }).click();
   await expect(page.getByLabel('Species')).toHaveValue(/^hb-/);
   await expect(stat(page, 'Speed')).toContainText('25 ft');
   await expect(page.locator('summary', { hasText: 'Rooted' })).toBeVisible();
@@ -258,10 +258,10 @@ test('make a class and a subclass, play and print both, and get both back after 
   await expect(page.getByText('No names in the register yet.')).toBeVisible();
   await page.getByLabel('Backup file').setInputFiles(file);
   await expect(page.getByRole('status')).toHaveText('2 characters and 2 homebrew items loaded.');
-  await page.getByRole('listitem', { name: 'Thora' }).getByRole('link', { name: 'Open' }).click();
+  await page.getByRole('listitem', { name: 'Thora' }).getByRole('link', { name: 'Open Thora' }).click();
   await tollKeeper();
   await page.getByRole('link', { name: 'Back to the roll' }).click();
-  await page.getByRole('listitem', { name: 'Wick' }).getByRole('link', { name: 'Open' }).click();
+  await page.getByRole('listitem', { name: 'Wick' }).getByRole('link', { name: 'Open Wick' }).click();
   await lamplighter();
   await openHomebrew(page);
   await expect(page.getByRole('listitem', { name: 'Toll Keeper' })).toBeVisible();

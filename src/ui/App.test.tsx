@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newCharacter } from '../character/model';
 import * as db from '../storage/db';
 import { App } from './App';
+import { BOOTH } from './home/booth';
 import { reset, saveEverything } from './unsaved';
 
 beforeEach(async () => {
@@ -27,9 +28,14 @@ test('opens on the register, under its full title, at the roll', async () => {
   render(<App />);
 
   expect(screen.getByRole('heading', { name: "Pathazar's Register of Adventurers" })).toBeDefined();
-  expect(screen.getByText('Kept by Pathazar the Unpostponed, Frog of the Post')).toBeDefined();
+  expect(screen.getByRole('img', { name: BOOTH.alt })).toBeDefined();
   expect(screen.getByText('Sign clearly. Mind the damp.')).toBeDefined();
   expect(await screen.findByRole('heading', { name: 'The roll' })).toBeDefined();
+  // The other screens have the plain header.
+  expect(screen.queryByText('Kept by Pathazar the Unpostponed, Frog of the Post')).toBeNull();
+  location.hash = '#/about';
+  expect(await screen.findByText('Kept by Pathazar the Unpostponed, Frog of the Post')).toBeDefined();
+  expect(screen.getByRole('heading', { name: "Pathazar's Register of Adventurers" })).toBeDefined();
 });
 
 test('a change is there after reopening', async () => {

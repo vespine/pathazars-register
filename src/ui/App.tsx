@@ -17,10 +17,30 @@ export function App() {
   useEffect(readHints, []);
   // Whichever screen he is on, while any change is only in memory.
   const warning = useAnyFailed() && <NotSaved />;
+  const title = "Pathazar's Register of Adventurers";
+  if (route.screen === 'roll') {
+    return (
+      <main class="home">
+        {/* The booth takes the place of the header. */}
+        <h1 class="visually-hidden">{title}</h1>
+        <LibraryProvider>
+          <RollScreen
+            notices={
+              <>
+                <UpdatePrompt />
+                {warning}
+                <HomebrewNotice />
+              </>
+            }
+          />
+        </LibraryProvider>
+      </main>
+    );
+  }
   return (
     <main>
       <header class="banner">
-        <h1>Pathazar's Register of Adventurers</h1>
+        <h1>{title}</h1>
         <p>
           <em>Kept by Pathazar the Unpostponed, Frog of the Post</em>
         </p>
@@ -34,7 +54,6 @@ export function App() {
       {/* A form that can't be opened says so itself. */}
       {route.screen !== 'about' && route.screen !== 'edit' && route.screen !== 'guide' && <HomebrewNotice />}
       <LibraryProvider>
-        {route.screen === 'roll' && <RollScreen />}
         {route.screen === 'about' && <AboutScreen />}
         {route.screen === 'sheet' && <SheetRoute key={route.id} id={route.id} warning={warning} />}
         {route.screen === 'homebrew' && <HomebrewScreen />}

@@ -1,0 +1,471 @@
+/* The home page: the booth, and the notice board of posters below it. The boxes that open over it, and
+   everything else, are in app.css. */
+
+.home {
+  --wood: #5a3219;
+  --wood-lit: #74441f;
+  --wood-dark: #3a1f0c;
+  --on-wood: #f7e8c4;
+  --parchment: #f3e2b9;
+  --parchment-edge: #e6cd98;
+  --frame: #a07a45;
+  --poster-ink: #3a2413;
+  --poster-ink-soft: #624420;
+  --brass: radial-gradient(circle at 35% 30%, #ffe9a8, #b27d1e 60%, #6e4a0d);
+
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+  overflow-x: clip;
+  background:
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 28%) 0 2px, transparent 2px 98px, rgb(255 255 255 / 7%) 98px 100px),
+    linear-gradient(var(--wood-lit), var(--wood) 900px);
+  color: var(--poster-ink);
+  font-family: Georgia, 'Noto Serif', serif;
+}
+
+.home :focus-visible {
+  outline-color: #ffd257;
+}
+
+/* The booth */
+
+.booth-picture {
+  position: relative;
+  width: min(100%, 55svh * var(--shape));
+  margin: 0 auto;
+  color: var(--on-wood);
+}
+
+/* Its place is kept until it has loaded. */
+.booth-picture > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sheet-pinned {
+  position: absolute;
+  padding: 1.1% 0.55% 0.6%;
+  border-radius: 1px 3px 2px 4px;
+  background: radial-gradient(circle at 40% 30%, #f1d9a5, #d9b679);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+  /* In the light of the drawing. */
+  filter: sepia(0.18) saturate(0.95);
+}
+
+.sheet-pinned img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sheet-pinned::before,
+.poster::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  border-radius: 50%;
+  background: var(--brass);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 50%);
+  translate: -50% 0;
+}
+
+.sheet-pinned::before {
+  top: 2.5%;
+  width: 11%;
+  aspect-ratio: 1;
+}
+
+/* The ledge under the booth, from side to side. */
+.motto {
+  position: relative;
+  padding: 4px var(--gap);
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  background: var(--wood-dark);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 45%);
+  color: var(--on-wood);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* The notice board */
+
+.home .roll {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 14px 20px 32px;
+  justify-items: center;
+}
+
+.home .update:not(:empty) {
+  margin-bottom: 0;
+}
+
+/* What is said above the posters, on a slip of paper of its own. */
+.home .update:not(:empty),
+.home .roll > .notice,
+.home .load-failed {
+  justify-self: stretch;
+}
+
+.home .roll > .update:empty {
+  position: absolute;
+}
+
+/* As the buttons are below the posters, it stays on the screen, like .alert. */
+.home .done:not(:empty) {
+  position: sticky;
+  z-index: 1;
+  top: 8px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 45%);
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: var(--parchment);
+}
+
+.home .backup-note,
+.home .kept-here {
+  max-width: 70ch;
+  color: var(--on-wood);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.home .entries {
+  color: var(--ink);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(205px, 40%), 1fr));
+  justify-self: stretch;
+  gap: 22px 18px;
+}
+
+/* So that the posters are on the board beside the empty place. */
+.board > ul {
+  display: contents;
+}
+
+.board > p {
+  align-self: center;
+  color: var(--on-wood);
+}
+
+.sign,
+.poster {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.home .sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 250px;
+  padding: 12px;
+  border: 3px dashed var(--parchment-edge);
+  border-radius: 6px;
+  background: rgb(0 0 0 / 12%);
+  color: var(--on-wood);
+  font-weight: normal;
+}
+
+.sign strong {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+.plus {
+  width: 44px;
+  aspect-ratio: 1;
+  margin-bottom: 14px;
+  background:
+    linear-gradient(currentcolor, currentcolor) center / 100% 5px no-repeat,
+    linear-gradient(currentcolor, currentcolor) center / 5px 100% no-repeat;
+}
+
+.poster {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 12px 0;
+  border-radius: 3px 6px 4px 7px;
+  background: radial-gradient(circle at 40% 30%, #f7e8c4, var(--parchment-edge));
+  box-shadow: 0 6px 14px rgb(0 0 0 / 55%);
+}
+
+.poster::before {
+  top: 7px;
+  width: 16px;
+  height: 16px;
+}
+
+/* Slightly crooked, as a hurried frog would pin them. */
+.poster:nth-child(3n + 1) {
+  rotate: 0.8deg;
+}
+
+.poster:nth-child(3n + 2) {
+  rotate: -0.6deg;
+}
+
+.poster:nth-child(5n + 3) {
+  rotate: 1.1deg;
+}
+
+.sign {
+  rotate: -0.8deg;
+}
+
+.frame {
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  border: 2px solid var(--frame);
+  background: #ecd3a0;
+}
+
+.frame > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.poster h3,
+.facts {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.poster h3 {
+  margin-top: 8px;
+  color: inherit;
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+.facts {
+  margin-top: 2px;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+/* Beside ⋯, which is in the corner, so the words never run under it. */
+.holes-left {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin: auto 40px 0;
+  color: var(--poster-ink-soft);
+  font-size: 0.9rem;
+  font-style: italic;
+  line-height: 1.2;
+}
+
+/* All of the poster. */
+.poster .open {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.home .poster .more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--poster-ink);
+}
+
+.more svg {
+  display: block;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+.home :is(.poster .open, .poster .more):focus-visible {
+  outline-color: var(--wood-dark);
+  outline-offset: -4px;
+}
+
+.home .poster .open:focus-visible {
+  outline: 4px solid #ffd257;
+  outline-offset: 2px;
+}
+
+.home .roll > .toolbar {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.home .roll > .toolbar :is(button, .button) {
+  border: 2px solid var(--wood-dark);
+  background: var(--parchment);
+  box-shadow: 0 3px 0 var(--wood-dark);
+  color: var(--poster-ink);
+  font-family: inherit;
+}
+
+/* The boxes that open look the same on every screen. */
+.home dialog {
+  font-family: system-ui, sans-serif;
+}
+
+.home dialog :focus-visible {
+  outline-color: var(--accent);
+}
+
+.poster-menu {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+/* On a phone held sideways it is taller than the screen. */
+.dialog-buttons:has(.poster-menu) {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 599px) {
+  .home .roll {
+    padding-inline: 12px;
+  }
+
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .poster {
+    padding: 26px 9px 0;
+  }
+
+  .poster h3,
+  .sign strong {
+    font-size: 1.2rem;
+  }
+
+  .facts {
+    font-size: 0.875rem;
+  }
+
+  .holes-left {
+    justify-content: start;
+    margin-inline: 0 40px;
+    font-size: 0.85rem;
+    text-align: start;
+  }
+}
+
+/* A tablet on its side: a smaller booth and posters, so that the first row shows without scrolling. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .booth-picture {
+    width: min(100%, 38svh * var(--shape));
+  }
+
+  .board {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* With no characters, the empty place and the words beside it are in the middle. */
+.board:has(> p) {
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .poster:nth-child(n),
+  .sign {
+    rotate: none;
+  }
+}
+
+/* The shadow figures: from the darkest cloth to the light behind them. */
+
+.shadow path {
+  stroke: #2d1a0b;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.shadow :is(.far, .land, .path, .night, .moon, .glow, .lit, .hole) {
+  stroke: none;
+}
+
+.shadow .hole {
+  fill: #23140a;
+}
+
+.shadow .dark {
+  fill: #3b2411;
+}
+
+.shadow .body {
+  fill: #56371d;
+}
+
+.shadow .mid {
+  fill: #6b4726;
+}
+
+.shadow .wood {
+  fill: #7a5229;
+}
+
+.shadow .light {
+  fill: #8c6437;
+}
+
+.shadow .land {
+  fill: #b28a55;
+}
+
+.shadow .night {
+  fill: #c39a62;
+}
+
+.shadow .blade {
+  fill: #c7a873;
+}
+
+.shadow :is(.far, .path) {
+  fill: #d3b27c;
+}
+
+.shadow .moon {
+  fill: #e3c78f;
+}
+
+.shadow :is(.glow, .lit) {
+  fill: #f8e8bd;
+}
+
+.shadow .pale {
+  fill: #fbeec8;
+}
+
+.shadow :is(.line, .string, .thin) {
+  fill: none;
+  stroke-width: 1.2;
+}
+
+.shadow .thin {
+  stroke: #fbeec8;
+}

@@ -151,7 +151,7 @@ Also include the SRD's skills, feats, spells, weapons, armour and equipment, as 
 
 1. Bundle SRD content only. Do not fill gaps from memory, wikis, other apps or the purchased books.
 2. Don't use the D&D Beyond Basic Rules. They overlap with the SRD but aren't under this licence.
-3. Don't bundle non-SRD subclasses, book text, artwork or logos.
+3. Don't bundle non-SRD subclasses, book text, artwork or logos. The picture of the booth is the owner's, and the shadow figures were drawn for this app.
 4. Show the attribution statement in the app and README. Copy the exact wording from the legal page of each SRD used, and note that the content has been adapted.
 5. Don't put "D&D" or "Dungeons & Dragons" in the app's name. "5e compatible" is fine as a description. The name is **Pathazar's Register of Adventurers**.
 6. Directly after the attribution statement, add: "The material has been adapted. This app is independent and unofficial, and is 5E compatible." The SRD asks for no other attribution to its publisher, so the app and README name them nowhere else.
@@ -243,13 +243,14 @@ Editing homebrew updates the characters that use it. Deleting something in use n
 - **Form:** an installable web app (PWA), added from Chrome with "Install app" or "Add to Home screen".
 - **Offline:** fully usable after the first load.
 - **Hosting:** free static hosting over HTTPS. GitHub Pages is the first choice; Cloudflare Pages is the alternative.
-- **Data:** characters and homebrew are stored on the tablet only. No server, no login.
+- **Data:** characters, their pictures and homebrew are stored on the tablet only. No server, no login.
 
 ### Protecting his data
 
 - Clearing Chrome's data would erase his characters. Say so plainly in the app.
-- Export everything, or one character, to a file. Import must restore it, including any homebrew the character uses.
-- Validate imported files and treat their contents as untrusted. Never render imported text as HTML.
+- Export everything, or one character, to a file. Import must restore it, including any homebrew the character uses and the pictures.
+- A picture is kept beside its character, not in it, as a small new copy without what a camera adds. One that can't be read or saved never gets in the way of the character.
+- Validate imported files and treat their contents as untrusted. Never render imported text as HTML, and accept only small JPEGs of the app's own size as pictures.
 - Ask the browser for persistent storage.
 - Remind him to export if there are changes since the last backup.
 - Put a version number in saved data and exports, so later releases can migrate them.
@@ -258,6 +259,7 @@ Editing homebrew updates the characters that use it. Deleting something in use n
 ### Privacy
 
 - The free GitHub Pages plan needs a public repo, so include no names or personal details in code, sample data, commits or docs.
+- Pictures he adds never leave the device, except in a backup file that he makes.
 - No analytics, tracking or third-party requests at runtime. **[proposed]**
 
 ### Technology **[proposed]**
@@ -271,6 +273,8 @@ TypeScript and Vite, with a light UI library if it helps, and IndexedDB for stor
 | Web app on static HTTPS hosting | Works anywhere, offline, free, easy to update, no server to secure | Data is tied to the browser, so backups matter | **Recommended** |
 | Web app on the home Raspberry Pi | Already running other services | Only reachable at home; offline install needs HTTPS, which a plain `http://` page lacks | Rejected for now |
 | Android APK, installed directly | Feels like a normal app | Slower to update, more tooling | Possible later, by wrapping the web app |
+
+The home page has its own comparison in [its design](docs/superpowers/specs/2026-12-30-home-page-design.md): one picture of the booth with posters built by the app below it, rather than the whole page as one picture.
 
 ## 9. Name, characters and wording
 
@@ -301,6 +305,10 @@ TypeScript and Vite, with a light UI library if it helps, and IndexedDB for stor
 Keeps a rival register in a much nicer post. An occasional joke at most.
 
 ### Opening page
+
+A picture of Pathazar at his booth, whose sign says "Pathazar's Registration Post", with *Sign clearly. Mind the damp.* below it. Under that is a notice board: an empty place to **sign the register**, then a poster for each character, with a picture he chose or a shadow figure that suits the class. The booth's own posters show the newest of his pictures. See [the design](docs/superpowers/specs/2026-12-30-home-page-design.md).
+
+The other screens open with:
 
 > **Pathazar's Register of Adventurers**
 > *Kept by Pathazar the Unpostponed, Frog of the Post*

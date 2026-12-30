@@ -14,3 +14,7 @@ dialog.close ??= function (this: HTMLDialogElement) {
   this.removeAttribute('open');
   this.dispatchEvent(new Event('close'));
 };
+
+// It has no addresses for pictures either, and Node's own refuse its blobs.
+URL.createObjectURL = () => 'blob:nothing';
+URL.revokeObjectURL = () => {};
