@@ -8,7 +8,7 @@ import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../homebr
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { Picture } from '../character/picture';
 import * as db from '../storage/db';
-import { pictureOf } from '../test/pictures';
+import { fillOf, pictureOf } from '../test/pictures';
 import { App } from './App';
 import * as download from './download';
 import { lastChanged } from './format';
@@ -1284,7 +1284,7 @@ test.each([
   await fireEvent.click(dialog().getByRole('button', { name: answer }));
   await loaded(said);
   const here = await picturesHere();
-  expect([...here.values()].map((p) => p.jpeg[10]).sort()).toEqual(fills);
+  expect([...here.values()].map(fillOf).sort()).toEqual(fills);
   expect([...here.keys()].sort()).toEqual((await stored()).map((c) => c.id).sort());
 });
 

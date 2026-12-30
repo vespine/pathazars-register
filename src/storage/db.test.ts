@@ -202,6 +202,30 @@ describe('remove', () => {
     await db.remove(gone.id);
     expect(await names()).toEqual(['kept']);
   });
+
+  it('deletes the character even when its picture cannot be', async () => {
+    const [gone, kept] = [named('gone'), named('kept')];
+    await db.saveMany([gone, kept]);
+    const real = IDBObjectStore.prototype.delete;
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      if (this.name === 'meta') throw new DOMException('broken', 'UnknownError');
+      return real.call(this, key);
+    });
+    await db.remove(gone.id);
+    const loaded = await db.loadAll();
+    expect(loaded.characters.map((c) => c.name)).toEqual(['kept']);
+    expect(loaded.gone).toEqual([]);
+  });
+
+  it('says so when the character itself cannot be deleted', async () => {
+    const kept = named('kept');
+    await db.save(kept);
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(() => {
+      throw new DOMException('broken', 'UnknownError');
+    });
+    await expect(db.remove(kept.id)).rejects.toThrow('broken');
+    expect(await names()).toEqual(['kept']);
+  });
 });
 
 describe('the connection', () => {

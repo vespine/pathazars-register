@@ -240,12 +240,14 @@ export const saveMany = (characters: Character[]): Promise<void> => saveAll({ ch
 
 export const saveHomebrew = (h: Homebrew): Promise<void> => saveAll({ characters: [], homebrew: [h] });
 
-/** Deletes the character and its picture, or neither. */
+/** Deletes the character and its picture, or the character alone if the picture stands in the way. */
 export async function remove(id: string): Promise<void> {
-  await write(['characters', 'meta'], [
-    (t) => t.objectStore('characters').delete(id),
-    (t) => t.objectStore('meta').delete(pictureKey(id)),
-  ]);
+  const character = (t: Writing) => t.objectStore('characters').delete(id);
+  try {
+    await write(['characters', 'meta'], [character, (t) => t.objectStore('meta').delete(pictureKey(id))]);
+  } catch {
+    await write(['characters'], [character]);
+  }
   seen.characters.delete(id);
 }
 
