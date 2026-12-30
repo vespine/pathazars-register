@@ -8,7 +8,7 @@ import type { Background, Species } from '../../../rules/types';
 import { postHomebrew } from '../../postCopy';
 import { RecordBar, RecordRoute } from '../../RecordRoute';
 import { ScreenHeading } from '../../ScreenHeading';
-import { editHref, HOMEBREW_HREF, type GuideStep } from '../../useRoute';
+import { editHref, guideHref, HOMEBREW_HREF, type GuideStep } from '../../useRoute';
 import { HOMEBREW } from '../HomebrewRoute';
 import { BackgroundLookOver } from './background/BackgroundLookOver';
 import { GoodAtStep } from './background/GoodAtStep';
@@ -61,12 +61,12 @@ export function GuideRoute({ id, step: asked, warning }: { id: string; step: Gui
                 </div>
               </div>
               <nav class="guide-nav" aria-label="Steps">
-                <button type="button" onClick={() => goBack(id, step)}>
+                <button type="button" onClick={() => goBack(step === 1 ? HOMEBREW_HREF : guideHref(id, step - 1))}>
                   Back
                 </button>
                 {count && <p aria-live="polite">{count}</p>}
                 {step < last && (
-                  <button type="button" class="primary" onClick={() => goNext(id, step)}>
+                  <button type="button" class="primary" onClick={() => goNext(guideHref(id, step + 1))}>
                     Next
                   </button>
                 )}

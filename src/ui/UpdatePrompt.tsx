@@ -10,7 +10,7 @@ export function UpdatePrompt() {
     <div class="update" aria-live="polite">
       {ready && (
         <>
-          <p>A new version is ready. Your characters and homebrew are kept.</p>
+          <p>A new version is ready. Your characters, homebrew and monsters are kept.</p>
           <div class="toolbar">
             <button type="button" class="primary" onClick={update}>
               Update

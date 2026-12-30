@@ -5,7 +5,7 @@ import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { makeBackup } from '../../character/backup';
 import { builtIn } from '../../content';
-import { HINTS, type HintId } from '../../homebrew/hints';
+import { HINTS, type HomebrewHintId } from '../../homebrew/hints';
 import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../../homebrew/model';
 import * as db from '../../storage/db';
 import { App } from '../App';
@@ -40,14 +40,14 @@ const isOn = () => [hintSwitch().textContent, hintSwitch().getAttribute('aria-pr
 const shown = () => [...document.querySelectorAll('.form-hint')];
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
-const PARTS: Record<HomebrewKind, HintId[]> = {
+const PARTS: Record<HomebrewKind, HomebrewHintId[]> = {
   species: ['creatureType', 'size', 'speed', 'traits'],
   background: ['abilityScores', 'backgroundSkills', 'tool', 'feat', 'equipment'],
   class: ['hitDie', 'saves', 'weapons', 'armor', 'tool', 'classSkills', 'equipment', 'suggestedScores', 'levels'],
   subclass: ['parentClass', 'subclass'],
 };
 
-test.each(Object.entries(PARTS) as [HomebrewKind, HintId[]][])('every part of a blank %s has a hint, in order, and the switch comes first', async (kind, ids) => {
+test.each(Object.entries(PARTS) as [HomebrewKind, HomebrewHintId[]][])('every part of a blank %s has a hint, in order, and the switch comes first', async (kind, ids) => {
   await open(blank(kind));
   expect(shown().map((h) => h.querySelector('span')!.textContent)).toEqual(ids.map((id) => HINTS[id].text));
   expect(document.querySelector('.form button')).toBe(hintSwitch());

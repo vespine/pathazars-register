@@ -93,3 +93,58 @@ export async function expectToFit(page: Page, where: string) {
   expect(small, where).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
 }
+
+/** The words on the page that are hard to read: less than 4.5 to 1 against the darkest or lightest colour behind them. */
+export const faint = (page: Page) =>
+  page.evaluate(() => {
+    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const rgba = (colour: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    };
+    const light = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((n) => (n / 255 <= 0.04045 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const behind = (el: Element | null): number[][] => {
+      for (; el; el = el.parentElement) {
+        const { backgroundColor, backgroundImage } = getComputedStyle(el);
+        // Thin glows and grain are left out: what is under them is what counts.
+        const solid = [backgroundColor, ...(backgroundImage.match(/rgba?\([^)]*\)/g) ?? [])].map(rgba).filter((c) => c[3] === 255);
+        if (solid.length) return solid;
+      }
+      return [[255, 255, 255]];
+    };
+    return [...document.querySelectorAll('main *')]
+      .filter((el) => el.checkVisibility() && !el.closest('svg, .visually-hidden') && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+      .flatMap((el) => {
+        const ink = light(rgba(getComputedStyle(el).color));
+        const least = Math.min(...behind(el).map(light).map((back) => (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)));
+        return least < 4.5 ? [`${el.outerHTML.slice(0, 100)} ${least.toFixed(2)}`] : [];
+      });
+  });
+
+/** Puts these on the device, and opens the app at this address. */
+export async function stock(page: Page, hash: string, monsters: { id: string }[], characters: { id: string }[] = []) {
+  await page.goto('');
+  await page.getByRole('heading', { name: 'The roll' }).waitFor({ state: 'attached' });
+  await page.evaluate(async ({ monsters, characters }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('pathazar');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction(['characters', 'meta'], 'readwrite');
+    for (const c of characters) transaction.objectStore('characters').put(c);
+    for (const m of monsters) transaction.objectStore('meta').put(m, `monster:${m.id}`);
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+  }, { monsters, characters });
+  await page.goto(hash);
+  await page.reload();
+}

@@ -1,7 +1,7 @@
 import { Dialog } from '../../Dialog';
 
 /** Before something of his is gone. */
-export function AskFirst(p: { title: string; words: string; yes: string; onYes(): void; onClose(): void }) {
+export function AskFirst(p: { title: string; words: string; yes: string; no?: string; onYes(): void; onClose(): void }) {
   return (
     <Dialog
       title={p.title}
@@ -9,7 +9,7 @@ export function AskFirst(p: { title: string; words: string; yes: string; onYes()
       buttons={(close) => (
         <>
           <button type="button" onClick={close}>
-            Keep it
+            {p.no ?? 'Keep it'}
           </button>
           <button
             type="button"

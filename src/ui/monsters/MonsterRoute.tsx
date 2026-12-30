@@ -1,9 +1,8 @@
 import type { ComponentChildren } from 'preact';
-import { monsterName, type Monster } from '../../monsters/model';
+import type { Monster } from '../../monsters/model';
 import { RecordRoute, type RecordKind } from '../RecordRoute';
-import { ScreenHeading } from '../ScreenHeading';
 import { monsterKeeper } from '../unsaved';
-import { monsterHref, MONSTERS_HREF } from '../useRoute';
+import { MONSTERS_HREF } from '../useRoute';
 import { MonsterPage } from './MonsterPage';
 
 export const MONSTER: RecordKind<Monster> = {
@@ -22,25 +21,6 @@ export function MonsterRoute({ id, warning }: { id: string; warning: ComponentCh
   return (
     <RecordRoute id={id} kind={MONSTER} warning={warning}>
       {(monster) => <MonsterPage monster={monster} warning={warning} />}
-    </RecordRoute>
-  );
-}
-
-/** Where a monster is made and changed. The guide and the form are still to come. */
-export function ChangeMonsterRoute({ id, warning }: { id: string; warning: ComponentChildren }) {
-  return (
-    <RecordRoute id={id} kind={MONSTER} warning={warning}>
-      {(monster) => (
-        <div class="stranded">
-          {warning}
-          <ScreenHeading>Change {monsterName(monster)}</ScreenHeading>
-          <p>
-            <a class="button" href={monsterHref(id)}>
-              Back to its page
-            </a>
-          </p>
-        </div>
-      )}
     </RecordRoute>
   );
 }

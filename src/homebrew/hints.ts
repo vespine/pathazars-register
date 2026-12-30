@@ -19,11 +19,19 @@ export interface Hint {
   examples: Example[];
 }
 
-export type HintId =
+export type HintId = HomebrewHintId | MonsterHintId;
+
+export type HomebrewHintId =
   | 'traits' | 'creatureType' | 'size' | 'speed' | 'speciesChoices'
   | 'abilityScores' | 'backgroundSkills' | 'tool' | 'feat' | 'equipment'
   | 'hitDie' | 'saves' | 'weapons' | 'armor' | 'classSkills' | 'suggestedScores' | 'levels' | 'subclass' | 'parentClass'
   | OfferHintId;
+
+/** Those of the form for a monster. No included content is a monster, so they have no examples to open. */
+export type MonsterHintId =
+  | 'look' | 'pitch' | 'secret' | 'danger' | 'armorClass' | 'hitPoints' | 'attacks' | 'scores' | 'speeds' | 'resists' | 'immune' | 'hates'
+  | 'conditions' | 'monsterSkills' | 'senses' | 'languages' | 'monsterTraits' | 'actions' | 'bonusActions' | 'reactions' | 'often' | 'share'
+  | 'area' | 'damage';
 
 /** Those of "Add to this...". Each has its example in its text. */
 export type OfferHintId = 'uses' | 'counter' | 'bonus' | 'training' | 'pick' | 'grows';
@@ -34,7 +42,7 @@ const background = from('background');
 const cls = from('class');
 const subclass = from('subclass');
 
-export const HINTS: Record<HintId, Hint> = {
+export const HINTS: Record<HomebrewHintId, Hint> = {
   traits: {
     text: 'The included species have 3 to 5.',
     examples: [
@@ -132,6 +140,37 @@ export const HINTS: Record<HintId, Hint> = {
     ],
   },
 };
+
+/** `HINTS` is for the homebrew forms, and this for the form for a monster. */
+const MONSTER_HINTS: Record<MonsterHintId, string> = {
+  look: 'It is on its page for everybody, so keep the secret out of it.',
+  pitch: 'It is on its page for everybody too.',
+  secret: 'Only the Dungeon Master’s side of its page has this.',
+  danger: 'The rules call it the Challenge Rating. The number is the level of four heroes who could take it on.',
+  armorClass: 'What an attack roll has to come to if it is to hit.',
+  hitPoints: 'How much hurt it can take. Dice such as 3d8 + 6, or a plain number.',
+  attacks: 'With 2 or more, its page says which it makes, under Multiattack.',
+  scores: 'These come from what kind of creature it is, and how dangerous. 10 is an ordinary person.',
+  speeds: 'How many feet it can go in one turn. 30 is usual. Leave out the ways that it can’t go.',
+  resists: 'It takes half the damage. The rules call it Resistance.',
+  immune: 'It takes no damage. The rules call it Immunity.',
+  hates: 'It takes twice the damage. The rules call it Vulnerability.',
+  conditions: 'These never work on it. A skeleton can’t be Poisoned, for one.',
+  monsterSkills: 'Those that it is better at than its ability scores make it.',
+  senses: 'How it finds you when it can’t see. The usual one is Darkvision 60 ft.',
+  languages: 'Plenty have none, and just growl.',
+  monsterTraits: 'What is true of it all the time. Most monsters have two at most.',
+  actions: 'What it can do on its turn.',
+  bonusActions: 'One quick extra thing on its turn, as well as its action.',
+  reactions: 'Something it does the moment another thing happens, such as being hit. Then not again until its next turn starts.',
+  often: 'The big things need a moment. The small ones don’t.',
+  share: 'A small one does half the usual damage, and a big one half as much again.',
+  area: 'It hits everybody at once, so “the usual” is as much as all the attacks of a turn. If it can do it every turn, make it a small one.',
+  damage: 'Dice such as 2d6 + 3, or a plain number.',
+};
+
+export const hintOf = (id: HintId): Hint =>
+  id in HINTS ? HINTS[id as HomebrewHintId] : { text: MONSTER_HINTS[id as MonsterHintId], examples: [] };
 
 const INCLUDED: Record<HomebrewKind, ContentItem[]> = {
   species: builtIn.species, background: builtIn.backgrounds, class: builtIn.classes, subclass: builtIn.subclasses,

@@ -222,7 +222,8 @@
   overflow-wrap: anywhere;
 }
 
-.leaf h2 {
+.leaf > :is(h2, h3) {
+  color: var(--poster-ink);
   font-size: clamp(1.8rem, 6vw, 2.7rem);
   line-height: 1.15;
 }
@@ -424,7 +425,156 @@
   font-style: italic;
 }
 
+/* Phineas's questions and the whole form, on his own paper: everything on it takes these colours, and so do the boxes
+   that it opens. */
+
+.paper {
+  --page: #f7e7c6;
+  --panel: #fdf4df;
+  --ink: #2a110a;
+  --ink-soft: #69301a;
+  --line: #dcb27a;
+  --control: #8a5a30;
+  --accent: #7c2410;
+  --accent-ink: #fff6e0;
+  --accent-pale: #f6d5b2;
+  --holes: #fbe6ad;
+  --holes-line: #a8741c;
+  --danger: #8f1d12;
+  --danger-pale: #fbdccb;
+
+  min-width: 0;
+  max-width: none;
+  padding: clamp(14px, 3vw, 28px) clamp(12px, 3.5vw, 30px);
+  border-radius: 3px 4px 26px 4px;
+  background: var(--page);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 65%);
+  color: var(--ink);
+}
+
+.guide.paper {
+  padding-bottom: 6px;
+}
+
+/* In his own words, which is only ever said by him. */
+.phineas {
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-style: italic;
+}
+
+.guide-step > div > p {
+  margin-top: 4px;
+}
+
+.picture-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+}
+
+.picture-field .frame {
+  flex: none;
+  width: 132px;
+  margin: 0;
+}
+
+.picture-buttons {
+  display: flex;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.picture-buttons p {
+  flex-basis: 100%;
+}
+
+.picture-field .alert {
+  flex-basis: 100%;
+}
+
+.nudges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 18px 20px;
+}
+
+.nudges .guide-question > legend {
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.nudge-says {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.nudges fieldset > p + button {
+  margin-top: 8px;
+}
+
+.danger-question {
+  display: grid;
+  gap: 14px;
+}
+
+.tags button[aria-disabled='true'] {
+  border-style: dashed;
+  background: var(--page);
+  color: var(--ink-soft);
+}
+
+.tags button small {
+  color: inherit;
+}
+
+/* Between the note and the list below it. */
+.guide-step .note + .remarks {
+  margin-top: 10px;
+}
+
+.no-secret {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.no-secret:empty {
+  display: none;
+}
+
+.other-side > summary {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.other-side .leaf,
+.guide .leaf {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+}
+
+.guide .leaf .frame {
+  width: min(100%, 300px);
+}
+
+.scores-edited {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
 @media (max-width: 599px) {
+  .paper .toolbar .button {
+    padding-inline: 11px;
+    font-size: 0.95rem;
+  }
+
+  .paper .ticks {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    font-size: 0.95rem;
+  }
+
   .page-view {
     padding-inline: 10px;
   }

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useId, useState } from 'preact/hooks';
 import type { Offer } from '../../../homebrew/guide/background/offers';
 import { useFocusNext } from '../fields';
@@ -5,7 +6,7 @@ import { Had } from './Had';
 import { useHold } from './useHold';
 import { WhatItMeans } from './WhatItMeans';
 
-export interface CardOffer extends Offer {
+export interface CardOffer extends Omit<Offer, 'tags'> {
   /** Beside its name, such as a price. */
   badge?: string;
   /** What the sheet will say, folded under the card. */
@@ -27,6 +28,8 @@ export function TapCards<O extends CardOffer>(p: {
   picked: string[];
   /** Why this one can't be tapped now, if it can't. */
   barred(offer: O): string | undefined;
+  /** Folded under the card, in place of its `rules`. */
+  means?(offer: O): ComponentChildren;
   /** Is given the id of the card too, which `useHold` and `useFocusNext` take. */
   onToggle(offer: O, cardId: string): void;
 }) {
@@ -64,7 +67,7 @@ export function TapCards<O extends CardOffer>(p: {
                 </span>
               </span>
             </button>
-            {o.rules && <WhatItMeans name={o.name} text={o.rules} />}
+            {p.means?.(o) ?? (o.rules && <WhatItMeans name={o.name} text={o.rules} />)}
           </div>
         );
       })}

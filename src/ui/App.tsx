@@ -7,7 +7,9 @@ import { HomebrewRoute } from './homebrew/HomebrewRoute';
 import { HomebrewScreen } from './homebrew/HomebrewScreen';
 import { HomebrewNotice, LibraryProvider } from './LibraryContext';
 import { CatalogueScreen } from './monsters/CatalogueScreen';
-import { ChangeMonsterRoute, MonsterRoute } from './monsters/MonsterRoute';
+import { MonsterGuideRoute } from './monsters/guide/MonsterGuideRoute';
+import { MonsterFormRoute } from './monsters/MonsterFormRoute';
+import { MonsterRoute } from './monsters/MonsterRoute';
 import { RollScreen } from './RollScreen';
 import { SheetRoute } from './SheetRoute';
 import { useAnyFailed } from './unsaved';
@@ -54,13 +56,14 @@ export function App() {
       </main>
     );
   }
-  if (route.screen === 'monster' || route.screen === 'changeMonster') {
-    const Screen = route.screen === 'monster' ? MonsterRoute : ChangeMonsterRoute;
+  if (route.screen === 'monster' || route.screen === 'changeMonster' || route.screen === 'monsterForm') {
     return (
       <main class="home catalogue">
         <h1 class="visually-hidden">{title}</h1>
         <UpdatePrompt />
-        <Screen key={route.id} id={route.id} warning={warning} />
+        {route.screen === 'monster' && <MonsterRoute key={route.id} id={route.id} warning={warning} />}
+        {route.screen === 'changeMonster' && <MonsterGuideRoute key={route.id} id={route.id} step={route.step} warning={warning} />}
+        {route.screen === 'monsterForm' && <MonsterFormRoute key={route.id} id={route.id} warning={warning} />}
       </main>
     );
   }

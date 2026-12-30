@@ -1,11 +1,14 @@
-// What the guide remembers of each species and background until the app is closed. None of it is stored: his own words tap
-// their tags again.
+// What a guide remembers of each species, background and monster until the app is closed. None of it is stored: his own
+// words tap their tags again.
 
 import { useState } from 'preact/hooks';
 import type { NumberPick, Does } from '../../../homebrew/guide/ownIdea';
 import type { HowOften } from '../../../homebrew/guide/howOften';
 import type { StoryTag } from '../../../homebrew/guide/background/story';
 import type { Tag } from '../../../homebrew/guide/tags';
+import type { OwnPartDraft } from '../../../monsters/guide/ownPart';
+import type { Monster } from '../../../monsters/model';
+import type { MonsterTag } from '../../../monsters/guide/tags';
 
 /** His answers so far to the four questions about an idea of his own. */
 export interface Draft {
@@ -21,8 +24,13 @@ export interface Draft {
 
 export interface GuideMemory {
   /** Those he has tapped himself: true to have it, and false not to, whatever his words say. */
-  tags: Partial<Record<Tag | StoryTag, boolean>>;
+  tags: Partial<Record<Tag | StoryTag | MonsterTag, boolean>>;
   draft?: Draft;
+  /** The same for a monster's own ideas. */
+  action?: OwnPartDraft;
+  trait?: OwnPartDraft;
+  /** The ways a monster got about before he took them off, for if he wants them back. */
+  speeds?: Partial<Monster['speeds']>;
 }
 
 const memories = new Map<string, GuideMemory>();

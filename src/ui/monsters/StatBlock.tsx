@@ -1,6 +1,6 @@
 // A monster as the rules lay one out, on the screen and on paper.
 
-import type { Labelled, StatBlock } from '../../monsters/page';
+import type { Labelled, StatBlock, StatPart } from '../../monsters/page';
 
 /** First, so that nobody runs the monster without it. */
 export const Secret = ({ secret }: { secret: Labelled[] }) => (
@@ -71,23 +71,27 @@ const Scores = ({ scores }: Pick<StatBlock, 'scores'>) => (
   </table>
 );
 
+export const BlockPart = ({ part: { name, rule, text } }: { part: StatPart }) => (
+  <p class="block-part">
+    <strong>{name}.</strong>
+    {rule.map(({ label, text: words }) => (
+      <span key={label}>
+        {' '}
+        <em>{label}:</em> {words}
+      </span>
+    ))}
+    {text && ` ${text}`}
+  </p>
+);
+
 /** What it has and does. */
 export const BlockParts = ({ block }: { block: StatBlock }) => (
   <>
     {block.sections.map(({ title, parts }) => (
       <section key={title} class="block-section">
         <h3>{title}</h3>
-        {parts.map(({ id, name, rule, text }) => (
-          <p key={id} class="block-part">
-            <strong>{name}.</strong>
-            {rule.map(({ label, text: words }) => (
-              <span key={label}>
-                {' '}
-                <em>{label}:</em> {words}
-              </span>
-            ))}
-            {text && ` ${text}`}
-          </p>
+        {parts.map((part) => (
+          <BlockPart key={part.id} part={part} />
         ))}
       </section>
     ))}

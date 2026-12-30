@@ -108,6 +108,22 @@ function ruleOf(a: Attack, numbers: Numbers): Labelled[] {
   ];
 }
 
+/**
+ * Where a text leaves the number off after "Saving Throw: DC", "escape DC" or "successful DC", it is the one that goes
+ * with the danger. The ideas are written so. One that he has written himself stays.
+ */
+const DC_LEFT_OFF = /\b(Saving Throw:|escape|successful) DC\b(?! ?\d)/g;
+const withDc = (text: string, dc: number): string => text.replace(DC_LEFT_OFF, `$1 DC ${dc}`);
+export const leavesDcOff = (text: string): boolean => text.search(DC_LEFT_OFF) >= 0;
+
+/** What the page says of one thing that it has or does. `what` is what that is called without a name. */
+export const statPart = ({ id, name, text, often, attack }: Part, what: string, numbers: Numbers): StatPart => ({
+  id,
+  name: `${name.trim() || `Unnamed ${what}`}${often ? ` (${OFTEN[often]})` : ''}`,
+  rule: attack ? ruleOf(attack, numbers) : [],
+  text: withDc(text.trim(), numbers.dc),
+});
+
 /** Which attacks it makes on its turn, if more than one, unless he has written that himself. */
 function multiattack({ actions }: Monster, { attacks }: Numbers): StatPart[] {
   if (attacks < 2 || actions.some(({ name }) => name.trim().toLowerCase() === MULTIATTACK.toLowerCase())) return [];
@@ -129,13 +145,7 @@ export function forTheDungeonMaster(m: Monster): StatBlock {
   const { resists, immune, hates, conditions } = m.shrugsOff;
   const skillText = ({ id, name, ability }: (typeof SKILLS)[number]) =>
     m.skills.includes(id) ? [`${name} ${withSign(modifier(numbers.scores[ability]) + numbers.proficiencyBonus)}`] : [];
-  const parts = (all: Part[], what: string): StatPart[] =>
-    all.map(({ id, name, text, often, attack }) => ({
-      id,
-      name: `${name.trim() || `Unnamed ${what}`}${often ? ` (${OFTEN[often]})` : ''}`,
-      rule: attack ? ruleOf(attack, numbers) : [],
-      text: text.trim(),
-    }));
+  const parts = (all: Part[], what: string): StatPart[] => all.map((part) => statPart(part, what, numbers));
   return {
     name: monsterName(m),
     kind: kindOf(m),

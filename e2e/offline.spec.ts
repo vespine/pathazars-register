@@ -136,7 +136,7 @@ test.describe('a new version', () => {
   const version = (page: Page) => page.evaluate(() => (globalThis as { version?: number }).version ?? 1);
   /** As when he comes back to the app from another one. */
   const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
-  const prompt = (page: Page) => page.getByText('A new version is ready. Your characters and homebrew are kept.');
+  const prompt = (page: Page) => page.getByText('A new version is ready. Your characters, homebrew and monsters are kept.');
   const update = (page: Page) => page.getByRole('button', { name: 'Update', exact: true });
 
   async function startCharacter(page: Page) {

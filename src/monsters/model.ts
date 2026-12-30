@@ -191,7 +191,7 @@ function list<T>(raw: unknown, read: Read<T>, most = LONGEST_LIST): T[] {
 }
 
 /** Without the fields that are undefined. */
-const present = <T extends object>(fields: T): T =>
+export const present = <T extends object>(fields: T): T =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
 
 const nudge = oneOf<Nudge>([-1, 0, 1]);

@@ -1,7 +1,7 @@
 # pathazars-register
 A whimsical, 5e compatible character sheet that fills itself in as you go, with homebrew classes welcome. Kept by a frog in a fence post.
 
-It is a web app that installs on a tablet and works offline. Characters, homebrew and monsters, with their pictures, are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
+It is a web app that installs on a tablet and works offline. Characters, homebrew and monsters, with their pictures, are kept only on the device they were made on. So far it covers levels 1 to 20, with nine species (Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc and Tiefling), four backgrounds (Acolyte, Criminal, Sage and Soldier) and all twelve classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock and Wizard). You can also make your own species, backgrounds, classes and subclasses under **Homebrew**, blank or copied from another. For a species, **Show me how** asks one simple question at a time. All the spells of the SRD are in it, to choose, read, cast and print. **Phineas's Monster Catalogue**, behind the sign on the first page, is for making up monsters: he asks six questions, and does the numbers. Each monster has a page for everyone and one for the Dungeon Master, and both can be printed. Making your own spells, and your own classes that cast them, comes next. `DESIGN.md` has the full plan.
 
 Live address: <https://vespine.github.io/pathazars-register/>
 
@@ -11,7 +11,7 @@ Live address: <https://vespine.github.io/pathazars-register/>
 2. In Chrome's menu, choose **Install app** or **Add to Home screen**.
 3. Open it from its icon. From then on it needs no connection.
 
-When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters and homebrew. **Later** hides the message; the new version starts by itself once the app has been fully closed and opened again.
+When a new version has been published, the app says so the next time it is opened, or returned to, while online. **Update** saves everything first and keeps the characters, homebrew and monsters. **Later** hides the message; the new version starts by itself once the app has been fully closed and opened again.
 
 ## Backup and PDF are different things
 
@@ -28,6 +28,7 @@ Files made from purchased books are for private use. Never put them in this repo
 - [ ] Turn on aeroplane mode, open the app from its icon and build a character.
 - [ ] Tap **Homebrew**, then **Show me how**. Make a species with the four steps, with one trait from **My own idea**, using the on-screen keyboard. The keyboard shouldn't hide what you are typing, and the tablet's Back button should go back one step.
 - [ ] On the last step, tap **Make a character with it**. The new species and its traits should be on the sheet.
+- [ ] Tap the sign for **Phineas's Monster Catalogue**, then **List a new monster**. Answer the six questions, with one thing from **My own idea** and a secret. Its page should open on the side for everyone, with nothing of the secret on it. Print that side.
 - [ ] Tap **Homebrew**, then **Start with a blank form**, and give it a name, a speed and a trait. Then pick it for the character you built first. Its speed and trait should be on the sheet.
 - [ ] In **Homebrew**, make a class: give it a name, tap **Subclass choice** and add a feature at level 1. Then make a subclass that belongs to it.
 - [ ] Copy the Rogue (under Classes, **Copy one to change**), rename it and change one feature.

@@ -4,12 +4,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 export type Route =
   | { screen: 'roll' | 'about' | 'homebrew' | 'monsters' }
-  /** A character's sheet, the form for a homebrew item, a monster's page, or where that is made and changed. */
-  | { screen: 'sheet' | 'edit' | 'monster' | 'changeMonster'; id: string }
+  /** A character's sheet, the form for a homebrew item, a monster's page, or the whole form for it. */
+  | { screen: 'sheet' | 'edit' | 'monster' | 'monsterForm'; id: string }
+  /** Phineas's questions, where a monster is made and changed. */
+  | { screen: 'changeMonster'; id: string; step: MonsterStep }
   /** The guide to making a species or a background. */
   | { screen: 'guide'; id: string; step: GuideStep };
 /** The guide to a species has only 4. */
 export type GuideStep = 1 | 2 | 3 | 4 | 5;
+
+const MONSTER_STEPS = [1, 2, 3, 4, 5, 6] as const;
+export type MonsterStep = (typeof MONSTER_STEPS)[number];
 
 export const ROLL_HREF = '#/';
 export const ABOUT_HREF = '#/about';
@@ -32,7 +37,8 @@ export const sheetHref = (id: string): string => hrefWith(SHEET, id);
 export const editHref = (id: string): string => hrefWith(EDIT, id);
 export const guideHref = (id: string, step = 1): string => `${hrefWith(GUIDE, id)}/${step}`;
 export const monsterHref = (id: string): string => hrefWith(MONSTER, id);
-export const changeMonsterHref = (id: string): string => `${monsterHref(id)}/edit`;
+export const changeMonsterHref = (id: string, step = 1): string => `${monsterHref(id)}/edit${step === 1 ? '' : `/${step}`}`;
+export const monsterFormHref = (id: string): string => `${monsterHref(id)}/form`;
 
 function decode(encoded: string): string {
   try {
@@ -48,8 +54,10 @@ function parseGuide(rest: string): Route {
 }
 
 function parseMonster(rest: string): Route {
-  const [id = '', then] = rest.split('/');
-  return { screen: then === 'edit' ? 'changeMonster' : 'monster', id: decode(id) };
+  const [encoded = '', then, step] = rest.split('/');
+  const id = decode(encoded);
+  if (then === 'edit') return { screen: 'changeMonster', id, step: MONSTER_STEPS.find((n) => String(n) === step) ?? 1 };
+  return { screen: then === 'form' ? 'monsterForm' : 'monster', id };
 }
 
 function parse(hash: string): Route {
@@ -66,7 +74,7 @@ function parse(hash: string): Route {
 /** The same for two addresses that show the same screen. */
 const screenKey = (hash: string): string => {
   const route = parse(hash);
-  if (route.screen === 'guide') return `guide ${route.step} ${route.id}`;
+  if ('step' in route) return `${route.screen} ${route.step} ${route.id}`;
   return 'id' in route ? `${route.screen} ${route.id}` : route.screen;
 };
 

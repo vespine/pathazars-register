@@ -219,20 +219,20 @@ test('a new monster is saved, and opens where it is made', async () => {
   await waitFor(() => expect(location.hash).toMatch(/^#\/m\/mon-[\w-]+\/edit$/));
   const [made] = await stored();
   expect(location.hash).toBe(`#/m/${made!.id}/edit`);
-  const heading = await screen.findByRole('heading', { level: 2, name: 'Change Unnamed monster' });
+  const heading = await screen.findByRole('heading', { level: 2, name: 'Step 1 of 6: What is it?' });
   expect(document.activeElement).toBe(heading);
-  await fireEvent.click(screen.getByRole('link', { name: 'Back to its page' }));
+  await fireEvent.click(screen.getByRole('link', { name: 'See its page' }));
   await fireEvent.click(await screen.findByRole('link', { name: 'Change it' }));
-  await screen.findByRole('heading', { name: 'Change Unnamed monster' });
+  await screen.findByRole('heading', { name: 'Step 1 of 6: What is it?' });
 });
 
 test('one that cannot be saved is still on the board, with the warning', async () => {
   await openCatalogue();
   vi.spyOn(db, 'saveMonster').mockRejectedValue(new Error('disk full'));
   await fireEvent.click(button(LIST));
-  await screen.findByRole('heading', { name: 'Change Unnamed monster' });
+  await screen.findByRole('heading', { name: 'Step 1 of 6: What is it?' });
   await waitFor(() => expect(screen.getAllByText(/^Not saved\./)).toHaveLength(1));
-  await fireEvent.click(screen.getByRole('link', { name: 'Back to its page' }));
+  await fireEvent.click(screen.getByRole('link', { name: 'See its page' }));
   await screen.findByRole('button', { name: DM });
   expect(screen.getAllByText(/^Not saved\./)).toHaveLength(1);
   location.hash = '#/monsters';
