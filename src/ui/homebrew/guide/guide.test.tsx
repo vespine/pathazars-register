@@ -82,13 +82,13 @@ test('from the homebrew screen: three ways to start a species, and the guide goe
   expect((await db.loadAll()).homebrew).toHaveLength(1);
 });
 
-test('an unknown step is the first, and what isn’t a species opens its form', async () => {
+test('an unknown step is the first, and a kind without a guide opens its form', async () => {
   await open(turnipfolk(), 9);
   await atStep(1);
-  const toll = newHomebrew('background');
+  const toll = newHomebrew('class');
   await db.saveHomebrew(toll);
   location.hash = `#/g/${toll.id}/3`;
-  await heading('Background: Unnamed background');
+  await heading('Class: Unnamed class');
   expect(location.hash).toBe(`#/h/${toll.id}`);
 });
 

@@ -206,6 +206,17 @@ For someone with an idea and no knowledge of game design. **Show me how** asks o
 
 Only the record is stored. The tags he taps, and an idea of his own that he hasn't added yet, last until the app is closed. The full design is in the [species guide spec](docs/superpowers/specs/2026-12-29-species-guide-design.md).
 
+### The background guide
+
+The same, for what someone did before they went adventuring, in five steps: the story, what they got good at, what it made of them, what they packed, and a look over it all.
+
+- **Cards** say what each skill, tool, ability and knack (the rules' feat) is for in play. Those that suit the old life come first. When he has as many as a background gives, a tap on another says so.
+- **A shop** sells things for 50 GP, at the SRD's prices, in whole gold pieces. What costs less is sold as several together. He adds one thing of his own, for nothing.
+- What he buys is kept only as the text of the equipment, just as the included backgrounds have it. Text that the shop couldn't have written is his own, and the shop leaves it alone unless he asks for the shop.
+- What the guide doesn't know, such as a tool that is chosen on the sheet, stays as it is.
+
+The full design is in the [background guide spec](docs/superpowers/specs/2026-12-30-background-guide-design.md).
+
 ### Building blocks
 
 A trait, feat or feature is a name and a description, with any of these added:
@@ -357,7 +368,7 @@ Each stage should be usable, and tried on the actual tablet.
    - **Before release 2:** the Monk and Rogue at levels 1-5, the Dragonborn and Elf, and the Criminal.
    - **Release 2:** Fighter, levels up to 20 (for the Barbarian, Fighter, Monk and Rogue), and class and subclass forms.
 3. **The rest of the 5.5e SRD content:** spells first, as the eight remaining classes all need them. Then those classes, and the other species and backgrounds.
-4. **Guides and homebrew spells,** in this order: the species guide (built), then his try-out of it, then guides for the other kinds of homebrew, then making his own spells.
+4. **Guides and homebrew spells,** in this order: the species guide (built), then his try-out of it, then the background guide (built), then guides for subclasses and classes, then making his own spells.
 5. **Overrides and other General feats.**
 6. **2014 rules:** SRD 5.1 content and the edition selector.
 

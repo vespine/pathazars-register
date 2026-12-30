@@ -37,14 +37,27 @@ const WORDS: Record<Tag, string> = {
   friendly: 'friendly friend helpful helper cheerful happy caring cuddly gentle loyal',
 };
 
-const TAPS = new Map<string, Tag[]>();
-for (const { id } of TAGS) {
-  for (const word of WORDS[id].split(/\s+/)) TAPS.set(word, [...(TAPS.get(word) ?? []), id]);
+/** Finds the tags that a text taps: from whole words, in any case, with a plural s. In the order given. */
+export function tagger<T extends string>(order: T[], words: Record<T, string>): (text: string) => T[] {
+  const taps = new Map<string, T[]>();
+  for (const id of order) {
+    for (const word of words[id].split(/\s+/)) taps.set(word, [...(taps.get(word) ?? []), id]);
+  }
+  return (text) => {
+    const written = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+    const tapped = new Set(written.flatMap((word) => taps.get(word) ?? taps.get(word.replace(/s$/, '')) ?? []));
+    return order.filter((id) => tapped.has(id));
+  };
 }
 
-/** From whole words, in any case, with a plural s. In the order of TAGS. */
-export function tagsIn(text: string): Tag[] {
-  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
-  const tapped = new Set(words.flatMap((word) => TAPS.get(word) ?? TAPS.get(word.replace(/s$/, '')) ?? []));
-  return TAGS.map((t) => t.id).filter((id) => tapped.has(id));
+export const tagsIn = tagger(TAGS.map((t) => t.id), WORDS);
+
+/** Those that share the most tags first, otherwise in the order given. */
+export function byTags<T extends string, O extends { tags: T[] }>(all: O[], tags: T[]): { fitting: O[]; others: O[] } {
+  const shared = (o: O) => o.tags.filter((t) => tags.includes(t)).length;
+  return {
+    // Sorting keeps the order of those that share as many.
+    fitting: all.filter((o) => shared(o) > 0).sort((a, b) => shared(b) - shared(a)),
+    others: all.filter((o) => shared(o) === 0),
+  };
 }

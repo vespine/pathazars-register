@@ -1,16 +1,13 @@
-import { useId } from 'preact/hooks';
 import { TAGS, tagsIn, type Tag } from '../../../homebrew/guide/tags';
 import type { Species } from '../../../rules/types';
 import { TextField } from '../fields';
 import type { GuideMemory } from './memory';
+import { TagsField, tappedOf } from './TagsField';
 
 const wordsOf = ({ name, description = '' }: Species): string => `${name} ${description}`;
 
 /** Those his words tap, with the ones he tapped himself and without the ones he untapped. */
-export function tagsOf(species: Species, tapped: GuideMemory['tags']): Tag[] {
-  const fromWords = tagsIn(wordsOf(species));
-  return TAGS.map((t) => t.id).filter((id) => tapped[id] ?? fromWords.includes(id));
-}
+export const tagsOf = (species: Species, tapped: GuideMemory['tags']): Tag[] => tappedOf(TAGS, tagsIn(wordsOf(species)), tapped);
 
 export function IdeaStep(p: {
   species: Species;
@@ -18,9 +15,6 @@ export function IdeaStep(p: {
   onChange(change: Partial<Species>): void;
   onTap(tapped: GuideMemory['tags']): void;
 }) {
-  const id = useId();
-  const tags = tagsOf(p.species, p.tapped);
-  const helped = tagsIn(wordsOf(p.species)).some((tag) => p.tapped[tag] === undefined);
   return (
     <>
       <p>You make it up, and this helps you turn it into a species. Skip anything you like. It is saved as you go.</p>
@@ -32,26 +26,7 @@ export function IdeaStep(p: {
         value={p.species.description ?? ''}
         onChange={(description) => p.onChange({ description })}
       />
-      <fieldset class="field guide-question" aria-describedby={`${id}-note`}>
-        <legend>Tap all that fit</legend>
-        <div class="tags">
-          {TAGS.map((t) => (
-            <button
-              type="button"
-              key={t.id}
-              aria-pressed={tags.includes(t.id)}
-              onClick={() => p.onTap({ ...p.tapped, [t.id]: !tags.includes(t.id) })}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-        <p class="note" id={`${id}-note`}>
-          {helped
-            ? 'Your own words tapped some for you. Tap one again if it doesn’t fit.'
-            : 'They help to find ideas that suit it, later on.'}
-        </p>
-      </fieldset>
+      <TagsField tags={TAGS} fromWords={tagsIn(wordsOf(p.species))} tapped={p.tapped} onTap={p.onTap} />
     </>
   );
 }

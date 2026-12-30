@@ -108,6 +108,10 @@ export function SelectField<T extends string>(p: {
   );
 }
 
+/** In the order that they are listed. Any that this version doesn't list are kept, and come last. */
+export const inOrder = <T extends string>(listed: T[], picked: T[]): T[] =>
+  [...listed.filter((v) => picked.includes(v)), ...picked.filter((v) => !listed.includes(v))];
+
 /** Boxes to tick. The ticked ones are handed on in the order they are listed. */
 export function TickBoxes<T extends string>(p: {
   label: string;
@@ -124,8 +128,7 @@ export function TickBoxes<T extends string>(p: {
   const listed = p.options.map(([value]) => value);
   const toggle = (value: T) => {
     const next = p.ticked.includes(value) ? p.ticked.filter((t) => t !== value) : [...p.ticked, value];
-    // Any that this version doesn't list are kept.
-    p.onChange([...listed.filter((v) => next.includes(v)), ...next.filter((t) => !listed.includes(t))]);
+    p.onChange(inOrder(listed, next));
   };
   return (
     <fieldset class="field" aria-describedby={p.note && `${id}-note`}>

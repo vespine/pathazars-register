@@ -1,15 +1,20 @@
-// Someone with only an idea makes a species here, one question at a time. It is a second view of the same
-// record as the form, so what it makes is ordinary homebrew.
+// Someone with only an idea makes a species or a background here, one question at a time. It is a second view
+// of the same record as the form, so what it makes is ordinary homebrew.
 
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import { withItem, type Homebrew } from '../../../homebrew/model';
-import type { Species } from '../../../rules/types';
+import type { Background, Species } from '../../../rules/types';
 import { postHomebrew } from '../../postCopy';
 import { RecordBar, RecordRoute } from '../../RecordRoute';
 import { ScreenHeading } from '../../ScreenHeading';
 import { editHref, HOMEBREW_HREF, type GuideStep } from '../../useRoute';
 import { HOMEBREW } from '../HomebrewRoute';
+import { BackgroundLookOver } from './background/BackgroundLookOver';
+import { GoodAtStep } from './background/GoodAtStep';
+import { MadeOfStep } from './background/MadeOfStep';
+import { goldLeft, PackStep } from './background/PackStep';
+import { StoryStep, storyTagsOf } from './background/StoryStep';
 import { BodyStep } from './BodyStep';
 import { useOneTap } from './doubleTap';
 import { IdeaStep, tagsOf } from './IdeaStep';
@@ -18,28 +23,32 @@ import { useGuideMemory, type GuideMemory } from './memory';
 import { goBack, goNext } from './moving';
 import { TraitsStep } from './TraitsStep';
 
-const STEPS: Record<GuideStep, string> = {
-  1: 'The idea',
-  2: 'The body',
-  3: 'What makes it special',
-  4: 'Look it over',
+/** Of the kinds that have a guide. */
+const STEPS = {
+  species: ['The idea', 'The body', 'What makes it special', 'Look it over'],
+  background: ['The story', 'What they got good at', 'What it made of them', 'What they packed', 'Look it over'],
 };
+type Guided = Extract<Homebrew, { kind: keyof typeof STEPS }>;
+const isGuided = (h: Homebrew): h is Guided => h.kind in STEPS;
 
-export function GuideRoute({ id, step, warning }: { id: string; step: GuideStep; warning: ComponentChildren }) {
+export function GuideRoute({ id, step: asked, warning }: { id: string; step: GuideStep; warning: ComponentChildren }) {
   const [memory, remember] = useGuideMemory(id);
   useOneTap();
   return (
     <RecordRoute id={id} kind={HOMEBREW} warning={warning}>
-      {(h, onChange) =>
-        h.kind !== 'species' ? (
-          <ToForm id={id} />
-        ) : (
+      {(h, onChange) => {
+        if (!isGuided(h)) return <ToForm id={id} />;
+        const steps = STEPS[h.kind];
+        const last = steps.length;
+        const step = Math.min(asked, last) as GuideStep;
+        const count = countAt(h, step);
+        return (
           <>
             {warning && <RecordBar warning={warning} back={HOMEBREW.back} post={() => postHomebrew(h)} />}
             <div class="guide">
               <div class="guide-step" key={step}>
                 <ScreenHeading>
-                  Step {step} of 4: {STEPS[step]}
+                  Step {step} of {last}: {steps[step - 1]}
                 </ScreenHeading>
                 <Step homebrew={h} step={step} memory={memory} remember={remember} onChange={(item) => onChange(withItem(h, item))} />
                 <div class="toolbar">
@@ -55,8 +64,8 @@ export function GuideRoute({ id, step, warning }: { id: string; step: GuideStep;
                 <button type="button" onClick={() => goBack(id, step)}>
                   Back
                 </button>
-                {step === 3 && <Count n={h.item.features.length} />}
-                {step < 4 && (
+                {count && <p aria-live="polite">{count}</p>}
+                {step < last && (
                   <button type="button" class="primary" onClick={() => goNext(id, step)}>
                     Next
                   </button>
@@ -64,25 +73,31 @@ export function GuideRoute({ id, step, warning }: { id: string; step: GuideStep;
               </nav>
             </div>
           </>
-        )
-      }
+        );
+      }}
     </RecordRoute>
   );
 }
 
-const Count = ({ n }: { n: number }) => (
-  <p aria-live="polite">
-    {n} {n === 1 ? 'trait' : 'traits'}
-  </p>
-);
+/** What stays in view between Back and Next. */
+function countAt(h: Guided, step: GuideStep): string | undefined {
+  if (h.kind === 'background') return step === 4 ? goldLeft(h.item) : undefined;
+  const n = h.item.features.length;
+  return step === 3 ? `${n} ${n === 1 ? 'trait' : 'traits'}` : undefined;
+}
 
-function Step(p: {
-  homebrew: Extract<Homebrew, { kind: 'species' }>;
+interface StepProps<H extends Guided> {
+  homebrew: H;
   step: GuideStep;
   memory: GuideMemory;
   remember(change: Partial<GuideMemory>): void;
-  onChange(item: Species): void;
-}) {
+  onChange(item: H['item']): void;
+}
+
+const Step = ({ homebrew, ...rest }: StepProps<Guided>) =>
+  homebrew.kind === 'species' ? <SpeciesStep homebrew={homebrew} {...rest} /> : <BackgroundStep homebrew={homebrew} {...rest} />;
+
+function SpeciesStep(p: StepProps<Extract<Homebrew, { kind: 'species' }>>) {
   const { homebrew, memory, remember } = p;
   const species = homebrew.item;
   const change = (patch: Partial<Species>) => p.onChange({ ...species, ...patch });
@@ -102,8 +117,29 @@ function Step(p: {
           onChange={(features) => change({ features })}
         />
       );
-    case 4:
+    default:
       return <LookOverStep homebrew={homebrew} onChange={(features) => change({ features })} />;
+  }
+}
+
+function BackgroundStep(p: StepProps<Extract<Homebrew, { kind: 'background' }>>) {
+  const { homebrew, memory, remember, onChange } = p;
+  const background = homebrew.item;
+  const change = (patch: Partial<Background>) => onChange({ ...background, ...patch });
+  const tags = storyTagsOf(background, memory.tags);
+  switch (p.step) {
+    case 1:
+      return <StoryStep background={background} tapped={memory.tags} onChange={change} onTap={(tapped) => remember({ tags: tapped })} />;
+    case 2:
+      return <GoodAtStep background={background} tags={tags} onChange={change} />;
+    case 3:
+      return (
+        <MadeOfStep background={background} tags={tags} draft={memory.draft} onDraft={(draft) => remember({ draft })} onChange={onChange} />
+      );
+    case 4:
+      return <PackStep background={background} tags={tags} onChange={onChange} />;
+    case 5:
+      return <BackgroundLookOver homebrew={homebrew} />;
   }
 }
 
