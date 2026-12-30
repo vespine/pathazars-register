@@ -164,9 +164,10 @@ for (const [width, height] of [[360, 740], [800, 1280], [1280, 800]] as const) {
       }
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Thora' })).toBeInViewport({ ratio: 1 });
+      await expect(more(page, 'Thora')).toBeInViewport({ ratio: 1 });
       const booth = (await page.locator('.booth-picture').boundingBox())!;
       expect(booth.width / booth.height).toBeCloseTo(await boothLoaded(page), 1);
-      expect(booth.height).toBeLessThanOrEqual(height * 0.55 + 1);
+      expect(booth.height).toBeLessThanOrEqual(height * (width > height ? 0.38 : 0.55) + 1);
       expect(booth.x * 2 + booth.width).toBeCloseTo(width, 0);
 
       // A tap anywhere on the poster opens it, and one on ⋯ doesn't.
@@ -177,6 +178,16 @@ for (const [width, height] of [[360, 740], [800, 1280], [1280, 800]] as const) {
       await expect(more(page, 'Bram')).toBeFocused();
       await page.getByRole('heading', { name: 'Thora' }).tap({ force: true });
       await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Thora');
+    });
+
+    test('what came of a backup is seen from the bottom of the page', async ({ page }) => {
+      await stock(page, Array.from({ length: 12 }, (_, i) => character(`n${i}`, `N${i}`)));
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Post a copy of everything (backup)' }).tap();
+      await download;
+      const done = page.locator('.done');
+      await expect(done).not.toBeEmpty();
+      await expect(done).toBeInViewport({ ratio: 1 });
     });
 
     test('forty characters with pictures open in under a second', async ({ page }) => {

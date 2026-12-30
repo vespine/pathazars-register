@@ -114,7 +114,12 @@
   position: absolute;
 }
 
+/* As the buttons are below the posters, it stays on the screen, like .alert. */
 .home .done:not(:empty) {
+  position: sticky;
+  z-index: 1;
+  top: 8px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 45%);
   padding: 10px 16px;
   border-radius: 4px;
   background: var(--parchment);
@@ -368,8 +373,12 @@
   }
 }
 
-/* A tablet on its side: smaller posters, so that the first row shows without scrolling. */
+/* A tablet on its side: a smaller booth and posters, so that the first row shows without scrolling. */
 @media (orientation: landscape) and (min-width: 600px) {
+  .booth-picture {
+    width: min(100%, 38svh * var(--shape));
+  }
+
   .board {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
