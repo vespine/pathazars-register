@@ -1,24 +1,30 @@
 // Backup files. Anything read from one is untrusted: every record goes through parseCharacter,
-// parseHomebrew or parsePicture.
+// parseHomebrew, parseMonster or parsePicture.
 
 import { newHomebrewId, parseHomebrew, withSuffix, type Homebrew } from '../homebrew/model';
+import { newMonsterId, parseMonster, type Monster } from '../monsters/model';
 import { idOf, isDate, isObject, isTakenBack, parseCharacter, record, TAKEN_BACK, type Character } from './model';
 import { fromFile, sameImage, toFile, type Picture, type PictureInFile } from './picture';
 
 export interface Contents {
   characters: Character[];
   homebrew: Homebrew[];
-  /** By the id of their character. */
+  monsters: Monster[];
+  /** By the id of their character or monster. */
   pictures: Map<string, Picture>;
 }
 
-/** Version 3 only if it has pictures, so that an older app still loads one without. */
+/**
+ * Version 4 only if it has monsters, and 3 only if it has pictures and no monsters, so that an older app still
+ * loads one without. The `characterId` of a picture is the id of a monster if it is a monster's.
+ */
 export interface BackupFile {
   format: 'pathazar-backup';
-  version: 2 | 3;
+  version: 2 | 3 | 4;
   exportedAt: string;
   characters: Character[];
   homebrew: Homebrew[];
+  monsters?: Monster[];
   pictures?: PictureInFile[];
 }
 
@@ -53,28 +59,29 @@ function localDate(date: Date): string {
 
 /**
  * `scope` says whether this is everything or one chosen thing, which changes the filename. The chosen
- * one is the character, or the first homebrew item if there is no character. Pictures of characters
- * that are not in the file are left out.
+ * one is the character, the first homebrew item if there is no character, or else the monster. Pictures of
+ * characters and monsters that are not in the file are left out.
  */
 export function makeBackup(
-  { characters, homebrew, pictures }: Contents,
+  { characters, homebrew, monsters, pictures }: Contents,
   now: Date,
   scope: 'all' | 'one',
 ): { filename: string; text: string } {
-  const shown = characters.flatMap(({ id }) => {
+  const shown = [...characters, ...monsters].flatMap(({ id }) => {
     const picture = pictures.get(id);
     return picture ? [toFile(id, picture)] : [];
   });
   const file: BackupFile = {
     format: 'pathazar-backup',
-    version: shown.length > 0 ? 3 : 2,
+    version: monsters.length > 0 ? 4 : shown.length > 0 ? 3 : 2,
     exportedAt: now.toISOString(),
     characters,
     homebrew,
+    ...(monsters.length > 0 ? { monsters } : {}),
     ...(shown.length > 0 ? { pictures: shown } : {}),
   };
-  const chosen = characters[0]?.name ?? homebrew[0]?.item.name ?? '';
-  const nameless = characters.length === 0 && homebrew[0] ? homebrew[0].kind : 'character';
+  const chosen = characters[0]?.name ?? homebrew[0]?.item.name ?? monsters[0]?.name ?? '';
+  const nameless = characters[0] ? 'character' : (homebrew[0]?.kind ?? (monsters[0] ? 'monster' : 'character'));
   const stem = scope === 'one' ? (slug(chosen) ?? nameless) : 'pathazar-backup';
   return {
     filename: `${stem}-${localDate(now)}.pathazar.json`,
@@ -98,28 +105,37 @@ export function readBackup(text: string): Read {
   }
   if (typeof raw !== 'object' || raw === null || !('format' in raw)) return refuse(NOT_A_BACKUP);
 
-  const { format, version, exportedAt, characters, homebrew, pictures } = raw as Record<string, unknown>;
+  const { format, version, exportedAt, characters, homebrew, monsters, pictures } = raw as Record<string, unknown>;
   if (format !== 'pathazar-backup') return refuse(NOT_A_BACKUP);
   // Checked first: a later version may have changed any other field.
-  if (typeof version === 'number' && Number.isInteger(version) && version > 3) return refuse(NEWER);
-  if (version !== 1 && version !== 2 && version !== 3) return refuse(DAMAGED);
+  if (typeof version === 'number' && Number.isInteger(version) && version > 4) return refuse(NEWER);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) return refuse(DAMAGED);
 
   if (!Array.isArray(characters) || !Array.isArray(homebrew)) return refuse(DAMAGED);
   // Version 1 files always have an empty list of homebrew.
   const readCharacters = readEach(characters, parseCharacter);
   const readHomebrew = readEach(homebrew, parseHomebrew);
-  if (readCharacters === 'newer' || readHomebrew === 'newer') return refuse(NEWER);
-  if (readCharacters === 'invalid' || readHomebrew === 'invalid' || !isDate(exportedAt)) return refuse(DAMAGED);
-  // Only version 3 has pictures.
-  const readPictures = version === 3 ? picturesOf(readCharacters, pictures) : new Map<string, Picture>();
+  // Only version 4 has monsters.
+  if (version === 4 && !Array.isArray(monsters)) return refuse(DAMAGED);
+  const readMonsters = version === 4 ? readEach(monsters as unknown[], monsterFrom) : [];
+  if (readCharacters === 'newer' || readHomebrew === 'newer' || readMonsters === 'newer') return refuse(NEWER);
+  if (readCharacters === 'invalid' || readHomebrew === 'invalid' || readMonsters === 'invalid' || !isDate(exportedAt)) {
+    return refuse(DAMAGED);
+  }
+  const ids = new Set(readCharacters.map(({ id }) => id));
+  // Nobody could tell whose picture it was.
+  if (readMonsters.some(({ id }) => ids.has(id))) return refuse(DAMAGED);
+  readMonsters.forEach(({ id }) => ids.add(id));
+  // Version 3 always has a list of pictures, and version 4 only if there are any.
+  const mayHavePictures = version === 3 || (version === 4 && pictures !== undefined);
+  const readPictures = mayHavePictures ? picturesOf(ids, pictures) : new Map<string, Picture>();
   if (!readPictures) return refuse(DAMAGED);
-  return { ok: true, characters: readCharacters, homebrew: readHomebrew, pictures: readPictures };
+  return { ok: true, characters: readCharacters, homebrew: readHomebrew, monsters: readMonsters, pictures: readPictures };
 }
 
-/** null unless every one is good, and the only one of a character in the file. */
-function picturesOf(characters: Character[], raw: unknown): Map<string, Picture> | null {
+/** null unless every one is good, and the only one of a character or monster in the file, whose ids these are. */
+function picturesOf(ids: ReadonlySet<string>, raw: unknown): Map<string, Picture> | null {
   if (!Array.isArray(raw)) return null;
-  const ids = new Set(characters.map(({ id }) => id));
   const pictures = new Map<string, Picture>();
   for (const entry of raw) {
     const read = fromFile(entry);
@@ -130,6 +146,11 @@ function picturesOf(characters: Character[], raw: unknown): Map<string, Picture>
 }
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; reason: 'invalid' | 'newer' };
+
+function monsterFrom(raw: unknown): Parsed<Monster> {
+  const value = parseMonster(raw);
+  return typeof value === 'string' ? { ok: false, reason: value } : { ok: true, value };
+}
 
 /** Every record, or why not. A later version may be why one looks damaged, so 'newer' comes first. */
 function readEach<T>(raw: unknown[], parse: (raw: unknown) => Parsed<T>): T[] | 'invalid' | 'newer' {
@@ -143,14 +164,16 @@ function readEach<T>(raw: unknown[], parse: (raw: unknown) => Parsed<T>): T[] | 
   return problem ?? values;
 }
 
+type AnyRecord = Character | Homebrew | Monster;
+
 /** Everything but the dates, with each object's keys in one order. */
-const essence = (record: Character | Homebrew): string =>
+const essence = (record: AnyRecord): string =>
   JSON.stringify({ ...record, createdAt: '', updatedAt: '' }, (_, value: unknown) =>
     isObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
   );
 
 /** Whether two records differ at most in their dates. */
-export const sameRecord = <T extends Character | Homebrew>(a: T, b: T): boolean => essence(a) === essence(b);
+export const sameRecord = <T extends AnyRecord>(a: T, b: T): boolean => essence(a) === essence(b);
 
 /**
  * What to do with what is here in another version. 'addMissing' leaves it as it is, and what comes in
@@ -164,7 +187,7 @@ export interface Clash<T> {
   inFile: T;
 }
 
-function clashesOf<T extends Character | Homebrew>(existing: T[], incoming: T[], same = sameRecord<T>): Clash<T>[] {
+function clashesOf<T extends AnyRecord>(existing: T[], incoming: T[], same = sameRecord<T>): Clash<T>[] {
   const byId = new Map(existing.map((record) => [record.id, record]));
   return incoming.flatMap((inFile) => {
     const here = byId.get(inFile.id);
@@ -172,22 +195,34 @@ function clashesOf<T extends Character | Homebrew>(existing: T[], incoming: T[],
   });
 }
 
-/** Two different pictures make a character differ. A picture on one side only does not. */
-function characterClashes(existing: Contents, incoming: Contents): Clash<Character>[] {
-  return clashesOf(existing.characters, incoming.characters, (here, inFile) => {
+type Pictures = Contents['pictures'];
+
+/** The characters, or the monsters, on one side, with all the pictures of that side. */
+interface Pictured<T> {
+  records: T[];
+  pictures: Pictures;
+}
+
+/** Two different pictures make a character or monster differ. A picture on one side only does not. */
+function picturedClashes<T extends Character | Monster>(existing: Pictured<T>, incoming: Pictured<T>): Clash<T>[] {
+  return clashesOf(existing.records, incoming.records, (here, inFile) => {
     const [a, b] = [existing.pictures.get(here.id), incoming.pictures.get(inFile.id)];
     return sameRecord(here, inFile) && (!a || !b || sameImage(a, b));
   });
 }
 
+const charactersOf = ({ characters, pictures }: Contents): Pictured<Character> => ({ records: characters, pictures });
+const monstersOf = ({ monsters, pictures }: Contents): Pictured<Monster> => ({ records: monsters, pictures });
+
 /** What he must be asked about: whatever is here but differs by more than its dates. */
 export const findClashes = (existing: Contents, incoming: Contents) => ({
-  characters: characterClashes(existing, incoming),
+  characters: picturedClashes(charactersOf(existing), charactersOf(incoming)),
+  monsters: picturedClashes(monstersOf(existing), monstersOf(incoming)),
   homebrew: clashesOf(existing.homebrew, incoming.homebrew),
 });
 
 /** What becomes of each incoming record: not saved, saved under its own id, or saved under a new one. */
-function fates<T extends Character | Homebrew>(
+function fates<T extends AnyRecord>(
   existing: T[], incoming: T[], clashes: Clash<T>[], onClash: OnClash, reserved: Set<string>,
 ): ('leave' | 'keepId' | 'newId')[] {
   const here = new Set(existing.map(({ id }) => id));
@@ -324,10 +359,34 @@ function mergeHomebrew(
 }
 
 /**
+ * The characters, or the monsters, to save for an import. A picture goes with its record, under the id that is
+ * saved. One may come alone, for a record that is the same here but has none.
+ */
+function mergePictured<T extends Character | Monster>(
+  existing: Pictured<T>, incoming: Pictured<T>, onClash: OnClash, reserved: Set<string>, freshId: () => string,
+): Pictured<T> {
+  const clashes = picturedClashes(existing, incoming);
+  const differs = new Set(clashes.map((c) => c.inFile));
+  const fate = fates(existing.records, incoming.records, clashes, onClash, reserved);
+  const records: T[] = [];
+  const pictures: Pictures = new Map();
+  incoming.records.forEach((r, i) => {
+    const picture = incoming.pictures.get(r.id);
+    if (fate[i] === 'leave') {
+      if (picture && !differs.has(r) && !existing.pictures.has(r.id)) pictures.set(r.id, picture);
+      return;
+    }
+    const id = fate[i] === 'newId' ? freshId() : r.id;
+    records.push({ ...r, id });
+    if (picture) pictures.set(id, picture);
+  });
+  return { records, pictures };
+}
+
+/**
  * The records to save for an import. Neither input is changed. What is already here, dates aside, is
- * left out. What gets a new id is still used by the incoming characters and homebrew that
- * used it, and by nothing else. A picture goes with its character, under the id that is saved. One may
- * come alone, for a character that is the same here but has none.
+ * left out. What gets a new id is still used by the incoming characters and homebrew that used it, and by
+ * nothing else.
  * `reservedIds` belong to stored records the app cannot open, so they are never written over.
  */
 export function mergeImport(
@@ -337,7 +396,7 @@ export function mergeImport(
   reservedIds: string[],
 ): Contents {
   const reserved = new Set(reservedIds);
-  const everything = [existing.characters, existing.homebrew, incoming.characters, incoming.homebrew];
+  const everything = [existing, incoming].flatMap(({ characters, homebrew, monsters }) => [characters, homebrew, monsters]);
   const taken = new Set([...reserved, ...existing.pictures.keys(), ...everything.flatMap((records) => records.map(({ id }) => id))]);
 
   const fresh = (make: () => string): string => {
@@ -350,20 +409,19 @@ export function mergeImport(
   const { homebrew, moved } = mergeHomebrew(
     existing.homebrew, incoming.homebrew, onClash, reserved, () => fresh(newHomebrewId),
   );
-  const clashes = characterClashes(existing, incoming);
-  const differs = new Set(clashes.map((c) => c.inFile));
-  const fate = fates(existing.characters, incoming.characters, clashes, onClash, reserved);
-  const characters: Character[] = [];
-  const pictures = new Map<string, Picture>();
-  incoming.characters.forEach((c, i) => {
-    const picture = incoming.pictures.get(c.id);
-    if (fate[i] === 'leave') {
-      if (picture && !differs.has(c) && !existing.pictures.has(c.id)) pictures.set(c.id, picture);
-      return;
-    }
-    const id = fate[i] === 'newId' ? fresh(() => crypto.randomUUID()) : c.id;
-    characters.push({ ...repoint(c, moved), id });
-    if (picture) pictures.set(id, picture);
-  });
-  return { characters, homebrew, pictures };
+  // A picture is found by its id alone, so a character and a monster never share one.
+  const reservedWith = (records: { id: string }[]) => new Set([...reserved, ...records.map(({ id }) => id)]);
+  const characters = mergePictured(
+    charactersOf(existing), charactersOf(incoming), onClash, reservedWith(existing.monsters),
+    () => fresh(() => crypto.randomUUID()),
+  );
+  const monsters = mergePictured(
+    monstersOf(existing), monstersOf(incoming), onClash, reservedWith(existing.characters), () => fresh(newMonsterId),
+  );
+  return {
+    characters: characters.records.map((c) => repoint(c, moved)),
+    homebrew,
+    monsters: monsters.records,
+    pictures: new Map([...characters.pictures, ...monsters.pictures]),
+  };
 }

@@ -1,9 +1,11 @@
-// Characters, their pictures and homebrew on this device, in IndexedDB. Nothing else touches the database.
+// Characters, monsters, the pictures of both, and homebrew on this device, in IndexedDB. Nothing else touches
+// the database.
 
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore, type IDBPTransaction, type StoreNames } from 'idb';
 import { isDate, newCharacter, parseCharacter, type Character } from '../character/model';
 import { parsePicture, type Picture } from '../character/picture';
 import { newHomebrew, parseHomebrew, type Homebrew } from '../homebrew/model';
+import { parseMonster, type Monster } from '../monsters/model';
 
 export interface Unreadable {
   id: string;
@@ -20,6 +22,11 @@ export interface Loaded {
   goneHomebrew: string[];
   /** None of the homebrew could be read, so an empty list doesn't mean that there is none. */
   homebrewFailed: boolean;
+  monsters: Monster[];
+  unreadableMonsters: Unreadable[];
+  goneMonsters: string[];
+  /** As for homebrew. */
+  monstersFailed: boolean;
 }
 
 interface Schema extends DBSchema {
@@ -28,24 +35,27 @@ interface Schema extends DBSchema {
   /**
    * Single values, by name. `loadedSince` is when each id was last loaded from a file, and
    * `deletedClass:` with an id is what that class was called. `hintsOff` is true when he has turned
-   * off the hints on the homebrew forms. `picture:` with a character's id is its picture, kept here
-   * because another store would need a new version of the database, which an older app can't open.
+   * off the hints on the homebrew forms. `monster:` with its id is a monster, and `picture:` with the id
+   * of a character or monster is its picture. They are kept here because another store would need a new
+   * version of the database, which an older app can't open.
    */
   meta: {
-    key: 'lastFullBackup' | 'loadedSince' | 'hintsOff' | `deletedClass:${string}` | PictureKey | typeof THROWAWAY;
-    value: string | boolean | Map<string, string> | Picture;
+    key: 'lastFullBackup' | 'loadedSince' | 'hintsOff' | `deletedClass:${string}` | PictureKey | MonsterKey | typeof THROWAWAY;
+    value: string | boolean | Map<string, string> | Picture | Monster;
   };
 }
 
 type PictureKey = `picture:${string}`;
-const pictureKey = (characterId: string): PictureKey => `picture:${characterId}`;
+const pictureKey = (id: string): PictureKey => `picture:${id}`;
+type MonsterKey = `monster:${string}`;
+const monsterKey = (id: string): MonsterKey => `monster:${id}`;
 const THROWAWAY = 'throwaway';
 
 type StoreName = StoreNames<Schema>;
 type Writing = IDBPTransaction<Schema, StoreName[], 'readwrite'>;
 
 /** Every id this window knows to have been stored, so that a missing one can only have been deleted. */
-const seen = { characters: new Set<string>(), homebrew: new Set<string>() };
+const seen = { characters: new Set<string>(), homebrew: new Set<string>(), monsters: new Set<string>() };
 
 let connection: Promise<IDBPDatabase<Schema>> | undefined;
 
@@ -59,6 +69,7 @@ function open(): Promise<IDBPDatabase<Schema>> {
       // another. What was in it is missing, not deleted.
       seen.characters.clear();
       seen.homebrew.clear();
+      seen.monsters.clear();
       // Chromium often loses the first record ever put in a store if the page closes straight after.
       // So that this is never something of his, a throwaway goes first. It is deleted before the
       // upgrade commits, so nothing can load it.
@@ -125,7 +136,7 @@ async function write(stores: StoreName[], steps: ((t: Writing) => Promise<unknow
   await Promise.all(results);
 }
 
-type RecordStore = keyof typeof seen;
+type RecordStore = 'characters' | 'homebrew';
 
 interface Rows {
   rows: unknown[];
@@ -175,6 +186,8 @@ export async function loadAll(): Promise<Loaded> {
     // Damaged homebrew must not keep him from his characters.
     stored = await readRows(['characters']);
   }
+  // Nor must monsters, which are read apart from both.
+  const monsters = await readMonsters().catch(() => null);
   const [characterRows, homebrewRows] = stored;
   const characters = sortOut(characterRows!.rows, parseCharacter);
   const homebrew = sortOut(homebrewRows?.rows ?? [], parseHomebrew);
@@ -186,27 +199,55 @@ export async function loadAll(): Promise<Loaded> {
     unreadableHomebrew: homebrew.unreadable,
     goneHomebrew: homebrewRows?.gone ?? [],
     homebrewFailed: !homebrewRows,
+    monsters: monsters?.monsters ?? [],
+    unreadableMonsters: monsters?.unreadable ?? [],
+    goneMonsters: monsters?.gone ?? [],
+    monstersFailed: !monsters,
   };
 }
+
+/** Newest first. Those that cannot be read are reported and left as they are. Rejects if there are some and none can be. */
+export async function readMonsters(): Promise<{ monsters: Monster[]; unreadable: Unreadable[]; gone: string[] }> {
+  const known = [...seen.monsters];
+  const { entries, lost } = await readEntries('monster');
+  const ids = new Set([...entries.map(([id]) => id), ...lost]);
+  // `seen` is emptied when the database turns out to have been wiped, so that is not taken for deletions.
+  const gone = known.filter((id) => !ids.has(id) && seen.monsters.has(id));
+  ids.forEach((id) => seen.monsters.add(id));
+  const rows = entries.map(([id, value]) => ({ id, value }));
+  const { readable, unreadable } = sortOut(rows, (row): Parsed<Monster> => {
+    const { id, value } = row as { id: string; value: unknown };
+    const monster = parseMonster(value);
+    if (typeof monster === 'string') return { ok: false, reason: monster };
+    // Under another's key, saving it would make a second one.
+    return monster.id === id ? { ok: true, value: monster } : { ok: false, reason: 'invalid' };
+  });
+  return {
+    monsters: readable,
+    unreadable: [...unreadable, ...lost.map((id): Unreadable => ({ id, reason: 'invalid' }))],
+    gone,
+  };
+}
+
+/** Puts it in the `meta` store. */
+const metaStep = (key: PictureKey | MonsterKey, value: Picture | Monster) => (t: Writing): Promise<unknown> => {
+  const store = t.objectStore('meta');
+  // It may be the first record ever put in this store, which can be lost: see `open`.
+  return Promise.all([store.put('', THROWAWAY), store.delete(THROWAWAY), store.put(value, key)]);
+};
 
 /** Puts it in the store, unless it would not be read back. */
-function pictureStep(characterId: string, picture: Picture): (t: Writing) => Promise<unknown> {
+function pictureStep(id: string, picture: Picture): (t: Writing) => Promise<unknown> {
   const parsed = parsePicture(picture);
   if (!parsed) throw new Error('A picture is damaged and cannot be saved.');
-  return (t) => {
-    const store = t.objectStore('meta');
-    // It may be the first record ever put in this store, which can be lost: see `open`.
-    return Promise.all([
-      store.put('', THROWAWAY), store.delete(THROWAWAY), store.put(parsed, pictureKey(characterId)),
-    ]);
-  };
+  return metaStep(pictureKey(id), parsed);
 }
 
-/** All of them are saved, or none. Pictures are by the id of their character as it is saved. */
+/** All of them are saved, or none. Pictures are by the id of their character or monster as it is saved. */
 export async function saveAll(records: {
-  characters: Character[]; homebrew: Homebrew[]; pictures?: Map<string, Picture>;
+  characters: Character[]; homebrew: Homebrew[]; monsters?: Monster[]; pictures?: Map<string, Picture>;
 }): Promise<void> {
-  const { characters, homebrew, pictures = new Map<string, Picture>() } = records;
+  const { characters, homebrew, monsters = [], pictures = new Map<string, Picture>() } = records;
   // A record loadAll would refuse must never replace a good copy.
   if (!characters.every((c) => parseCharacter(c).ok)) {
     throw new Error('A character is damaged and cannot be saved.');
@@ -217,20 +258,27 @@ export async function saveAll(records: {
     // So that an older version of the app never takes a record for one that it knows all of.
     return { ...h, schemaVersion: parsed.value.schemaVersion };
   });
-  const pictureSteps = [...pictures].map(([id, picture]) => pictureStep(id, picture));
+  if (monsters.some((m) => typeof parseMonster(m) === 'string')) {
+    throw new Error('A monster is damaged and cannot be saved.');
+  }
+  const metaSteps = [
+    ...monsters.map((m) => metaStep(monsterKey(m.id), m)),
+    ...[...pictures].map(([id, picture]) => pictureStep(id, picture)),
+  ];
   // Only the stores it needs, so that trouble with one never stops the others from saving.
   const stores: StoreName[] = [];
   if (characters.length > 0) stores.push('characters');
   if (homebrew.length > 0) stores.push('homebrew');
-  if (pictureSteps.length > 0) stores.push('meta');
+  if (metaSteps.length > 0) stores.push('meta');
   if (stores.length === 0) return;
   await write(stores, [
     ...characters.map((c) => (t: Writing) => t.objectStore('characters').put(c)),
     ...stamped.map((h) => (t: Writing) => t.objectStore('homebrew').put(h)),
-    ...pictureSteps,
+    ...metaSteps,
   ]);
   characters.forEach((c) => seen.characters.add(c.id));
   homebrew.forEach((h) => seen.homebrew.add(h.id));
+  monsters.forEach((m) => seen.monsters.add(m.id));
 }
 
 export const save = (c: Character): Promise<void> => saveMany([c]);
@@ -239,6 +287,8 @@ export const save = (c: Character): Promise<void> => saveMany([c]);
 export const saveMany = (characters: Character[]): Promise<void> => saveAll({ characters, homebrew: [] });
 
 export const saveHomebrew = (h: Homebrew): Promise<void> => saveAll({ characters: [], homebrew: [h] });
+
+export const saveMonster = (m: Monster): Promise<void> => saveAll({ characters: [], homebrew: [], monsters: [m] });
 
 /** Deletes the character and its picture, or the character alone if the picture stands in the way. */
 export async function remove(id: string): Promise<void> {
@@ -256,14 +306,23 @@ export async function removeHomebrew(id: string): Promise<void> {
   seen.homebrew.delete(id);
 }
 
-export const savePicture = (characterId: string, picture: Picture): Promise<void> =>
-  saveAll({ characters: [], homebrew: [], pictures: new Map([[characterId, picture]]) });
+/** Deletes the monster and its picture, or the monster alone if the picture stands in the way. */
+export async function removeMonster(id: string): Promise<void> {
+  const monster = (t: Writing) => t.objectStore('meta').delete(monsterKey(id));
+  try {
+    await write(['meta'], [monster, (t) => t.objectStore('meta').delete(pictureKey(id))]);
+  } catch {
+    await write(['meta'], [monster]);
+  }
+  seen.monsters.delete(id);
+}
 
-export const removePicture = (characterId: string): Promise<void> =>
-  write(['meta'], [(t) => t.objectStore('meta').delete(pictureKey(characterId))]);
+/** `id` is that of a character or a monster. */
+export const savePicture = (id: string, picture: Picture): Promise<void> =>
+  saveAll({ characters: [], homebrew: [], pictures: new Map([[id, picture]]) });
 
-/** Every key that starts with `picture:`, as ';' comes straight after ':'. */
-const pictureKeys = () => IDBKeyRange.bound(pictureKey(''), 'picture;', false, true);
+export const removePicture = (id: string): Promise<void> =>
+  write(['meta'], [(t) => t.objectStore('meta').delete(pictureKey(id))]);
 
 /** What one reading of the store gives, in a transaction of its own. */
 async function readFromMeta<T>(read: (store: IDBPObjectStore<Schema, StoreName[], 'meta', 'readonly'>) => Promise<T>): Promise<T> {
@@ -272,35 +331,48 @@ async function readFromMeta<T>(read: (store: IDBPObjectStore<Schema, StoreName[]
   return value;
 }
 
-/** Those that can be read, by character id. Rejects if there are some and none can be. */
-export async function readPictures(): Promise<Map<string, Picture>> {
-  let entries: [key: string, value: unknown][];
-  try {
-    entries = await readFromMeta(async (store) => {
-      const [keys, values] = await Promise.all([store.getAllKeys(pictureKeys()), store.getAll(pictureKeys())]);
-      return keys.map((key, i) => [key, values[i]]);
-    });
-  } catch {
-    entries = await readPicturesSingly();
-  }
-  const pictures = new Map<string, Picture>();
-  for (const [key, value] of entries) {
-    const picture = parsePicture(value);
-    if (picture) pictures.set(key.slice(pictureKey('').length), picture);
-  }
-  return pictures;
-}
+type Entry = [id: string, value: unknown];
 
-/** One that the browser can't give back fails all that are read with it, so each is read alone. */
-async function readPicturesSingly(): Promise<[key: string, value: unknown][]> {
-  const keys = await readFromMeta((store) => store.getAllKeys(pictureKeys()));
+/**
+ * All that is kept under keys that start with this and a colon, by the rest of the key. `lost` are those that
+ * the browser can't give back. Rejects if there are some and none can be read.
+ */
+async function readEntries(prefix: 'picture' | 'monster'): Promise<{ entries: Entry[]; lost: string[] }> {
+  // Every key that starts so, as ';' comes straight after ':'.
+  const range = IDBKeyRange.bound(`${prefix}:`, `${prefix};`, false, true);
+  const idOfKey = (key: string) => key.slice(prefix.length + 1);
+  try {
+    const entries = await readFromMeta(async (store) => {
+      const [keys, values] = await Promise.all([store.getAllKeys(range), store.getAll(range)]);
+      return keys.map((key, i): Entry => [idOfKey(key), values[i]]);
+    });
+    return { entries, lost: [] };
+  } catch {
+    // One that the browser can't give back fails all that are read with it, so each is read alone.
+  }
+  const keys = await readFromMeta((store) => store.getAllKeys(range));
   const read = await Promise.allSettled(keys.map((key) => readFromMeta((store) => store.get(key))));
   const failed = read.find((r) => r.status === 'rejected');
   if (failed && !read.some((r) => r.status === 'fulfilled')) throw failed.reason;
-  return keys.flatMap((key, i) => {
-    const result = read[i]!;
-    return result.status === 'fulfilled' ? [[key, result.value]] : [];
+  const entries: Entry[] = [];
+  const lost: string[] = [];
+  read.forEach((result, i) => {
+    const id = idOfKey(keys[i]!);
+    if (result.status === 'fulfilled') entries.push([id, result.value]);
+    else lost.push(id);
   });
+  return { entries, lost };
+}
+
+/** Those that can be read, by the id of their character or monster. Rejects if there are some and none can be. */
+export async function readPictures(): Promise<Map<string, Picture>> {
+  const { entries } = await readEntries('picture');
+  const pictures = new Map<string, Picture>();
+  for (const [id, value] of entries) {
+    const picture = parsePicture(value);
+    if (picture) pictures.set(id, picture);
+  }
+  return pictures;
 }
 
 /** Remembers what a deleted class was called, for the subclasses that belonged to it. */

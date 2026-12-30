@@ -57,12 +57,12 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
   const showPictures = () => readPictures().then(setPictures, () => setPictures((known) => known ?? new Map()));
 
   /** Reads the database again and shows it. If that fails, the list stays as it was. */
-  const refresh = async (): Promise<Character[]> => {
+  const refresh = async (): Promise<Loaded> => {
     // Nothing waits for these.
     void showPictures();
     const [loaded] = await Promise.all([loadLatest(), readBackupMeta()]);
     setRoll(loaded);
-    return loaded.characters;
+    return loaded;
   };
   const reload = () =>
     refresh().then(
@@ -73,7 +73,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
   useOnReturn(() => void refresh().catch(() => {}));
 
   // Every time, because the browser may refuse at first and agree once the app is used more.
-  const anyHere = typeof roll === 'object' && roll.characters.length + roll.homebrew.length > 0;
+  const anyHere = typeof roll === 'object' && roll.characters.length + roll.homebrew.length + roll.monsters.length > 0;
   useEffect(() => {
     if (anyHere) void requestPersistence();
   }, [anyHere]);
@@ -137,7 +137,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
     );
   }
 
-  const { characters, unreadable, unreadableHomebrew } = roll;
+  const { characters, unreadable, unreadableHomebrew, unreadableMonsters } = roll;
   const overdue = meta === undefined ? null : reminder(meta, roll, pictures ?? new Map());
   /** When the character or its picture was last changed. */
   const changed = (c: Character) => [c.updatedAt, pictures?.get(c.id)?.updatedAt ?? ''].sort()[1]!;
@@ -166,13 +166,13 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
     // Taken before the read, so that a change made from now on still counts.
     const readAt = new Date().toISOString();
     const latest = await refresh().catch(() => null);
-    const all = latest ?? characters;
+    const { characters: all, monsters, monstersFailed } = latest ?? roll;
     // Just what `postEverything` puts in the file.
-    const inFile = [...all, ...heldHomebrew().items].map(({ id }) => id);
+    const inFile = [...all, ...monsters, ...heldHomebrew().items].map(({ id }) => id);
     if (inFile.length === 0) return;
     let posted: Awaited<ReturnType<typeof postEverything>>;
     try {
-      posted = await postEverything(all, latest !== null);
+      posted = await postEverything(all, latest !== null, monsters, !monstersFailed);
     } catch {
       return setMessage({ kind: 'problem', text: "The backup couldn't be posted. Nothing was changed." });
     }
@@ -184,7 +184,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
   const postOne = async (listed: Character) => {
     setMessage(null);
     const latest = await refresh().catch(() => null);
-    const c = (latest ?? characters).find(({ id }) => id === listed.id);
+    const c = (latest?.characters ?? characters).find(({ id }) => id === listed.id);
     if (!c) return sayGone(listed);
     say(await postCharacter(c, latest !== null));
   };
@@ -194,7 +194,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
     let c: Character;
     let whole: boolean;
     try {
-      const original = (await refresh()).find(({ id }) => id === listed.id);
+      const original = (await refresh()).characters.find(({ id }) => id === listed.id);
       if (!original) return sayGone(listed);
       c = duplicate(original);
       // "(copy)" alone is not a name.
@@ -203,7 +203,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
       const picture = all?.get(original.id);
       // Not `keep`: a copy that fails is simply not made.
       const saved = await saveWithPictures({
-        characters: [c], homebrew: [], pictures: new Map(picture && [[c.id, picture]]),
+        characters: [c], homebrew: [], monsters: [], pictures: new Map(picture && [[c.id, picture]]),
       });
       whole = saved && all !== null;
     } catch {
@@ -233,7 +233,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
   const pinUp = async (c: Character, picture: Picture) => {
     setMessage(null);
     const latest = await refresh().catch(() => null);
-    if (latest && !latest.some(({ id }) => id === c.id)) return sayGone(c);
+    if (latest && !latest.characters.some(({ id }) => id === c.id)) return sayGone(c);
     try {
       await savePicture(c.id, picture);
     } catch {
@@ -264,6 +264,7 @@ export function RollScreen({ notices }: { notices: ComponentChildren }) {
       {unreadableHomebrew.length > 0 && (
         <CouldNotOpen records={unreadableHomebrew} one="homebrew item" many="homebrew items" />
       )}
+      {unreadableMonsters.length > 0 && <CouldNotOpen records={unreadableMonsters} one="monster" many="monsters" />}
       <div class="board">
         <button ref={signButton} type="button" class="sign" onClick={sign}>
           <span class="plus" aria-hidden="true" />

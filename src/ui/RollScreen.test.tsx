@@ -7,8 +7,10 @@ import { newCharacter, type Character } from '../character/model';
 import { copyOf, newHomebrew, type Homebrew, type HomebrewKind } from '../homebrew/model';
 import { ATTRIBUTION, DISCLAIMER } from '../content/attribution';
 import type { Picture } from '../character/picture';
+import type { Monster } from '../monsters/model';
 import * as db from '../storage/db';
 import { fillOf, pictureOf } from '../test/pictures';
+import { clatterjaw, misterLid, soggyBottom } from '../test/monsters';
 import { choose, openMenu } from '../test/roll';
 import { App } from './App';
 import * as download from './download';
@@ -16,8 +18,8 @@ import { lastChanged } from './format';
 import { heldHomebrew, homebrewKeeper } from './heldHomebrew';
 import { BOOTH } from './home/booth';
 import * as shrinking from './pictures/shrink';
-import { postEverything, postHomebrew } from './postCopy';
-import { keep, loadLatest, reset, strike, unsaved } from './unsaved';
+import { postEverything, postHomebrew, postMonster } from './postCopy';
+import { keep, loadLatest, monsterKeeper, reset, strike, unsaved } from './unsaved';
 
 beforeEach(async () => {
   reset();
@@ -70,7 +72,7 @@ function load(text: string | (() => Promise<string>)) {
   const read = typeof text === 'string' ? () => Promise.resolve(text) : text;
   return fireEvent.change(fileInput(), { target: { files: [{ text: read }] } });
 }
-const backupOf = (...cs: Character[]) => makeBackup({ characters: cs, homebrew: [], pictures: new Map() }, new Date(), 'all').text;
+const backupOf = (...cs: Character[]) => makeBackup({ characters: cs, homebrew: [], monsters: [], pictures: new Map() }, new Date(), 'all').text;
 
 test('an empty roll offers to sign, and says where characters are kept', async () => {
   await openRoll();
@@ -552,7 +554,7 @@ const brewed = (kind: HomebrewKind, name: string, change: object = {}): Homebrew
   return { ...h, updatedAt: '2026-01-01T00:00:00.000Z', item: { ...h.item, name, ...change } } as Homebrew;
 };
 const fileOf = (characters: Character[], homebrew: Homebrew[]) =>
-  makeBackup({ characters, homebrew, pictures: new Map() }, new Date(), 'all').text;
+  makeBackup({ characters, homebrew, monsters: [], pictures: new Map() }, new Date(), 'all').text;
 const storedHomebrew = async () => (await db.loadAll()).homebrew;
 const status = () => screen.getByRole('status').textContent;
 const loaded = (text: string) => waitFor(() => expect(status()).toBe(text));
@@ -942,11 +944,11 @@ test('a copy of everything is complete only if all of it was read just now', asy
   sending();
   await db.saveHomebrew(brewed('species', 'Turnipfolk'));
   await loadLatest();
-  expect(await postEverything([], true)).toEqual({ complete: true, warning: null });
-  expect((await postEverything([], false)).complete).toBe(false);
+  expect(await postEverything([], true, [], true)).toEqual({ complete: true, warning: null });
+  expect((await postEverything([], false, [], true)).complete).toBe(false);
   breakHomebrew();
   await loadLatest();
-  expect((await postEverything([], true)).complete).toBe(false);
+  expect((await postEverything([], true, [], true)).complete).toBe(false);
 });
 
 const NEVER = "You haven't made a full backup yet.";
@@ -1140,7 +1142,7 @@ test.each(['a new item', 'a newer load of one in the file'])('%s loaded while th
 });
 
 const withPictures = (characters: Character[], ...pictures: [string, Picture][]) =>
-  makeBackup({ characters, homebrew: [], pictures: new Map(pictures) }, new Date(), 'all').text;
+  makeBackup({ characters, homebrew: [], monsters: [], pictures: new Map(pictures) }, new Date(), 'all').text;
 const picturesHere = async () => new Map(await db.readPictures());
 const PICTURES_UNREAD = "Your pictures couldn't be read just now, so they are not in the file you just posted.";
 const PICTURES_NOT_LOADED = "The pictures in this file couldn't be loaded.";
@@ -1184,7 +1186,7 @@ test('a character posted alone, from the roll or its sheet, brings its own pictu
     sent.mockClear();
     return read;
   };
-  const expected = { ok: true, characters: [thora], homebrew: [], pictures: new Map([[thora.id, pictureOf(1)]]) };
+  const expected = { ok: true, characters: [thora], homebrew: [], monsters: [], pictures: new Map([[thora.id, pictureOf(1)]]) };
   await choose('Thora', POST_ONE);
   expect(await own()).toEqual(expected);
   await fireEvent.click(entry('Thora').getByRole('link', { name: 'Open Thora' }));
@@ -1465,4 +1467,198 @@ test('the booth is there while the characters are read, and when they cannot be'
   fail(new Error('broken'));
   await findButton('Try again');
   expect(screen.getByRole('img', { name: BOOTH.alt })).toBe(booth);
+});
+
+const storedMonsters = async () => (await db.loadAll()).monsters;
+const addMonsters = (...monsters: Monster[]) => db.saveAll({ characters: [], homebrew: [], monsters });
+const monsterFile = (monsters: Monster[], ...pictures: [string, Picture][]) =>
+  makeBackup({ characters: [], homebrew: [], monsters, pictures: new Map(pictures) }, new Date(), 'all').text;
+/** Makes only the monsters impossible to read. */
+function breakMonsters() {
+  const real = db.loadAll;
+  return vi.spyOn(db, 'loadAll').mockImplementation(async () => ({ ...(await real()), monsters: [], monstersFailed: true }));
+}
+
+test('monsters go through a copy of everything, a cleared device and a restore with nothing lost', async () => {
+  const sent = sending();
+  const [puddle, crocodile, lid] = [soggyBottom(), clatterjaw(), misterLid()];
+  await addMonsters(puddle, crocodile, lid);
+  await db.savePicture(crocodile.id, pictureOf(3));
+  const { unmount } = await openRoll(named('Thora'));
+  const before = [await stored(), await storedMonsters(), await picturesHere()];
+  await postAll();
+  await screen.findByText(CHECK);
+  const file = sent.mock.lastCall![1];
+  unmount();
+  await deleteDB('pathazar');
+  reset();
+  await openRoll();
+  expect(await storedMonsters()).toEqual([]);
+  await load(file);
+  await loaded('1 character, 3 monsters and 1 picture loaded.');
+  expect([await stored(), await storedMonsters(), await picturesHere()]).toEqual(before);
+});
+
+test('the booth shows only characters, and monsters alone still remind him and can be backed up', async () => {
+  const sent = sending();
+  await addMonsters(clatterjaw());
+  await openRoll();
+  expect(entryNames()).toEqual([]);
+  expect(document.body.textContent).not.toContain('Clatterjaw');
+  await waitFor(() => expect(reminder()).toBe(NEVER));
+  await postAll();
+  await waitFor(() => expect(sent).toHaveBeenCalled());
+  expect(readBackup(sent.mock.lastCall![1])).toMatchObject({ ok: true, characters: [], monsters: [clatterjaw()] });
+  await waitFor(() => expect(reminder()).toBeNull());
+});
+
+test('says so when a monster cannot be opened, and leaves it alone', async () => {
+  await db.loadAll();
+  const raw = await openDB('pathazar');
+  const newer = { ...clatterjaw(), schemaVersion: 2 };
+  await raw.put('meta', newer, `monster:${newer.id}`);
+  await openRoll();
+  expect(screen.getByText(/1 monster/).textContent).toMatch(/couldn't be opened/);
+  await load(monsterFile([clatterjaw()]));
+  await loaded('1 monster loaded.');
+  expect(await raw.get('meta', `monster:${newer.id}`)).toEqual(newer);
+  raw.close();
+  expect(await storedMonsters()).toMatchObject([{ name: 'Clatterjaw' }]);
+});
+
+test.each([
+  ['Replace', ['Fewer teeth.'], '1 monster loaded.'],
+  ['Keep both', ['Fewer teeth.', clatterjaw().look], '1 monster loaded.'],
+  [ADD_MISSING, [clatterjaw().look], null],
+])('a monster that differs is asked about, its name as text; %s', async (answer, looks, said) => {
+  const name = '<b>Clatterjaw</b>';
+  await addMonsters(clatterjaw({ name }));
+  await openRoll();
+  await load(monsterFile([clatterjaw({ name, look: 'Fewer teeth.' })]));
+  await screen.findByRole('dialog');
+  expect(dialog().getByRole('listitem').querySelector('.clash-name')!.textContent).toBe(`Monster: ${name}`);
+  expect(dialog().queryByText(/If homebrew is replaced/)).toBeNull();
+  await fireEvent.click(dialog().getByRole('button', { name: answer }));
+  if (said) await loaded(said);
+  else await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect((await storedMonsters()).map((m) => m.look).sort()).toEqual([...looks].sort());
+});
+
+test('a file with monsters is refused while those here cannot be read, as it might write over some', async () => {
+  await addMonsters(clatterjaw());
+  const broken = breakMonsters();
+  await openRoll();
+  await load(monsterFile([clatterjaw({ look: 'Fewer teeth.' }), misterLid()]));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "This file has monsters in it, and the monsters already here couldn't be read, so loading it might write over some. Nothing was changed.",
+  );
+  await load(backupOf(named('Dain')));
+  await loaded('1 character loaded.');
+  broken.mockRestore();
+  expect(await storedMonsters()).toEqual([clatterjaw()]);
+});
+
+test('a copy posted when monsters cannot be read has those last read, and says so', async () => {
+  const sent = sending();
+  await addMonsters(clatterjaw());
+  const { unmount } = await openRoll(named('Thora'));
+  breakMonsters();
+  await postAll();
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    lastRead('monsters', 'only what was last read, so some may be missing or out of date'),
+  );
+  expect(readBackup(sent.mock.lastCall![1])).toMatchObject({ monsters: [clatterjaw()] });
+  expect(await lastBackup()).toBeNull();
+  // None were ever read.
+  unmount();
+  reset();
+  await openRoll();
+  await postAll();
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Your monsters couldn't be read, so they are not in the file you just posted.",
+  );
+  expect(await lastBackup()).toBeNull();
+});
+
+test('a monster change that could not be saved is in the copy, and Replace wins over it', async () => {
+  const sent = sending();
+  await addMonsters(clatterjaw());
+  await openRoll();
+  const save = vi.spyOn(db, 'saveMonster').mockRejectedValue(new Error('disk full'));
+  await monsterKeeper.keep(clatterjaw({ name: 'Clatterjaw II' })).catch(() => {});
+  await waitFor(() => expect(alerts()).toEqual([NOT_SAVED]));
+  save.mockRestore();
+  await postAll();
+  await waitFor(() => expect(sent).toHaveBeenCalled());
+  expect(readBackup(sent.mock.lastCall![1])).toMatchObject({ monsters: [{ name: 'Clatterjaw II' }] });
+  await load(monsterFile([clatterjaw()]));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: 'Replace' }));
+  await loaded('1 monster loaded.');
+  expect((await loadLatest()).monsters).toEqual([clatterjaw()]);
+  expect(alerts()).toEqual([]);
+});
+
+test('adding what is missing stores a monster change that could not be saved', async () => {
+  await addMonsters(clatterjaw());
+  await openRoll();
+  const save = vi.spyOn(db, 'saveMonster').mockRejectedValue(new Error('disk full'));
+  await monsterKeeper.keep(clatterjaw({ name: 'Clatterjaw II' })).catch(() => {});
+  save.mockRestore();
+  await load(monsterFile([clatterjaw(), misterLid()]));
+  await screen.findByRole('dialog');
+  await fireEvent.click(dialog().getByRole('button', { name: ADD_MISSING }));
+  await loaded('1 monster loaded.');
+  expect((await storedMonsters()).map((m) => m.name).sort()).toEqual(['Clatterjaw II', 'Mister Lid']);
+});
+
+test('a monster deleted in another window is not put back by a change held here', async () => {
+  await addMonsters(clatterjaw(), misterLid());
+  await openRoll();
+  const save = vi.spyOn(db, 'saveMonster').mockRejectedValue(new Error('disk full'));
+  await monsterKeeper.keep(clatterjaw({ name: 'Clatterjaw II' })).catch(() => {});
+  save.mockRestore();
+  const raw = await openDB('pathazar');
+  await raw.delete('meta', `monster:${clatterjaw().id}`);
+  raw.close();
+  expect((await loadLatest()).monsters).toEqual([misterLid()]);
+  await monsterKeeper.saveEverything();
+  expect(await storedMonsters()).toEqual([misterLid()]);
+});
+
+test('a monster deleted here and brought back saves its changes again', async () => {
+  await addMonsters(clatterjaw());
+  await openRoll();
+  await monsterKeeper.strike(clatterjaw().id);
+  expect(await storedMonsters()).toEqual([]);
+  await load(monsterFile([clatterjaw()]));
+  await loaded('1 monster loaded.');
+  await monsterKeeper.keep(clatterjaw({ name: 'Clatterjaw II' }));
+  expect(await storedMonsters()).toMatchObject([{ name: 'Clatterjaw II' }]);
+});
+
+test('monsters are loaded without their pictures when there is no room for those', async () => {
+  await openRoll();
+  noRoomForPictures();
+  await load(monsterFile([clatterjaw()], [clatterjaw().id, pictureOf(1)]));
+  await waitFor(async () => expect(await storedMonsters()).toEqual([clatterjaw()]));
+  expect((await screen.findByRole('alert')).textContent).toContain(PICTURES_NOT_LOADED);
+  expect(await picturesHere()).toEqual(new Map());
+});
+
+test('one monster is posted alone with its picture and its secret, and says what may be missing', async () => {
+  const sent = sending();
+  await db.savePicture(clatterjaw().id, pictureOf(1));
+  await db.savePicture(misterLid().id, pictureOf(2));
+  expect(await postMonster(clatterjaw())).toBeNull();
+  const [filename, text] = sent.mock.lastCall!;
+  expect(filename).toMatch(/^clatterjaw-/);
+  expect(readBackup(text)).toEqual({
+    ok: true, characters: [], homebrew: [], monsters: [clatterjaw()], pictures: new Map([[clatterjaw().id, pictureOf(1)]]),
+  });
+  expect(clatterjaw().secret).not.toBe('');
+  noPictures();
+  expect(await postMonster(clatterjaw(), false)).toBe(
+    `${lastRead('monsters', 'Clatterjaw as last read, so it may be out of date')} ${PICTURES_UNREAD}`,
+  );
 });
