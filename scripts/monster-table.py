@@ -21,7 +21,8 @@ More danger never means weaker, though in the rules it sometimes does. So where 
 rating to the next, those ratings share their mean, weighted by how many monsters each has (isotonic regression).
 A rating with no monsters has its lowest, middle and highest by even steps between the nearest ratings that have
 some. The lowest and highest are otherwise the real ones, moved only where the middle would be outside them.
-Everything is rounded down, as the rules do, and the middle values only after all this.
+Everything is rounded down, as the rules do, and the middle values only after all this. Only the middle number of
+attacks goes to the nearest: rounded down, most dangers would have 2 where the rules mostly have 3.
 """
 
 import math
@@ -170,7 +171,9 @@ def summary(monsters, column):
     ends = [{i: f(v) for i, v in values.items()} for f in (min, max)]
     rows = []
     for i in range(len(DANGERS)):
-        lowest, middle, highest = (math.floor(filled(known, i)) for known in (ends[0], dict(zip(values, middles)), ends[1]))
+        lowest, exact, highest = (filled(known, i) for known in (ends[0], dict(zip(values, middles)), ends[1]))
+        lowest, highest = math.floor(lowest), math.floor(highest)
+        middle = math.floor(exact + Fraction(1, 2) if column == 'attacks' else exact)
         rows.append([min(lowest, middle), middle, max(middle, highest)])
     return rows
 

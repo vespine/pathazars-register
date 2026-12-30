@@ -177,8 +177,8 @@ describe('more danger never means weaker', () => {
 
 it('an area does as much as all the attacks of a turn', () => {
   const { damage, attacks } = numbersOf(blank({ danger: '10' }));
-  expect(attacks).toBe(2);
-  expect(damage(attack({ kind: 'area' })).average).toBe(2 * damage(attack()).average);
+  expect(attacks).toBe(3);
+  expect(damage(attack({ kind: 'area' })).average).toBe(3 * damage(attack()).average);
 });
 
 it('what he has set stays when the danger or a nudge changes, and the rest follows', () => {
