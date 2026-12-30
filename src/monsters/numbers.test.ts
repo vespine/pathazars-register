@@ -61,16 +61,16 @@ describe.each(DANGERS)('danger %s', (danger) => {
     expect(table.attacks[1]).toBeGreaterThan(0);
   });
 
-  it('stays between the lowest and the highest, for every type, size and nudge', () => {
+  it('stays between the lowest and the highest without a nudge, for every type and size', () => {
     const outside: string[] = [];
-    for (const type of CREATURE_TYPES) for (const size of SIZES) for (const nudge of NUDGES) {
-      const n = numbersOf(blank({ danger, type, size, nudges: every(nudge) }));
+    for (const type of CREATURE_TYPES) for (const size of SIZES) {
+      const n = numbersOf(blank({ danger, type, size }));
       const all: [readonly [number, number, number], number][] = [
         [table.armorClass, n.armorClass], [table.hitPoints, n.hitPoints.average], [table.toHit, n.toHit],
         [table.dc, n.dc], [table.attacks, n.attacks], [table.damage, n.damage(attack()).average],
       ];
       all.forEach(([range, value], i) => {
-        if (!within(range, value)) outside.push(`${type} ${size} ${nudge}: ${i} is ${value}, not in ${range}`);
+        if (!within(range, value)) outside.push(`${type} ${size}: ${i} is ${value}, not in ${range}`);
       });
     }
     expect(outside).toEqual([]);
@@ -109,28 +109,70 @@ describe.each(DANGERS)('danger %s', (danger) => {
     }
   });
 
-  it('is changed by a nudge the right way, wherever the table has room', () => {
-    const [less, middle, more] = NUDGES.map((nudge) => numbersOf(blank({ danger, nudges: every(nudge) })));
-    const check = ([lowest, mid, highest]: readonly [number, number, number], [a, b, c]: number[]) => {
-      if (lowest < mid) expect(a).toBeLessThan(b!);
-      else expect(a).toBe(b);
-      if (highest > mid) expect(c).toBeGreaterThan(b!);
-      else expect(c).toBe(b);
-    };
-    const each = [less!, middle!, more!];
-    check(table.armorClass, each.map((n) => n.armorClass));
-    check(table.damage, each.map((n) => n.damage(attack()).average));
-    // Hit Points go by whole dice, so there may be no room for one where the table is narrow.
-    const [a, b, c] = each.map((n) => n.hitPoints.average);
-    expect(a).toBeLessThanOrEqual(b!);
-    expect(c).toBeGreaterThanOrEqual(b!);
+  /** What is wrong with a nudge: too little of a change, for what there is without one. */
+  const tooClose = (what: string, [less, usual, more]: number[], step: number): string[] => [
+    ...(usual! > 1 && less! > Math.max(1, usual! - step) ? [`${what}: ${less} is not below ${usual} by ${step}`] : []),
+    ...(less! < 1 ? [`${what}: ${less}`] : []),
+    ...(more! < usual! + step ? [`${what}: ${more} is not above ${usual} by ${step}`] : []),
+  ];
+  const tenth = (n: number) => Math.max(1, Math.ceil(n / 10));
+
+  it('is changed by every nudge, by at least a tenth for Hit Points and damage, for every type and size', () => {
+    const wrong: string[] = [];
+    for (const type of CREATURE_TYPES) for (const size of SIZES) {
+      const each = NUDGES.map((nudge) => numbersOf(blank({ danger, type, size, nudges: every(nudge) })));
+      const [armor, tough] = [each.map((n) => n.armorClass), each.map((n) => n.hitPoints.average)];
+      wrong.push(...tooClose(`${type} ${size} Armor Class`, armor, 1));
+      wrong.push(...tooClose(`${type} ${size} Hit Points`, tough, tenth(table.hitPoints[1])));
+      for (const kind of ['melee', 'area'] as const) for (const share of ['small', 'usual', 'big'] as const) {
+        const hits = each.map((n) => n.damage(attack({ kind, share })).average);
+        wrong.push(...tooClose(`${type} ${size} ${kind} ${share}`, hits, tenth(hits[1]!)));
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is changed by every nudge with any Constitution of his own too', () => {
+    const wrong: string[] = [];
+    for (const size of SIZES) for (let con = 1; con <= 30; con++) {
+      const tough = NUDGES.map((nudge) =>
+        numbersOf(blank({ danger, size, nudges: every(nudge), own: { scores: { con } } })).hitPoints.average);
+      wrong.push(...tooClose(`${size} ${con}`, tough, tenth(table.hitPoints[1])));
+    }
+    expect(wrong).toEqual([]);
   });
 });
 
-it('each nudge makes a difference to a new monster', () => {
-  const [weaker, usual, tougher] = NUDGES.map((nudge) => numbersOf(blank({ nudges: every(nudge) })).hitPoints.average);
-  expect(weaker).toBeLessThan(usual!);
-  expect(tougher).toBeGreaterThan(usual!);
+describe('more danger never means weaker', () => {
+  const COLUMNS = ['armorClass', 'hitPoints', 'toHit', 'dc', 'damage', 'attacks'] as const;
+  const falls = (values: number[]) => DANGERS.filter((_, i) => i > 0 && values[i]! < values[i - 1]!);
+
+  it.each(COLUMNS)('in the middle %s', (column) => {
+    expect(falls(DANGERS.map((d) => atDanger(d)[column][1]))).toEqual([]);
+  });
+
+  it('in the Hit Points that whole dice come to, for every type and size', () => {
+    const wrong: string[] = [];
+    for (const type of CREATURE_TYPES) for (const size of SIZES) {
+      const at = falls(DANGERS.map((danger) => numbersOf(blank({ danger, type, size })).hitPoints.average));
+      if (at.length > 0) wrong.push(`${type} ${size}: ${at}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('and a danger with no monsters lies between those that have some', () => {
+    for (const column of COLUMNS) {
+      const middle = (['24', '25', '26', '27', '28', '29', '30'] as const).map((d) => atDanger(d)[column][1]);
+      const [first, last] = [middle[0]!, middle.at(-1)!];
+      middle.forEach((n, i) => expect(Math.abs(n - (first + ((last - first) * i) / 6))).toBeLessThanOrEqual(1));
+    }
+  });
+
+  it('up to the Tarrasque, the only one of danger 30', () => {
+    expect(atDanger('30')).toEqual({
+      armorClass: [25, 25, 25], hitPoints: [697, 697, 697], toHit: [19, 19, 19], dc: [27, 27, 27], damage: [30, 30, 30], attacks: [4, 4, 4],
+    });
+  });
 });
 
 it('an area does as much as all the attacks of a turn', () => {

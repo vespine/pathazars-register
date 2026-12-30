@@ -51,9 +51,9 @@ It opens on **For everyone** each time. Either side can be printed, or saved as 
 
 ## The numbers
 
-The danger gives Armor Class, Hit Points, bonus to hit, save DC, the usual damage of a hit and the number of attacks: the middle value of the free rules' monsters at that Challenge Rating, worked out once from the PDF and kept as a small table. Where a rating has fewer than three monsters, its neighbours are counted too. Hit Points are given as the rules give them, in dice of the monster's size with its Constitution. The table's own facts, such as Proficiency Bonus and XP, are the rules' own.
+The danger gives Armor Class, Hit Points, bonus to hit, save DC, the usual damage of a hit and the number of attacks: the middle value of the free rules' monsters at that Challenge Rating, worked out once from the PDF and kept as a small table. More danger never means weaker: where the middle values fall from one rating to the next, those ratings share their mean. A rating with no monsters lies by even steps between those that have some. Hit Points are given as the rules give them, in dice of the monster's size with its Constitution. The table's own facts, such as Proficiency Bonus and XP, are the rules' own.
 
-A nudge is one step: *tougher* or *weaker*, *hits harder* or *softer*, *harder* or *easier to hit*. The remarks compare with the lowest and highest at that rating: "less than", "about the same as", "more than most". They call it a comparison, and never a rule.
+A nudge is one step: *tougher* or *weaker*, *hits harder* or *softer*, *harder* or *easier to hit*. It always changes something, even past the highest or lowest of the free rules. The remarks compare with the lowest and highest at that rating: "less than", "about the same as", "more than most". They call it a comparison, and never a rule.
 
 ## Constraints
 

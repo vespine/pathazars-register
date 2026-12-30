@@ -15,9 +15,13 @@ Needs pdftotext (poppler). For each monster:
 - An attack that does no damage, as when it only grabs, counts for neither.
 - The bonus to hit is the highest of its actions with an attack roll, and the save DC the highest that it asks for.
 
-Monsters without an attack roll or a save count for nothing in that column. Where fewer than three are left
-at a rating, those of the ratings on both sides are counted too, one step further at a time.
-Middle values and averages are rounded down, as the rules do.
+Monsters without an attack roll or a save count for nothing in that column. Each rating uses its own monsters only.
+
+More danger never means weaker, though in the rules it sometimes does. So where the middle values fall from one
+rating to the next, those ratings share their mean, weighted by how many monsters each has (isotonic regression).
+A rating with no monsters has its lowest, middle and highest by even steps between the nearest ratings that have
+some. The lowest and highest are otherwise the real ones, moved only where the middle would be outside them.
+Everything is rounded down, as the rules do, and the middle values only after all this.
 """
 
 import math
@@ -25,6 +29,7 @@ import re
 import statistics
 import subprocess
 import sys
+from fractions import Fraction
 
 PAGES = range(258, 365)
 MONSTERS = 330
@@ -129,7 +134,7 @@ def read_monsters(pdf):
             'hitPoints': int(re.search(r'\bHP (\d+)', block)[1]),
             'scores': [int(re.search(rf'\b{a} *(\d+)', block)[1]) for a in ABILITIES],
             'toHit': max((bonus for bonus, _, _ in attacks.values()), default=None),
-            'damage': sum(made) / len(made) if made else None,
+            'damage': Fraction(sum(made), len(made)) if made else None,
             'attacks': len(made) or None,
             'dc': max(dcs, default=None),
         })
@@ -137,27 +142,50 @@ def read_monsters(pdf):
     return monsters
 
 
-def summary(monsters, danger, column):
-    """The lowest, middle and highest, with neighbours if it has fewer than three."""
-    at = DANGERS.index(danger)
-    for reach in range(len(DANGERS)):
-        near = DANGERS[max(0, at - reach):at + reach + 1]
-        values = [m[column] for m in monsters if m['danger'] in near and m[column] is not None]
-        if len(values) >= 3:
-            return [math.floor(f(values)) for f in (min, statistics.median, max)]
-    raise AssertionError((danger, column))
+def pooled(middles, weights):
+    """The nearest values that never fall: those that do are put together, by their weighted mean."""
+    pools = []
+    for middle, weight in zip(middles, weights):
+        pools.append((middle, weight, 1))
+        while len(pools) > 1 and pools[-2][0] > pools[-1][0]:
+            (a, m, i), (b, n, j) = pools[-2:]
+            pools[-2:] = [((a * m + b * n) / (m + n), m + n, i + j)]
+    return [value for value, _, count in pools for _ in range(count)]
+
+
+def filled(known, at):
+    """The value at this place, or by even steps between the nearest that are known."""
+    if at in known:
+        return known[at]
+    before, after = max(k for k in known if k < at), min(k for k in known if k > at)
+    return known[before] + (known[after] - known[before]) * Fraction(at - before, after - before)
+
+
+def summary(monsters, column):
+    """For each rating, the lowest, middle and highest."""
+    values = {i: [Fraction(m[column]) for m in monsters if m['danger'] == danger and m[column] is not None]
+              for i, danger in enumerate(DANGERS)}
+    values = {i: v for i, v in values.items() if v}
+    middles = pooled([statistics.median(v) for v in values.values()], [len(v) for v in values.values()])
+    ends = [{i: f(v) for i, v in values.items()} for f in (min, max)]
+    rows = []
+    for i in range(len(DANGERS)):
+        lowest, middle, highest = (math.floor(filled(known, i)) for known in (ends[0], dict(zip(values, middles)), ends[1]))
+        rows.append([min(lowest, middle), middle, max(middle, highest)])
+    return rows
 
 
 def main():
     monsters = read_monsters(sys.argv[1])
     if '--each' in sys.argv:
         for m in monsters:
-            print(m['danger'], m['name'], m['type'], *(f'{c}={m[c]}' for c in COLUMNS), m['scores'], sep='; ')
+            print(m['danger'], m['name'], m['type'], *(f'{c}={float(m[c]) if isinstance(m[c], Fraction) else m[c]}' for c in COLUMNS), m['scores'], sep='; ')
         return
     print('// Lowest, middle and highest: ' + ', '.join(COLUMNS))
-    for danger in DANGERS:
+    columns = [summary(monsters, column) for column in COLUMNS]
+    for i, danger in enumerate(DANGERS):
         count = sum(m['danger'] == danger for m in monsters)
-        print(f"  '{danger}': [{', '.join(str(summary(monsters, danger, c)) for c in COLUMNS)}], // {count}")
+        print(f"  '{danger}': [{', '.join(str(rows[i]) for rows in columns)}], // {count}")
     print()
     for kind in TYPES:
         scores = [m['scores'] for m in monsters if m['type'] == kind]
