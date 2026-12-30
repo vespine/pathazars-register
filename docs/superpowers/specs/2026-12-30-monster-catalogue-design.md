@@ -27,7 +27,7 @@
 
 ## What he sees
 
-**The door.** On the home page, below the posters, hangs a small sign on a string: "*Psst.* Phineas's Monster Catalogue. Ask quietly." It opens the catalogue, which has the same notice board at night: dark blue-green boards by the light of a lantern. Above it: "**Phineas's Monster Catalogue.** *Slightly used. No refunds. Pathazar needn't know.*"
+**The door.** On the home page, below the posters, hangs a small sign on a string: "*Psst.* Phineas's Monster Catalogue. Ask quietly." It opens the catalogue. Across the top is Phineas in his back office: a red lizard in a hooded cloak, with a patch over one eye, a fistful of envelopes and a wall of scrolls. Below is a notice board like Pathazar’s at night: dark boards by the light of a lantern, in the colours of the picture. Between them: "**Phineas's Monster Catalogue.** *Slightly used. No refunds. Pathazar needn't know.*"
 
 **The catalogue.** Each monster is a page pinned up, with its picture or a shadow that suits its type, its name, its size and type, and its danger. A tap opens it, and ⋯ has the rest, as for characters. First comes an empty page: **List a new monster**. "Copy one to change" is in ⋯ as **Duplicate**, for a second creature that is nearly the same.
 
@@ -68,7 +68,7 @@ A nudge is one step: *tougher* or *weaker*, *hits harder* or *softer*, *harder* 
 
 ## Ours to decide while building
 
-Wording, ideas and looks; the drawing of about eight shadows (beast, bird, dragon, blob, plant, undead, giant, something else). Phineas himself isn't drawn: his place in the catalogue waits for the child's own drawing.
+Wording, ideas and looks; the drawing of about eight shadows (beast, bird, dragon, blob, plant, undead, giant, something else). The picture of Phineas is a stand-in from the owner until the child draws his own, and is changed in the same way as that of the booth.
 
 ## How we know it works
 

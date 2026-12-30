@@ -111,6 +111,7 @@ export function forTheDungeonMaster(m: Monster): StatBlock;   // as SRD 5.2.1 la
 - The words of an attack are the rules': "*Melee Attack Roll:* +4, reach 5 ft. *Hit:* 5 (1d6 + 2) Piercing damage." and "*Constitution Saving Throw:* DC 12, each creature in a 15-foot Cone. *Failure:* 14 (4d6) Thunder damage. *Success:* Half damage."
 - The side for the Dungeon Master is rendered only while it is chosen, and never remembered.
 - Print: the poster on one A4 page; the other side on as many as it needs, no part split where it can be helped. Test with the four sets of wide fonts, as for characters.
+- `src/art/phineas.webp` (1200 by 750) goes across the top as the booth does, by the same rules for its size, its place kept while it loads, and offline. What changes with a new drawing (file, size, words read out) is in one small file, `src/ui/monsters/office.ts`, and in the README beside the booth's. Nothing is pinned over it.
 - About eight shadows of our own by type, in the style of those for classes, in the catalogue's colours.
 - With no monsters: "Nothing in stock. Phineas blames the weather."
 
